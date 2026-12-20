@@ -1,5 +1,6 @@
 Shader "Signa/V4/Porcelain"
 {
+    Properties { _Focus ("Approach", Range(0,1)) = 0 }
     SubShader
     {
         Tags { "RenderType"="Opaque" "Queue"="Geometry" }
@@ -13,6 +14,7 @@ Shader "Signa/V4/Porcelain"
             #include "UnityCG.cginc"
             #include "Lighting.cginc"
 
+            half _Focus;
             struct InputV4 {
                 float4 vertex : POSITION;
                 float3 normal : NORMAL;
@@ -49,7 +51,7 @@ Shader "Signa/V4/Porcelain"
                 half shine = pow(saturate(dot(n,normalize(l+v))),64);
                 half3 surface = i.tint.rgb*(sky+.68*diffuse*_LightColor0.rgb)
                               + .32*shine*_LightColor0.rgb + rim*half3(.11,.16,.19);
-                half4 result = half4(lerp(surface,1.35*i.tint.rgb,i.tint.a),1);
+                half4 result = half4(lerp(surface,(1.05+.9*_Focus)*i.tint.rgb,i.tint.a),1);
                 UNITY_APPLY_FOG(i.fogCoord,result);
                 return result;
             }

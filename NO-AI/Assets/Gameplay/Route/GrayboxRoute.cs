@@ -41,7 +41,7 @@ namespace Signa
         public bool ServiceLatchOpen => district.Unlocked;
         public bool ServiceToolsReady => district.ToolsReady;
         public bool ServicePowerReady => district.PowerReady;
-        public const string DemoVersion = "FOREST 0.7";
+        public const string DemoVersion = "FOREST R2 0.8";
 
         public Stage CurrentStage { get; private set; }
         public bool CanLink => CurrentStage is Stage.FirstCrossing or Stage.SecondCrossing or Stage.FinalCrossing;
@@ -440,7 +440,7 @@ namespace Signa
                 Stage.StartRoom => RadioVisible
                     ? "숲 구조 쉼터 · 무전을 들으며 이동하세요.   화면 [F10 / F11]"
                     : "숲 구조 쉼터 · 옹벽을 따라 나갈 길을 살펴보세요.",
-                Stage.Courtyard => "숲길 · 통나무와 장작 살피기 [F]  /  둘러보기 [마우스 오른쪽 드래그]",
+                Stage.Courtyard => "숲길 · 통나무와 장작 살피기 [F]  /  시점 [클릭 후 마우스 이동]  /  해제 [Esc]",
                 Stage.Intersection => "시장 교차로 · 짐 싣는 골목과 외벽 계단이 같은 지붕으로 이어집니다.",
                 Stage.Approach => practiceResult ?? "안전 통로 · [E]를 누르고 놓아 경고 시점을 연습할 수 있습니다.",
                 Stage.FirstCrossing when crossing.HasTransferred => "갈아타기 성공. 중계기 옥상 위에서 [E]를 놓으세요.",

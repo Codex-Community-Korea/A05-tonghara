@@ -36,6 +36,7 @@ namespace Signa
         Vector3 droneVelocity = CityLayout.FirstVelocity;
         CharacterController player;
         Camera view;
+        Signa.Visual.SignaCamera cameraRig;
         GrayboxRoute route;
         Transform primaryAnchor;
         RooftopTransfer handoff;
@@ -43,8 +44,6 @@ namespace Signa
         float trip;
         bool needsRelease;
         bool finalArmed;
-        float viewYaw;
-        float viewPitch = 8f;
 
         void Awake()
         {
@@ -74,6 +73,8 @@ namespace Signa
             view.tag = "MainCamera";
             view.gameObject.AddComponent<AudioListener>();
             view.fieldOfView = 65;
+            cameraRig = view.gameObject.AddComponent<Signa.Visual.SignaCamera>();
+            cameraRig.Initialize(this);
             Light sun = new GameObject("Prototype Sun").AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.transform.rotation = Quaternion.Euler(45, -35, 0);
@@ -90,23 +91,12 @@ namespace Signa
 
         void LateUpdate()
         {
-            Vector3 eye = player.transform.position + Vector3.up * 1.1f;
-            Vector3 behind = Quaternion.Euler(0, viewYaw, 0) * Vector3.back;
-            const float followDistance = .85f;
-            float distance = Physics.Raycast(eye, behind, out RaycastHit wall, followDistance)
-                ? Mathf.Max(0, wall.distance - .06f)
-                : followDistance;
-            view.transform.SetPositionAndRotation(
-                eye + behind * distance, Quaternion.Euler(viewPitch, viewYaw, 0));
+            cameraRig.Follow();
         }
 
         void Update()
         {
-            if (Input.GetMouseButton(1))
-            {
-                viewYaw = Mathf.Repeat(viewYaw + Input.GetAxisRaw("Mouse X") * 3f, 360f);
-                viewPitch = Mathf.Clamp(viewPitch - Input.GetAxisRaw("Mouse Y") * 3f, -60f, 65f);
-            }
+            float viewYaw = cameraRig.ReadYaw();
             Vector3 move = Quaternion.Euler(0, viewYaw, 0) *
                 new Vector3(Input.GetAxisRaw("Horizontal"), 0, Input.GetAxisRaw("Vertical"));
             bool routeActive = route && route.isActiveAndEnabled;
@@ -146,8 +136,7 @@ namespace Signa
             Progress = 0;
             trip = 0;
             needsRelease = true;
-            viewYaw = 0;
-            viewPitch = 8f;
+            cameraRig.ResetView();
             SetState(LinkState.Ready);
             Retried?.Invoke();
         }

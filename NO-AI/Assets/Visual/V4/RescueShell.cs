@@ -9,7 +9,23 @@ namespace Signa.Visual
         [SerializeField] float degreesPerSecond = 38f;
         readonly Mesh[] meshes = new Mesh[2];
         Material finish;
-        Transform hull, halo;
+        Transform hull, halo, leftPort, rightPort;
+        GroundReach reach;
+        float focus;
+
+        void Awake()
+        {
+            leftPort = Port("CablePortL", -.211f);
+            rightPort = Port("CablePortR", .211f);
+        }
+
+        Transform Port(string label, float x)
+        {
+            var port = new GameObject(label).transform;
+            port.SetParent(transform, false);
+            port.localPosition = new Vector3(x, .028f, -.084f);
+            return port;
+        }
 
         void Start()
         {
@@ -30,6 +46,8 @@ namespace Signa.Visual
             finish = new Material(shader) { name = "Rescue Shell" };
             hull = Attach(meshes[0], transform);
             halo = Attach(meshes[1], hull);
+            var crossing = GetComponentInParent<DroneCrossing>();
+            if (crossing) reach = new GroundReach(crossing, transform);
         }
 
         static Mesh ReadMesh(BinaryReader input, string label)
@@ -61,16 +79,23 @@ namespace Signa.Visual
             return child.transform;
         }
 
-        void Update()
+        void LateUpdate()
         {
-            if (halo) halo.Rotate(0f, degreesPerSecond * Time.deltaTime, 0f, Space.Self);
+            if (!halo) return;
+            float target = reach?.Refresh() ?? 0f;
+            focus = Mathf.MoveTowards(focus, target, Time.deltaTime * 3.5f);
+            halo.Rotate(0f, degreesPerSecond * (1f - .74f * focus) * Time.deltaTime, 0f, Space.Self);
+            finish.SetFloat("_Focus", focus);
         }
 
         void OnEnable() { if (hull) hull.gameObject.SetActive(true); }
-        void OnDisable() { if (hull) hull.gameObject.SetActive(false); }
+        void OnDisable() { reach?.Hide(); if (hull) hull.gameObject.SetActive(false); }
 
         void OnDestroy()
         {
+            reach?.Dispose();
+            if (leftPort) Destroy(leftPort.gameObject);
+            if (rightPort) Destroy(rightPort.gameObject);
             if (hull) Destroy(hull.gameObject);
             foreach (var mesh in meshes) if (mesh) Destroy(mesh);
             if (finish) Destroy(finish);

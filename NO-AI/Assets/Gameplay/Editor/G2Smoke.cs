@@ -35,7 +35,7 @@ public static class G2Smoke
         inspector.ApplyModifiedPropertiesWithoutUndo();
     }
 
-    public static void BuildWindows() => Build(MainScene, "SignaForestCityRelease", "SIGNA-Forest-City.exe");
+    public static void BuildWindows() => Build(MainScene, "SignaForestR2Release", "SIGNA-Forest-R2.exe");
 
     public static void BuildFilmingWindows()
     {
@@ -46,7 +46,7 @@ public static class G2Smoke
             throw new IOException("Could not save the temporary filming scene");
         try
         {
-            Build(temporaryScene, "SignaForestFilmRelease", "SIGNA-Forest-Film.exe", exit: false);
+            Build(temporaryScene, "SignaForestR2Film", "SIGNA-Forest-R2-Film.exe", exit: false);
         }
         finally
         {
@@ -75,30 +75,36 @@ public static class G2Smoke
         if (!SessionState.GetBool(Pending, false)) return;
         SessionState.EraseBool(Pending);
         bool filming = SessionState.GetBool(Filming, false);
-        if (!filming)
-        {
-            UnityEngine.Object.FindAnyObjectByType<GrayboxRoute>().StartCoroutine(VerifyPublicAfterStart());
-            return;
-        }
-        Finish(() => RunRoute(true));
+        UnityEngine.Object.FindAnyObjectByType<GrayboxRoute>().StartCoroutine(VerifyAfterStart(filming));
     }
 
-    static IEnumerator VerifyPublicAfterStart()
+    static IEnumerator VerifyAfterStart(bool filming)
     {
         yield return null;
         yield return null;
         Finish(() =>
         {
             var route = UnityEngine.Object.FindAnyObjectByType<GrayboxRoute>();
+            var crossing = route.GetComponent<DroneCrossing>();
+            Camera view = Camera.main;
+            Require(view.TryGetComponent<Signa.Visual.SignaCamera>(out _) &&
+                crossing.GetComponentInChildren<Signa.Visual.RefugeSet>().transform.Find("Refuge | set"),
+                "Semin R2 camera and new refuge anchors are active");
+            Transform traveller = crossing.Hand.parent.Find("Traveller");
+            Require(traveller && Vector3.Distance(view.transform.position, crossing.Hand.position) > 1.65f,
+                "Semin camera frames the traveller in third person at launch");
             var radio = route.GetComponentInChildren<RouteRadio>();
             Require(radio.CurrentClip && radio.CurrentClip.name == "Opening" && radio.IsVoicePlaying,
                 "Korean opening voice starts without input");
             AudioSource[] channels = route.GetComponentsInChildren<AudioSource>();
             AudioSource ambient = channels.Single(source => source.clip && source.clip.name == "AirWell");
             AudioSource breath = channels.Single(source => source.clip && source.clip.name == "Breath841");
-            Require(ambient.volume < .1f && breath.mute && !breath.isPlaying,
-                "opening ducks V7 ambience and keeps the notebook breath hidden");
-            RunRoute(false);
+            AudioSource canopy = channels.Single(source => source.clip && source.clip.name == "Canopy");
+            AudioSource street = channels.Single(source => source.clip && source.clip.name == "Ring");
+            Require(ambient.volume < .1f && canopy.volume > street.volume && canopy.volume < .12f &&
+                breath.mute && !breath.isPlaying,
+                "opening ducks R2 ambience and uses the forest bed");
+            RunRoute(filming);
         });
     }
 
@@ -121,6 +127,10 @@ public static class G2Smoke
         var route = UnityEngine.Object.FindAnyObjectByType<GrayboxRoute>();
         var crossing = route.GetComponent<DroneCrossing>();
         var outline = crossing.GetComponentInChildren<LinkRangeOutline>();
+        Transform firstDrone = crossing.DroneAnchor;
+        Require(route.transform.Find("Graybox Rooftops/Relay Building/RelayRoofArtAnchor").position == CityLayout.FirstRoof &&
+            route.transform.Find("Graybox Rooftops/Records Building/RecordsRoofArtAnchor").position == CityLayout.Records,
+            "R2 flight framing resolves the two new roof anchors");
         const float dt = .01f;
         Vector3 World(float x, float y, float z) => CityLayout.District(new Vector3(x, y, z));
 
@@ -305,7 +315,9 @@ public static class G2Smoke
         Step();
         Step(held: true);
         Require(crossing.HasTransferred && crossing.State == DroneCrossing.LinkState.Linked &&
-            !crossing.IsGrounded, "fresh E switches moving drones in midair");
+            !crossing.IsGrounded && crossing.DroneAnchor != firstDrone &&
+            crossing.DroneAnchor.GetComponentInChildren<Signa.Visual.RescueShell>(),
+            "fresh E switches the active R2 drone anchor in midair");
         Hold(30);
         Release(105);
         Require(crossing.HasTransferred && crossing.IsGrounded && route.CurrentStage == GrayboxRoute.Stage.Relay,
@@ -413,6 +425,11 @@ public static class G2Smoke
         Hold(199);
         Require(crossing.State == DroneCrossing.LinkState.Linked, "final remains linked just before 2 s");
         Hold(2);
+        Camera camera = Camera.main;
+        camera.GetComponent<Signa.Visual.SignaCamera>().Follow();
+        Transform window = route.transform.Find("Graybox Courtyard/WindowAnchor");
+        Require(window && Vector3.Distance(camera.transform.position, window.position) < 2.6f,
+            "R2 window reveal cuts back to the new forest shelter");
         Require(route.CurrentStage == GrayboxRoute.Stage.Ending &&
             crossing.State == DroneCrossing.LinkState.FinalLinked && crossing.Progress == 1,
             "final two seconds reach H-0842 ending");

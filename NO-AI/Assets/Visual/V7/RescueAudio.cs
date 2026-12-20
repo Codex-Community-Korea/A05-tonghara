@@ -11,7 +11,29 @@ namespace Signa.Visual
         [SerializeField, Range(0, 1)] float signalVolume = .68f;
         [SerializeField] bool radioOnStart = true;
 
+        [SerializeField, Range(0, 1)] float environmentVolume = .38f;
         DroneCrossing crossing;
+        GrayboxRoute route;
+        AudioSource garden, city, wind, impact;
+        AudioClip deck;
+        float blend;
+        bool landingPending, released, final, wasFinal;
+
+        bool AtNotebook => route && route.isActiveAndEnabled && route.IsFinalAttempt;
+        float GateMix => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-13f, -5f, crossing.FeetPosition.z));
+
+        AudioSource Bed(string name)
+        {
+            var source = Channel(0);
+            source.clip = Clip(name);
+            source.loop = true;
+            return source;
+        }
+
+        static void Begin(AudioSource source)
+        {
+            if (source.clip && !source.isPlaying) source.Play();
+        }
         AudioSource music, radio, signal;
         AudioClip latch, edge, slip, recall, resolve;
         bool warned, subscribed, laptop;
@@ -31,7 +53,13 @@ namespace Signa.Visual
         {
             crossing = GetComponentInParent<DroneCrossing>();
             if (!crossing) return;
-            music = Channel(musicVolume);
+            route = crossing.GetComponent<GrayboxRoute>();
+            garden = Bed("Canopy");
+            city = Bed("Ring");
+            wind = Bed("Rush");
+            impact = Channel(signalVolume);
+            deck = Clip("Deck");
+            music = Channel(0);
             music.clip = Clip("AirWell");
             music.loop = true;
             radio = Channel(radioVolume);
@@ -43,7 +71,7 @@ namespace Signa.Visual
             recall = Clip("Recall");
             resolve = Clip("Resolve");
             Connect();
-            if (laptop || radioOnStart) Broadcast(laptop);
+            if (laptop || (radioOnStart && (!route || route.RadioVisible))) Broadcast(laptop);
         }
 
         void OnEnable()
@@ -58,13 +86,30 @@ namespace Signa.Visual
             if (!crossing || subscribed) return;
             subscribed = true;
             crossing.StateChanged += Changed;
-            if (music.clip) music.Play();
+            crossing.Retried += ResetSounds;
+            blend = GateMix;
+            final = AtNotebook;
+            released = crossing.State == State.Released;
+            Mix();
+            Begin(music);
+            Begin(garden);
+            Begin(city);
+            Begin(wind);
             warned = crossing.State == State.Linked && crossing.Progress >= DroneCrossing.WarningProgress;
         }
 
         void OnDisable()
         {
-            if (subscribed && crossing) crossing.StateChanged -= Changed;
+            if (subscribed && crossing)
+            {
+                crossing.StateChanged -= Changed;
+                crossing.Retried -= ResetSounds;
+            }
+            if (garden) garden.Stop();
+            if (city) city.Stop();
+            if (wind) wind.Stop();
+            if (impact) impact.Stop();
+            landingPending = false;
             subscribed = false;
             if (music) music.Stop();
             if (radio) radio.Stop();
@@ -96,34 +141,75 @@ namespace Signa.Visual
             if (clip) signal.Play();
         }
 
+        void ResetSounds()
+        {
+            // Ready arrives before Retried, even after a mid-flight reset.
+            landingPending = released = warned = wasFinal = final = false;
+            signal.Stop();
+            impact.Stop();
+            wind.volume = 0;
+            StopRadio();
+        }
+
         void Changed(State state)
         {
             warned = false;
             switch (state)
             {
-                case State.Linked: Cue(latch); break;
-                case State.Released: Cue(slip); break;
+                case State.Linked:
+                    final = AtNotebook;
+                    landingPending = released = false;
+                    impact.Stop();
+                    Cue(latch);
+                    break;
+                case State.Released: released = true; Cue(slip); break;
                 case State.Recalled: Cue(recall); break;
                 case State.FinalLinked: StopRadio(); Cue(resolve); break;
                 case State.Ready:
-                    // Landing can follow release in the same frame.
+                    landingPending = released;
+                    released = false;
                     if (signal.clip != slip) signal.Stop();
                     break;
             }
         }
 
+        void Mix()
+        {
+            float dt = Time.deltaTime;
+            blend = Mathf.MoveTowards(blend, GateMix, dt * 2f);
+            garden.volume = environmentVolume * Mathf.Sqrt(1 - blend);
+            city.volume = environmentVolume * .82f * Mathf.Sqrt(blend);
+            music.volume = musicVolume * (.24f + .76f * blend);
+            bool flying = crossing.State == State.Linked || crossing.State == State.Released;
+            float speed = flying ? Mathf.Clamp01(crossing.Velocity.magnitude / 8f) : 0;
+            wind.volume = Mathf.MoveTowards(wind.volume, signalVolume * .48f * speed, dt * 1.6f);
+            impact.volume = signalVolume * .85f;
+            signal.volume = signalVolume;
+            radio.volume = radioVolume * (signal.isPlaying ? .45f : 1f) * (laptop ? 1f : 1f - blend);
+        }
+
         void LateUpdate()
         {
             if (!subscribed || !crossing) return;
-            if (crossing.State == State.Linked && !warned &&
+            bool notebook = AtNotebook;
+            if (notebook && !wasFinal) PlayLaptop();
+            wasFinal = notebook;
+            if (landingPending)
+            {
+                landingPending = false;
+                if (crossing.IsGrounded && deck)
+                {
+                    impact.clip = deck;
+                    impact.Play();
+                }
+            }
+            if (crossing.State == State.Linked && !final && !notebook && !warned &&
                 crossing.Progress >= DroneCrossing.WarningProgress)
             {
                 warned = true;
                 Cue(edge);
             }
-            music.volume = musicVolume;
-            signal.volume = signalVolume;
-            radio.volume = radioVolume * (signal.isPlaying ? .45f : 1f);
+            Mix();
         }
     }
 }

@@ -76,6 +76,14 @@ namespace Signa
                 Tree(-6.6f - (i % 2) * 1.8f, z, 3.5f + i % 3);
                 Tree(4.4f + (i % 3) * 1.55f, z - 1.4f, 4 + i % 4);
             }
+            // R2 refuge art and the locked-window camera resolve these anchors by name.
+            Transform refugeAnchors = new GameObject("Graybox Courtyard").transform;
+            refugeAnchors.SetParent(route.transform, false);
+            GrayboxRoute.AddReference(refugeAnchors, "WindowAnchor", new Vector3(3.57f, 1.46f, 1.1f),
+                Quaternion.Euler(0, -90, 0));
+            GrayboxRoute.AddReference(refugeAnchors, "WestPlanterAnchor", new Vector3(-3.12f, 0, 4.5f), Quaternion.identity);
+            GrayboxRoute.AddReference(refugeAnchors, "EastPlanterAnchor", new Vector3(3.0f, 0, 4.5f), Quaternion.identity);
+            GrayboxRoute.AddReference(refugeAnchors, "GateAnchor", new Vector3(-3, 0, 15.43f), Quaternion.identity);
             GrayboxRoute.AddReference(root, "LogShelterArtAnchor", new Vector3(0, 0, .2f), Quaternion.identity);
             GrayboxRoute.AddReference(root, "LogBenchAnchor", new Vector3(2.65f, 0, 1.7f), Quaternion.identity);
             GrayboxRoute.AddReference(root, "ForestRetainingWallAnchor", new Vector3(-1.35f, 0, 11.75f), Quaternion.identity);

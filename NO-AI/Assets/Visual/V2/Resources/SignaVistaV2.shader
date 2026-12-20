@@ -60,7 +60,7 @@ Shader "Signa/VistaV2"
                 float3 v = normalize(_WorldSpaceCameraPos.xyz-i.ws);
                 float3 l = normalize(UnityWorldSpaceLightDir(i.ws));
                 // Vertical rain marks break up the long metal faces.
-                float2 uv = float2(i.ws.x+i.ws.z,i.ws.y);
+                float2 uv = lerp(float2(i.ws.x+i.ws.z,i.ws.y),i.ws.xz,abs(n.y));
                 float stain = noise(uv*float2(1.7,.19));
                 float runs = noise(uv*float2(14,.42));
                 float fade = 1-smoothstep(.26,1.6,fwidth(uv.x)*14);
@@ -74,6 +74,12 @@ Shader "Signa/VistaV2"
                 alloy += (.12*grazing+.28*sheen)*(.17+wet)*float3(.77,.91,1);
                 float lamp = i.paint.a;
                 float3 rgb = lerp(alloy,i.paint.rgb*(.85+.42*lamp),lamp);
+                // Reduced skylight at street level; keep lamps and V1 fog independent.
+                float depthShade = smoothstep(4,36,-i.ws.y);
+                rgb *= 1-.36*depthShade*(1-lamp);
+                #if defined(FOG_EXP) || defined(FOG_EXP2) || defined(FOG_LINEAR)
+                    rgb = lerp(rgb,unity_FogColor.rgb,.21*depthShade);
+                #endif
                 UNITY_APPLY_FOG(i.fogCoord,rgb);
                 return half4(rgb,1);
             }

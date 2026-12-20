@@ -7,12 +7,12 @@ namespace Signa
     public sealed class RouteRadio : MonoBehaviour
     {
         AudioSource voice;
-        AudioSource ambient;
+        AudioSource ambient, canopy, street, rush;
         AudioSource breath;
         Transform audioRoot;
-        float ambientVolume;
+
         bool bound;
-        bool ducked;
+
 
         public AudioClip CurrentClip => voice ? voice.clip : null;
         public bool IsVoicePlaying => voice && voice.isPlaying;
@@ -60,26 +60,33 @@ namespace Signa
                 foreach (AudioSource source in audioRoot.GetComponentsInChildren<AudioSource>())
                 {
                     if (!source.clip) continue;
-                    if (source.clip.name == "AirWell")
+                    switch (source.clip.name)
                     {
-                        ambient = source;
-                        ambientVolume = source.volume;
+                        case "AirWell": ambient = source; break;
+                        case "Canopy": canopy = source; break;
+                        case "Ring": street = source; break;
+                        case "Rush": rush = source; break;
+                        case "Breath841": breath = source; break;
                     }
-                    else if (source.clip.name == "Breath841")
-                        breath = source;
                 }
                 SilenceNotebook();
             }
-            if (!ambient) return;
-            bool speaking = IsVoicePlaying;
-            if (speaking || ducked)
-                ambient.volume = speaking ? ambientVolume * .22f : ambientVolume;
-            ducked = speaking;
+            float gain = IsVoicePlaying ? .22f : 1f;
+            var crossing = audioRoot.GetComponent<DroneCrossing>();
+            float city = crossing ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(13, 21, crossing.FeetPosition.z)) : 1;
+            if (canopy && street)
+            {
+                // R2's bed levels are authored by V7. Translate the blend to the new forest gate.
+                float streetGain = street.volume;
+                canopy.volume = streetGain / .82f * Mathf.Sqrt(1 - city) * gain;
+                street.volume = streetGain * Mathf.Sqrt(city) * gain;
+            }
+            if (ambient) ambient.volume *= (.24f + .76f * city) * gain;
+            if (rush) rush.volume *= gain;
         }
 
         void OnDisable()
         {
-            if (ambient && ducked) ambient.volume = ambientVolume;
             if (voice) voice.Stop();
         }
     }
