@@ -16,6 +16,7 @@ Shader "Signa/Sunbank"
     float4 pos:SV_POSITION;
     float3 worldPos:TEXCOORD0;
     float4 color:COLOR;
+    float3 spray:TEXCOORD2;
     UNITY_FOG_COORDS(1)
    };
    Vary vert(float4 vertex:POSITION,float4 color:COLOR)
@@ -24,6 +25,17 @@ Shader "Signa/Sunbank"
     float3 p=mul(unity_ObjectToWorld,vertex).xyz;
     float breeze=sin(dot(p.xz,float2(.92,.56))+_Time.y*1.56)+.37*sin(3.8*p.z+_Time.y*3.1);
     float seed=floor(color.a*255+.5);
+    o.spray=0;
+    if(seed>=244 && seed<=247){
+      float tip=step(246,seed);
+      o.spray=float3(frac(seed*.5)*4-1,tip,1);
+      color.a=.125+.59*tip;
+    }
+    // Device parts are rigid. 248 is the amber lens and 249 the casing.
+    if(seed==248 || seed==249){
+      o.spray.z=seed==248?-2:-1;
+      color.a=0;
+    }
     if(seed>=222 && seed<=243){
       float phase=seed-222;
       float fall=frac(.067*_Time.y+phase*.618034);
@@ -60,8 +72,61 @@ Shader "Signa/Sunbank"
      float feather=.035+min(.13,fwidth(shape));
      return smoothstep(.553-feather,.553+feather,shape);
    }
+   // Paired leaflets with a tapered base and a short midrib. The pattern
+   // is defined in branch coordinates so wind never slides it across a leaf.
+   float leaflet(float2 uv,out float vein){
+    float t=uv.y*5.0+.29*step(0,uv.x);
+    float row=floor(t);
+    float x=abs(uv.x)/(.90-.055*row+.077*sin(row*3.5));
+    float y=frac(t)-.13-.49*x;
+    float halfWidth=.362*max(0,1-abs(2*x-1)*abs(2*x-1));
+    float blade=min(halfWidth-abs(y),1-x);
+    float rib=.018-.012*uv.y-abs(uv.x);
+    vein=1-smoothstep(.012,.055,abs(y));
+    return max(rib,min(blade,4.99-row));
+   }
    half4 frag(Vary i):SV_Target {
     float3 p=i.worldPos;
+    if(i.spray.z<-.5){
+      float3 faceNormal=normalize(cross(ddy(p),ddx(p)));
+      float wear=stains(float2(p.x+p.z,p.y)*148);
+      float light=.78+.24*abs(faceNormal.y)+.15*wear;
+      float3 radio=i.color.rgb*light;
+      float blink=smoothstep(.30,.85,sin(_Time.y*3.73));
+      if(i.spray.z< -1.5)radio=lerp(float3(.49,.143,.026),float3(1.52,.61,.094),blink);
+      else radio+=float3(.34,.095,.011)*blink*(1-smoothstep(.009,.061,distance(p,float3(-8.4884,.677,10.7291))));
+      #ifndef UNITY_COLORSPACE_GAMMA
+      radio=GammaToLinearSpace(radio);
+      #endif
+      UNITY_APPLY_FOG(i.fogCoord,radio);
+      return half4(radio,1);
+    }
+    // A pierced canopy needs no sediment or stone evaluation. Use a light
+    // transmission term instead of painting opaque sheets in the bright sky.
+    if(i.spray.z>.5){
+      float veinMask;
+      float mask=leaflet(i.spray.xy,veinMask);
+      clip(mask-.00001);
+      float3 ray=p-_WorldSpaceCameraPos.xyz;
+      float dist=length(ray);
+      float closeFade=smoothstep(.43,1.31,dist);
+      clip(closeFade-.001-.998*frac(52.982*frac(dot(i.pos.xy,float2(.06711,.005837)))));
+      float2 uv=p.xz+float2(.56,-.26)*p.y;
+      float soft=stains(uv*1.17+float2(.42,2.1));
+      float micro=stains(uv*float2(6.7,4.3)+soft);
+      float through=smoothstep(.31,.77,soft*.69+.31*micro);
+      float edge=1-smoothstep(.008,.081,mask);
+      float3 leaf=i.color.rgb*(.72+.36*micro);
+      leaf*=float3(.58,.71,.81)+through*float3(.76,.61,.29);
+      leaf+=float3(.13,.134,.056)*through*(.28+.41*edge+.24*veinMask);
+      float air=smoothstep(3.1,12,dist);
+      leaf=lerp(leaf,float3(.59,.68,.665),.38*air);
+      #ifndef UNITY_COLORSPACE_GAMMA
+      leaf=GammaToLinearSpace(leaf);
+      #endif
+      UNITY_APPLY_FOG(i.fogCoord,leaf);
+      return half4(leaf,1);
+    }
     float3 n=normalize(cross(ddy(p),ddx(p)));
     float2 q=float2(p.z+p.x,p.y+.41*p.x-.24*p.z);
     // Blend away from edge-on projection on oblique stone planes and crowns.
@@ -118,14 +183,20 @@ Shader "Signa/Sunbank"
     c*=1+bark*(.56*(damp-.5)+.23*(wash-.5));
     float leafSun=fleck(p.xz+float2(.56,-.26)*p.y);
     float under=grove*(1-smoothstep(3.1,5.7,p.y));
-    c*=lerp(float3(1,1,1),float3(.78,.87,.92)+float3(.86,.63,.34)*leafSun,under);
+    c*=lerp(float3(1,1,1),float3(.78,.87,.92)+float3(.62,.49,.31)*leafSun,under);
     // Break the triangular underside into patches of cool and sunlit leaf colour.
     float fineLeaf=greenLeaf*smoothstep(1.65,2.48,p.y);
     float vein=smoothstep(.36,.74,.53*wash+.29*shade+.18*grit);
     c*=1+fineLeaf*(vein-.5)*.43;
-    float transmitted=greenLeaf*(.21+.79*leafSun)*(.25+.75*rim);
+    // Cool shade on the undersides. Keep direct light on the small leaf tips.
+    float underside=fineLeaf*(1-smoothstep(.46,.78,i.color.a));
+    c*=lerp(float3(1,1,1),float3(.63,.68,.76),underside);
+    float transmitted=greenLeaf*(.21+.79*leafSun)*(.25+.75*rim)*(1-.55*underside);
     c+=float3(.265,.282,.086)*transmitted;
     c+=float3(.087,.062,.022)*leafSun*rock;
+    // Haze belongs only to distant bank and branches, never to the street.
+    float aerial=grove*smoothstep(4.25,12,distance(p,_WorldSpaceCameraPos.xyz));
+    c=lerp(c,float3(.56,.65,.65),aerial*.275);
     // Fade leaves at the lens. Never discard a wall or a road marking.
     if(i.color.a>.01){
      float fade=smoothstep(.32,1.04,distance(p,_WorldSpaceCameraPos.xyz));

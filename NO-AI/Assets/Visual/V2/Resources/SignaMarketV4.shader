@@ -88,11 +88,23 @@ Shader "Signa/MarketV4"
                 }
                 else if(code==3) // shutter enamel and sign returns
                 {
-                    float corrosion=smoothstep(.67,.776,.32*wide+.46*spots+.22*grain);
+                    float corrosion=smoothstep(.688,.807,.38*wide+.35*spots+.17*grain+.1*runs);
                     pigment=lerp(pigment*(.82+.45*wear),float3(.51,.304,.165),corrosion*.71*fine);
                     float2 d=float2(frac((i.ws.z-24.67)/2.63)-.5,i.ws.y-2.51);
                     float spill=exp2(-10*d.x*d.x-2.5*d.y*d.y)*saturate(-n.x);
                     indirect=float3(.119,.069,.024)*spill*(.55+.7*runs);
+                }
+                else if(code==5) // shallow expanded-steel tread, no extra triangles per hole
+                {
+                    float2 xy=float2(i.ws.x+i.ws.z,i.ws.x-i.ws.z);
+                    float2 cell=abs(frac(xy*18.5)-.5);
+                    float aa=max(footprint.x,footprint.y);
+                    float detail=1-smoothstep(.009,.042,aa);
+                    float slots=(1-smoothstep(.13,.29,max(cell.x,cell.y)))*detail*up;
+                    float polish=smoothstep(.50,.83,wide+.14*spots)*up;
+                    pigment*=.91+.26*wear-.57*slots+.094*polish;
+                    glitter=.15*polish;
+                    indirect=float3(.052,.067,.08)*polish*pow(1-saturate(dot(n,v)),2);
                 }
                 else if(code==4) // worn safety paint, no animation or glow
                 {

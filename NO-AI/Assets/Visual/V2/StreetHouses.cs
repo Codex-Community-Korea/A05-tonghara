@@ -5,25 +5,17 @@ namespace Signa.Visual
 {
     internal sealed partial class VistaGeometry
     {
-        // East is a low strip of former repair shops, west is residential. Irregular lengths
+        // West is residential. Repair bays are set into the east wall. Varying lengths
         // preserve sightlines across the side lanes from both street level and the first flight.
         void StreetHouses(V seam,Action<string,VistaGeometry> emit)
         {
-            ShopLot(seam,-1,.784f,5.87f,5.1f,7.26f,0);
-            ShopLot(seam,-1,9.85f,17.68f,5.34f,7.24f,1);
-            ShopLot(seam,-1,19.14f,27.59f,4.15f,3.18f,2);
-            ShopLot(seam,-1,31.49f,41.16f,5.8f,9.75f,3);
-            ShopLot(seam,-1,43.36f,49.56f,5.68f,4.25f,4);
+            ShopLot(seam,.784f,5.87f,5.1f,7.26f,0);
+            ShopLot(seam,9.85f,17.68f,5.34f,7.24f,1);
+            ShopLot(seam,19.14f,27.59f,4.15f,3.18f,2);
+            ShopLot(seam,31.49f,41.16f,5.8f,9.75f,3);
+            ShopLot(seam,43.36f,49.56f,5.68f,4.25f,4);
+            ShopLot(seam,54.37f,64.18f,5.74f,6.32f,3);
             Flush("North | west tenement street",emit,Part.Arcade);
-
-            // Workshops are inset under the top kerb. Their rear walls tie into the
-            // retaining wall, while the service walkway passes in front of the doors.
-            ShopLot(seam,1,11.73f,16.16f,2.13f,3.06f,5);
-            ShopLot(seam,1,32.87f,37.11f,2.07f,3.15f,2);
-            ShopLot(seam,1,43.82f,48.97f,2.19f,3.01f,5);
-            ShopLot(seam,1,54.96f,61.13f,2.05f,3.23f,2);
-            ShopLot(seam,-1,54.37f,64.18f,5.74f,6.32f,3);
-            Flush("North | workshops",emit,Part.Arcade);
         }
 
         // Open-sided shop arcade. Windows, supporting columns and the soffit sit on
@@ -64,10 +56,10 @@ namespace Signa.Visual
             }
         }
 
-        void ShopLot(V seam,int side,float a,float b,float depth,float h,int form)
+        void ShopLot(V seam,float a,float b,float depth,float h,int form)
         {
             V u=Z, back=-X;
-            V frontage=side<0 ? -X*7.14f : X*(EastBank+depth)-Y*4.83f;
+            V frontage=-X*7.14f;
             V foot=seam+frontage+u*((a+b)*.5f);
             float width=b-a;
             V middle=foot+back*(depth*.5f);
@@ -144,7 +136,7 @@ namespace Signa.Visual
                 }
             }
 
-            // The side facing the flight path is the rear of the workshop, never a blank box.
+            // Clerestories and drains on the back facing the residential court.
             V rear=foot+back*depth;
             int lights=Math.Max(2,(int)(width/1.38f));
             for(int j=0;j<lights;j++)
@@ -160,12 +152,6 @@ namespace Signa.Visual
                 Tube(pipe,pipe+Y*(h+.165f),X,-Z,j==0?.072f:.036f,j==0?0x644a3d:Joint);
                 for(int k=0;k<3;k++)
                     Box(pipe+Y*(h*(.12f+k*.365f)),.311f,.037f,.159f,Ink);
-            }
-            if(side>0)
-            {
-                Box(foot+X*.325f+Y*2.73f,.741f,.136f,width+.28f,Shale);
-                Box(foot+X*.643f+Y*2.651f,.049f,.051f,width*.294f,Occupied);
-                return;
             }
             if(form==0 || form==1 || form==3)
                 Gallery(foot,width,form);

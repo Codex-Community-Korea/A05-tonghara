@@ -1,6 +1,9 @@
 Shader "Signa/Deck"
 {
-    Properties { [HideInInspector] _Contact ("Foot contact", Vector) = (0,0,0,0) }
+    Properties {
+        [HideInInspector] _Contact ("Foot contact", Vector) = (0,0,0,0)
+        [HideInInspector] _RelayTop ("Relay height", Float) = -100
+    }
     SubShader
     {
         Tags { "RenderType"="Opaque" }
@@ -8,6 +11,7 @@ Shader "Signa/Deck"
         #pragma surface surf Standard
         #pragma target 3.0
         float4 _Contact;
+        float _RelayTop;
         struct Input { float3 worldPos; };
 
         float stoneHash(float2 p)
@@ -39,9 +43,12 @@ Shader "Signa/Deck"
             float grain = aggregate(w*float2(4,29));
             grain = (grain-.5)*(1-smoothstep(.3,1.4,fwidth(w.y)*29));
             float basin = .67*aggregate(w*float2(.91,.68))+.33*aggregate(w*3.7);
-            float wet = smoothstep(.591,.771,basin+.043*grain) * smoothstep(.02,.07,rim);
+            // V4 owns water and reflected lights. This base is rough, stained concrete.
+            float stain = smoothstep(.32,.78,basin+.074*grain);
+            float landing = 1-step(.08,abs(i.worldPos.y-_RelayTop));
             float3 stone = lerp(float3(.425,.455,.463),float3(.54,.545,.51),panel);
-            stone *= (1+.075*grain-.18*wet-.68*joint+.065*bevel);
+            stone *= (1+.14*grain-.15*stain-.66*joint+.085*bevel);
+            stone *= lerp(.878,.647,landing);
             float top = step(.499,local.y);
             float face = top*step(.025,rim);
             float3 body = lerp(float3(.12,.17,.20),stone,face);
@@ -49,18 +56,15 @@ Shader "Signa/Deck"
             float corner = step(max(edge.x,edge.y),.17);
             float mark = stripe*(.19+.81*corner)*top;
             float lamp = (1-top)*step(.16,local.y)*step(local.y,.32)*step(abs(p.x),.37);
-            float3 v = normalize(_WorldSpaceCameraPos.xyz-i.worldPos);
             float2 delta = (w-_Contact.xz)*float2(2.85,3.9);
             float shadow = exp2(-1.38*dot(delta,delta))*_Contact.w*top
                          * (1-smoothstep(.07,.28,abs(i.worldPos.y-_Contact.y)));
-            float glint = pow(1-saturate(v.y),3)*wet*face;
             float ridge = (1-smoothstep(.002,.006+aa,abs(rim-.026)))*.01/(.01+aa);
             body *= 1-.46*shadow;
             o.Albedo = lerp(body,float3(.76,.79,.77),mark);
             o.Emission = float3(.65,.91,1)*(.19*mark+.75*lamp)
-                       + float3(.095,.121,.138)*glint*(1-shadow)
                        + float3(.061,.077,.083)*ridge*top;
-            o.Smoothness = .13+.205*wet*face*(1-joint);
+            o.Smoothness = .106+.072*stain*face*(1-joint);
         }
         ENDCG
     }

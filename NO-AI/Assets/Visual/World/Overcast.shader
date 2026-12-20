@@ -50,27 +50,36 @@ Shader "Signa/Overcast"
                     float3 r = p - _WorldSpaceCameraPos;
                     float2 uv = p.xz*float2(.082,.128) + p.y*.17;
                     float bank = haze(uv + float2(_Time.y*.018,0));
-                    float alpha = (.035+.111*bank)*fade*smoothstep(1,5,-r.y);
+                    float alpha = (.028+.155*bank*bank)*fade*smoothstep(1,5,-r.y);
                     alpha *= 1-smoothstep(42,92,length(r));
                     float shaft = pow(saturate(dot(normalize(r),normalize(float3(.26,-.33,1)))),6);
-                    float3 fog = _Mist.rgb*float3(.88,.951,.996)
+                    float3 fog = _Mist.rgb*float3(.798,.875,.948)
                                + (.022+.075*shaft)*float3(.88,.97,1);
                     return float4(fog,alpha);
                 }
 
                 float3 d = normalize(i.ray);
-                float2 uv = d.xz/(.22+abs(d.y));
-                uv.x += .004*_Time.y;
-                float n = .65*haze(uv*1.9)+.25*haze(uv*4.8)+.10*haze(uv*12);
-                float opening = smoothstep(.25,.76,n);
-                float3 cloud = lerp(float3(.34,.445,.54),float3(.74,.814,.85),opening);
-                cloud += .055*(n-.5);
-                float3 sky = lerp(_Mist.rgb, cloud, smoothstep(.012,.32,d.y));
-                sky = lerp(sky,float3(.65,.74,.78),smoothstep(.06,.69,-d.y));
-                // Broad off-axis opening. The ring owns its own bright core.
-                float mu = saturate(dot(d,normalize(float3(.115,.187,1))));
-                float light = (.096*pow(mu,9)+.128*pow(mu,65))*(.59+.75*opening);
-                return float4(saturate(sky + light*float3(1,.88,.66)),1);
+                // Slow upper cloud deck and a faster torn edge. Offset the
+                // second octave across the first so no grid lines coincide.
+                float2 uv = d.xz/(.46+abs(d.y));
+                float2 wind = float2(.0031,-.0012)*_Time.y;
+                float2 sheet = uv+wind;
+                float broad = haze(sheet*2.76+float2(4.71,6.34));
+                float2 warp = float2(.8*uv.x-.6*uv.y,.6*uv.x+.8*uv.y);
+                float torn = haze(warp*8.15+wind*10+.55*broad);
+                float grain = haze(sheet*23.4+1.16*torn);
+                float vapour = .61*broad+.27*torn+.12*grain;
+                float bank = smoothstep(.255,.686,vapour);
+                float aperture = saturate(dot(d,normalize(float3(-.196,.357,1))));
+                float gap = pow(aperture,17);
+                float3 dark = float3(.257,.357,.441);
+                float3 pearl = float3(.644,.732,.793);
+                float3 cloud = lerp(dark,pearl,bank);
+                cloud += float3(.39,.373,.338)*gap*(.42+.62*bank);
+                cloud += .068*(grain-.5)+.057*(torn-.5);
+                float3 sky = lerp(_Mist.rgb*float3(.88,.917,.947),cloud,smoothstep(.015,.24,d.y));
+                sky = lerp(sky,float3(.524,.628,.707),smoothstep(.035,.56,-d.y));
+                return float4(min(sky,float3(.947,.958,.963)),1);
             }
             ENDCG
         }

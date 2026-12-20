@@ -60,16 +60,17 @@ namespace Signa.Visual
             Shader light=Resources.Load<Shader>("SignaNorthLightV2");
             if(!light || !light.isSupported) return;
             haze=new Material(light){name="Vista | light through the aperture"};
-            var positions=new List<V>(24);
-            var coords=new List<V>(24);
-            var triangles=new List<int>(36);
-            void Band(V centre,float rx,float ry,float profile)
+            var positions=new List<V>(28);
+            var coords=new List<V>(28);
+            var triangles=new List<int>(42);
+            void Band(V centre,float rx,float ry,float profile,bool floor=false)
             {
                 int start=positions.Count;
                 for(int j=0;j<4;j++)
                 {
                     float u=j==0||j==3?-1:1,v=j<2?-1:1;
-                    positions.Add(transform.InverseTransformPoint(centre+new V(u*rx,v*ry,0)));
+                    V offset=floor?new V(u*rx,0,v*ry):new V(u*rx,v*ry,0);
+                    positions.Add(transform.InverseTransformPoint(centre+offset));
                     coords.Add(new V(u,v,profile));
                 }
                 triangles.Add(start); triangles.Add(start+2); triangles.Add(start+1);
@@ -81,6 +82,9 @@ namespace Signa.Visual
             Band(seam+new V(0,.67f,29f),12.9f,4.45f,3);
             Band(seam+new V(0,.51f,14f),9.5f,2.3f,4);
             Band(seam+new V(-.71f,.341f,6.15f),9.61f,1.247f,5);
+            // Local spill under the market awning, touching the first stair.
+            // Ends inside the existing apron. No renderer or real-time light added.
+            Band(seam+new V(8.26f,.016f,-7.796f),.837f,.914f,6,true);
             var mesh=new Mesh{name="North | scattered light"};
             meshes.Add(mesh);
             mesh.SetVertices(positions);
@@ -97,6 +101,7 @@ namespace Signa.Visual
             part.AddComponent<MeshFilter>().sharedMesh=mesh;
             var renderer=part.AddComponent<MeshRenderer>();
             renderer.sharedMaterial=material;
+            approachSignal.Add(renderer);
             renderer.shadowCastingMode=ShadowCastingMode.Off;
             renderer.receiveShadows=false;
             renderer.lightProbeUsage=LightProbeUsage.Off;

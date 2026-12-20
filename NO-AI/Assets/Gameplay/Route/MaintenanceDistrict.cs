@@ -11,9 +11,9 @@ namespace Signa
         public static readonly Vector3 FirstRelayPosition = CityLayout.District(new Vector3(-5.05f, .45f, 19.35f));
         public static readonly Vector3 FirstRelayCheckpoint = CityLayout.District(new Vector3(-5.45f, .08f, 19.25f));
         static readonly Vector3 ToolLocal = new(-5.7f, -.56f, 11.7f);
-        static readonly Vector3 ToolStation = CityLayout.District(ToolLocal);
+        internal static readonly Vector3 ToolStation = CityLayout.District(ToolLocal);
         static readonly Vector3 PowerLocal = new(5.55f, 1.23f, 12.65f);
-        static readonly Vector3 PowerStation = CityLayout.District(PowerLocal);
+        internal static readonly Vector3 PowerStation = CityLayout.District(PowerLocal);
         static readonly Vector3[] FilmingLocal =
         {
             new(4.5f, -1.42f, 23.8f),
@@ -51,10 +51,10 @@ namespace Signa
             // Both routes join behind RELAY without placing collision on either landing roof.
             Level("West service alley", -5.5f, -1, 11.9f, 3.1f, 5.9f);
             Steps("West entrance stairs", new Vector3(-3f, 0, 10.6f), Vector3.left, 0, -1, 5, 1.8f);
-            Steps("West return stairs", new Vector3(-5.5f, -1, 14.8f), Vector3.forward, -1, 0, 5, 3.1f);
+            Steps("West return stairs", new Vector3(-4.725f, -1, 14.8f), Vector3.forward, -1, 0, 5, 4.65f);
             Level("East maintenance deck", 5.4f, .8f, 11.9f, 3.2f, 5.9f);
             Steps("East entrance stairs", new Vector3(3f, 0, 10.6f), Vector3.right, 0, .8f, 4, 1.8f);
-            Steps("East return stairs", new Vector3(5.4f, .8f, 14.8f), Vector3.forward, .8f, 0, 4, 3.2f);
+            Steps("East return stairs", new Vector3(4.7f, .8f, 14.8f), Vector3.forward, .8f, 0, 4, 4.6f);
             // Fit the two service aprons to the main roof. Keep the entrance
             // steps, the timed latch and the diagonal approach unobstructed.
             foreach (var strip in new[] {new Vector2(9.325f, .75f), new Vector2(13f, 3f)})
@@ -62,12 +62,18 @@ namespace Signa
                 Level("Tool deck sill", -3.725f, -1, strip.x, .45f, strip.y);
                 Level("Power deck sill", 3.65f, 0, strip.x, .3f, strip.y);
             }
+            // Grates between the two widened flights, the roof and the hinge.
+            // The guards and closed shortcut still require the two service stops.
+            Level("Tool deck sill", -2.525f, -.008f, 14.65f, 2.85f, .30f);
+            Level("Power deck sill", 2.45f, -.008f, 14.65f, 2.70f, .30f);
             Level("Maintenance junction", 0, 0, 17.05f, 13.8f, 1.8f);
             Level("Latch shelf", 0, 0, 15.8f, 4.8f, 2f);
             Level("Relay return bridge", 0, 0, 14.43f, 2.2f, 1.08f);
-            shortcut = Block("Relay shortcut gate", new Vector3(0, .75f, 14.83f), new Vector3(2.2f, 1.5f, .16f), true, .35f);
-            Block("Left latch shelf guard", new Vector3(-1.75f, .75f, 14.83f), new Vector3(1.3f, 1.5f, .16f), true, .38f);
-            Block("Right latch shelf guard", new Vector3(1.75f, .75f, 14.83f), new Vector3(1.3f, 1.5f, .16f), true, .38f);
+            // The unlocked gate also clears a shoulder-width margin for the
+            // diagonal flight to Records at low render rates.
+            shortcut = Block("Relay shortcut gate", new Vector3(.48f, .75f, 14.83f), new Vector3(3.16f, 1.5f, .16f), true, .35f);
+            Block("Left latch shelf guard", new Vector3(-2.525f, .75f, 14.83f), new Vector3(2.85f, 1.5f, .16f), true, .38f);
+            Block("Right latch shelf guard", new Vector3(2.93f, .75f, 14.83f), new Vector3(1.74f, 1.5f, .16f), true, .38f);
             Block("Stopped fan", new Vector3(0, 2.2f, 16.55f), new Vector3(2.4f, 1.1f, .35f), false, .28f);
             Block("West alley pipe", new Vector3(-6.9f, -.55f, 11.8f), new Vector3(.28f, .28f, 4.9f), false, .38f);
             Block("East rail", new Vector3(6.9f, 1.28f, 11.9f), new Vector3(.14f, .95f, 5.7f), true, .35f);

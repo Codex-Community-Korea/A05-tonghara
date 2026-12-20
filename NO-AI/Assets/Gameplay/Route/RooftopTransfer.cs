@@ -31,15 +31,24 @@ namespace Signa
             scanner.SetActive(false);
         }
 
-        public void Preview(Vector3 primary)
+        public void Park(bool show)
         {
-            receiver.position = primary + Offset;
-            receiver.gameObject.SetActive(true);
+            if (show)
+                Preview(CityLayout.FirstAnchor, 0f);
+            else if (receiver.gameObject.activeSelf && !Receiving)
+                receiver.gameObject.SetActive(false);
+        }
+
+        public void Preview(Vector3 primary, float seconds)
+        {
+            float lead = .93f * (1f-Mathf.SmoothStep(0f, 1f, seconds/1.32f));
+            receiver.position = primary + Offset + CityLayout.FirstVelocity * lead;
+            if (!receiver.gameObject.activeSelf) receiver.gameObject.SetActive(true);
         }
 
         public void ReceiveFrom(Vector3 primary)
         {
-            Preview(primary);
+            if (!receiver.gameObject.activeSelf) Preview(primary, 1.32f);
             Receiving = true;
         }
 

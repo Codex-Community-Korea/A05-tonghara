@@ -184,8 +184,8 @@ namespace Signa.Visual
             for(int j=0;j<4;j++){
                 float z=-18.95f+j*.34f;
                 float y=2.019f+(3-j)*.017f;
-                Timber(new(0,y-.019f,z),X*(2.48f+j*.112f),Z*.305f,Y*.038f,Shade(0x897154,R(.78f,1.14f)));
-                Box(0,y+.001f,z+.132f,2.094f,.006f,.026f,0x9a855f);
+                Timber(new(0,y-.019f,z),X*(2.48f+j*.112f),Z*.305f,Y*.038f,Shade(0x897154,R(.78f,1.14f))|StepOak);
+                Box(0,y+.001f,z+.132f,2.094f,.006f,.026f,0x9a855f|StepOak);
                 Box(0,y-.025f,z+.153f,2.095f,.05f,.007f,0x312820);
                 foreach(int side in sides){
                     float overhang=.92f-.09f*(j%3);

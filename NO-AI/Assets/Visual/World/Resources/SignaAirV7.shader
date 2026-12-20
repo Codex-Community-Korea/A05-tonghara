@@ -36,13 +36,18 @@ Shader "Signa/HighAirV7"
                 float canyon = smoothstep(1,15,-p.y);
                 float lens = pow(saturate(dot(d,normalize(float3(.04,.155,1)))),18);
                 float up = smoothstep(.08,.65,d.y);
-                float3 air = lerp(_Horizon.rgb,float3(.56,.68,.75),up);
-                air += float3(.128,.116,.083)*lens + float3(.035,.045,.042)*ground;
+                float3 air = lerp(_Horizon.rgb,float3(.433,.551,.648),up);
+                air += float3(.045,.044,.034)*lens + float3(.035,.045,.042)*ground;
                 // Cool the lower air, keeping the opening above the procession warm.
-                air += float3(-.058,-.019,.008)*canyon;
+                air += float3(-.098,-.063,-.028)*canyon;
                 air -= float3(.035,.027,.018)*(1-lens)*(1-up)*(1-canyon);
                 float coefficient = (.89+1.03*ground+.54*canyon)*(1-.38*up);
                 coefficient *= 1-.23*lens*smoothstep(.04,.18,d.y);
+                // In the upper sky, reduce extinction only beyond the foreground
+                // skyline. Nearer building edges keep the same depth response.
+                float high = smoothstep(.06,.35,d.y)*smoothstep(28,74,distanceEye);
+                coefficient *= 1-.60*high;
+                air -= float3(.057,.066,.067)*lens*smoothstep(.02,.21,d.y);
                 float tau = _Density*layer.y*coefficient*min(1.24,length(ray));
                 o.pos = mul(UNITY_MATRIX_P,float4(eye*distanceEye,1));
                 o.tint = half4(air,1-exp2(-1.442695*tau));

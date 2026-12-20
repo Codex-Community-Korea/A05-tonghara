@@ -151,7 +151,9 @@ namespace Signa.Visual
             }
             var body = game.Hand.parent;
             bool changed = portAnchor && portAnchor != game.DroneAnchor;
-            if (CablePair.IsCatch(state,state,changed))
+            // Released -> Linked already reset the launch clock in Enter.
+            // Only an in-place anchor swap needs a new origin in LateUpdate.
+            if (sampled && CablePair.IsCatch(state,state,changed))
             {
                 catchCue = true;
                 launchOffset = game.Progress*game.HoldSeconds;

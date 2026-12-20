@@ -18,15 +18,15 @@ namespace Signa.Visual
         Camera lens;
         DroneCrossing game;
         GrayboxRoute route;
-        bool linked, automatic, havePose;
-        bool checkedWindow;
+        bool linked, automatic, havePose, stairFlight, levelReturn;
+        bool checkedWindow, padView;
         Transform windowAnchor, refugeStage;
         float revealStart, wallPitch;
         int lastPanFrame = -1;
         float returnTime, startFov;
         Vector3 landing, previousFeet, previousIdeal, startOffset;
         Vector3 departureDirection, suspension;
-        float crossingSeconds;
+        float crossingSeconds, speedLens;
         Quaternion startRotation;
 
         public void Initialize(DroneCrossing source)
@@ -44,10 +44,11 @@ namespace Signa.Visual
             clearance.Reset();
             wallPitch = 0f;
             if (lens) lens.nearClipPlane = .07f;
-            linked = automatic = havePose = false;
+            linked = automatic = havePose = stairFlight = levelReturn = false;
+            speedLens = 0f;
             departureDirection = suspension = Vector3.zero;
             crossingSeconds = 0f;
-            checkedWindow = false;
+            checkedWindow = padView = false;
             windowAnchor = refugeStage = null;
             lastPanFrame = -1;
             returnTime = 0f;
@@ -57,7 +58,7 @@ namespace Signa.Visual
         public float ReadYaw()
         {
             if (!isActiveAndEnabled) return look.Yaw;
-            bool takeover = automatic || returnTime > 0f;
+            bool takeover = automatic || padView || returnTime > 0f;
             Vector3 angles = transform.eulerAngles;
             // Inherit the visible shot only on the first actual mouse delta.
             // Until then W keeps the straight path through the cabin doorway.
@@ -70,7 +71,7 @@ namespace Signa.Visual
             {
                 // Preserve the rendered shoulder offset in camera space. Mouse deltas
                 // rotate it immediately, even on the first frame of manual control.
-                if (automatic) StartReturn();
+                if (automatic || padView) StartReturn();
                 automatic = false;
                 startRotation = Quaternion.Euler(look.Pitch, look.Yaw, 0f);
             }
@@ -87,8 +88,19 @@ namespace Signa.Visual
             returnTime = EaseOutSeconds;
         }
 
+        bool AtMarket => route && route.isActiveAndEnabled &&
+            (route.CurrentStage == GrayboxRoute.Stage.Intersection ||
+             route.CurrentStage == GrayboxRoute.Stage.Approach);
+
+        static Quaternion LevelBlend(Quaternion from, Quaternion to, float t)
+        {
+            Vector3 a = from.eulerAngles, b = to.eulerAngles;
+            return Quaternion.Euler(Mathf.LerpAngle(a.x,b.x,t),Mathf.LerpAngle(a.y,b.y,t),0f);
+        }
+
         Vector3 FindLanding(Vector3 feet, Vector3 speed)
         {
+            if (AtMarket) return new Vector3(10.3f,2.8f,21.72f);
             // A missing marker must still resolve to the current district's roof.
             if (route && route.isActiveAndEnabled)
             {
@@ -138,6 +150,7 @@ namespace Signa.Visual
         {
             if (!isActiveAndEnabled || !game || !game.Hand || !lens) return;
             if (game.State == Link.FinalLinked && ShowWindow()) return;
+            padView = false;
             var feet = game.FeetPosition;
             var pivot = feet + Vector3.up * PivotHeight;
             var velocity = game.Velocity;
@@ -147,13 +160,17 @@ namespace Signa.Visual
             // mouse input cancelled framing, so the catch cannot take control back.
             bool betweenDrones = linked && training && !game.HasTransferred &&
                 game.State == Link.Released && !game.IsGrounded;
-            bool flying = game.State == Link.Linked || betweenDrones;
+            bool stairCoast = linked && stairFlight && AtMarket &&
+                game.State == Link.Released && !game.IsGrounded;
+            bool flying = game.State == Link.Linked || betweenDrones || stairCoast;
             float seconds = game.Progress * game.HoldSeconds;
             float dt = Time.deltaTime;
             var manual = Quaternion.Euler(look.Pitch, look.Yaw, 0f);
             if (flying && !linked)
             {
-                Vector3 travel = Vector3.ProjectOnPlane(velocity, Vector3.up);
+                stairFlight = AtMarket;
+                Vector3 travel = Vector3.ProjectOnPlane(stairFlight
+                    ? FindLanding(feet,velocity)-feet : velocity, Vector3.up);
                 // Swing starts with almost no horizontal player speed. Use the outgoing
                 // drone axis for the facing test and for the entire transfer arc.
                 if (training && !game.HasTransferred) travel = CityLayout.FirstVelocity;
@@ -163,9 +180,11 @@ namespace Signa.Visual
                     route.CurrentStage == GrayboxRoute.Stage.SecondCrossing;
                 automatic = lastPanFrame != Time.frameCount && travel.sqrMagnitude > .01f &&
                     !(route && route.IsFinalAttempt) &&
-                    (defaultEastbound || Vector3.Dot(manual * Vector3.forward, travel.normalized) > .53f);
+                    (defaultEastbound || (stairFlight && lastPanFrame<0) || Vector3.Dot(manual * Vector3.forward, travel.normalized) > .53f);
                 if (automatic)
                 {
+                    levelReturn = stairFlight || training;
+                    speedLens = 0f;
                     returnTime = 0f;
                     departureDirection = travel;
                     suspension = Vector3.zero;
@@ -192,9 +211,9 @@ namespace Signa.Visual
             {
                 // The receiver resets progress, turns across the roof, then stops.
                 // Preserve the outbound axis and timeline through all three changes.
-                if (training)
+                if (training || stairFlight)
                 {
-                    crossingSeconds = betweenDrones || game.HasTransferred
+                    crossingSeconds = betweenDrones || stairCoast || game.HasTransferred
                         ? crossingSeconds + dt : seconds;
                     seconds = crossingSeconds;
                     velocity = departureDirection;
@@ -204,18 +223,52 @@ namespace Signa.Visual
                 Vector3 gap = game.State == Link.Linked && !game.HasTransferred && game.DroneAnchor
                     ? game.DroneAnchor.position - game.Hand.position : Vector3.zero;
                 suspension = FlightFraming.FollowLoad(suspension, gap, dt);
-                FlightFraming.Evaluate(seconds, feet, velocity, landing, out var eye, out var target, out var shotFov, suspension, training);
-                float t = Mathf.SmoothStep(0f, 1f, seconds / .205f);
-                ideal = Vector3.Lerp(feet + startOffset, eye, t);
-                fov = Mathf.Lerp(startFov, shotFov, t);
-                var line = target - ideal;
-                rotation = Quaternion.Slerp(startRotation, line.sqrMagnitude > .001f
-                    ? Quaternion.LookRotation(line, Vector3.up) : manual, t);
+                Vector3 eye, target;
+                float shotFov;
+                if (stairFlight)
+                    FlightFraming.StairFlight(feet,departureDirection,landing,out eye,out target,out shotFov);
+                else
+                    FlightFraming.Evaluate(seconds,feet,velocity,landing,out eye,out target,out shotFov,suspension,training);
+                float t = Mathf.SmoothStep(0f,1f,seconds/(stairFlight ? .36f : .205f));
+                var goal = target-eye;
+                var aim = goal.sqrMagnitude>.001f ? Quaternion.LookRotation(goal,Vector3.up) : manual;
+                if (training || stairFlight)
+                {
+                    float speed = havePose && dt>.0001f ? (feet-previousFeet).magnitude/dt : 0f;
+                    speedLens = FlightFraming.SpeedLens(speedLens,speed,betweenDrones || stairCoast,dt);
+                    shotFov += speedLens;
+                    rotation = LevelBlend(startRotation,aim,t);
+                    if (stairFlight)
+                    {
+                        // The shell climbs first. Give it room before completing
+                        // the slower pan towards the landing.
+                        t = Mathf.SmoothStep(0f,1f,seconds/.18f);
+                        rotation = Quaternion.Euler(Mathf.LerpAngle(startRotation.eulerAngles.x,
+                            aim.eulerAngles.x,t),rotation.eulerAngles.y,0f);
+                    }
+                    // Blend local shoulder offsets at the current yaw. Cutting
+                    // across a world-space chord would zoom in during a turn.
+                    var from = Quaternion.Inverse(startRotation)*startOffset;
+                    var to = Quaternion.Inverse(aim)*(eye-feet);
+                    var offset = Vector3.Lerp(from,to,t);
+                    if (game.State == Link.Linked)
+                        offset.z -= FlightFraming.LaunchKick(game.Progress*game.HoldSeconds);
+                    ideal = feet + rotation*offset;
+                }
+                else
+                {
+                    ideal = Vector3.Lerp(feet + startOffset,eye,t);
+                    var line = target-ideal;
+                    rotation = Quaternion.Slerp(startRotation,line.sqrMagnitude>.001f
+                        ? Quaternion.LookRotation(line,Vector3.up) : manual,t);
+                }
+                fov = Mathf.Lerp(startFov,shotFov,t);
             }
             else
             {
                 float t = Mathf.SmoothStep(0f, 1f, 1f - returnTime / EaseOutSeconds);
-                rotation = returnTime > 0f ? Quaternion.Slerp(startRotation, manual, t) : manual;
+                rotation = returnTime <= 0f ? manual : levelReturn
+                    ? LevelBlend(startRotation,manual,t) : Quaternion.Slerp(startRotation,manual,t);
                 var followOffset = new Vector3(Shoulder, 0f, -Arm);
                 float walkingFov = FollowFov;
                 if (returnTime <= 0f && route && route.isActiveAndEnabled &&
@@ -236,6 +289,20 @@ namespace Signa.Visual
                     }
                 }
                 ideal = pivot + rotation * followOffset;
+                if (returnTime<=0f && lastPanFrame<0 && AtMarket && game.State==Link.Ready)
+                {
+                    // Leave space above the practice pad for the rising sockets.
+                    // Walk past it without changing heading or taking over the mouse.
+                    float gap = (feet-new Vector3(1.65f,.08f,19.45f)).magnitude;
+                    float room = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(3.35f,1.15f,gap));
+                    if (room>0f)
+                    {
+                        padView = true;
+                        rotation = LevelBlend(rotation,Quaternion.Euler(8f,0f,0f),room);
+                        ideal = Vector3.Lerp(ideal,feet+new Vector3(.60f,3.13f,-5.45f),room);
+                        walkingFov = Mathf.Lerp(walkingFov,66f,room);
+                    }
+                }
                 if (returnTime > 0f)
                     ideal = Vector3.Lerp(feet + rotation * startOffset, ideal, t);
                 fov = Mathf.Lerp(startFov, walkingFov, t);

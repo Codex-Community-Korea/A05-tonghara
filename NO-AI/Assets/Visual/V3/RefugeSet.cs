@@ -14,6 +14,8 @@ namespace Signa.Visual
         RefugeArt art;
         Material paint, glass;
         Transform stage;
+        LODGroup cabinDetails;
+        float appliedBias;
         readonly Dictionary<string,Transform> origins = new();
         DroneCrossing crossing;
         GrayboxRoute route;
@@ -122,11 +124,11 @@ namespace Signa.Visual
                 art.Slide(feet.x,feet.z,shot==Shot.Opening);
             }
             foreach(var pair in art.parts){
+                if(shelter && RefugeArt.LegacyEnclosure(pair.Key))continue;
                 var part=pair.Value;
                 var node=nodes[pair.Key];
                 Transform origin=null;
-                bool oldCourt=shelter && (pair.Key is "Court" or "West wall" or "East wall" or "Passage");
-                bool visible=!oldCourt && part.visible && (part.anchor==null ||
+                bool visible=part.visible && (part.anchor==null ||
                     (origins.TryGetValue(part.anchor,out origin) && origin));
                 if(node.gameObject.activeSelf!=visible) node.gameObject.SetActive(visible);
                 if(!visible)continue;
@@ -143,6 +145,8 @@ namespace Signa.Visual
                     node.SetPositionAndRotation(shelter.position,shelter.rotation*q);
                 } else node.SetPositionAndRotation(p,q);
             }
+            if(cabinDetails && !Mathf.Approximately(appliedBias,QualitySettings.lodBias))
+                MatchDetailDistance();
             paint.SetFloat("_Clock",Time.time);
             paint.SetFloat("_SashTravel",art.parts["Moving sash"].pivot.X);
             // The warm change is visual only. G2 continues to own broadcast and dismissal.
@@ -194,8 +198,13 @@ namespace Signa.Visual
             stage=new GameObject("Refuge | set").transform;
             stage.gameObject.SetActive(false);
             art=new RefugeArt();
+            var detailRenderers=new List<Renderer>(8);
             foreach(var pair in art.parts){
                 var part=pair.Value;
+                if(shelter && RefugeArt.LegacyEnclosure(pair.Key)){
+                    part.FreeGeometry();
+                    continue;
+                }
                 var node=new GameObject(pair.Key).transform;
                 node.SetParent(stage,false);
                 node.localScale=Position(part.scale);
@@ -233,8 +242,30 @@ namespace Signa.Visual
                 renderer.receiveShadows=false;
                 renderer.lightProbeUsage=LightProbeUsage.Off;
                 renderer.reflectionProbeUsage=ReflectionProbeUsage.Off;
+                if(shelter && RefugeArt.NearInterior(pair.Key)) detailRenderers.Add(renderer);
+            }
+            if(detailRenderers.Count>0){
+                // One camera-relative group. A turn in place never changes
+                // the reference distance and the final window has its own eye.
+                cabinDetails=stage.gameObject.AddComponent<LODGroup>();
+                cabinDetails.fadeMode=LODFadeMode.CrossFade;
+                cabinDetails.animateCrossFading=false;
+                cabinDetails.SetLODs(new[]{
+                    new LOD(RefugeArt.DetailEnd,detailRenderers.ToArray()){
+                        fadeTransitionWidth=RefugeArt.DetailFade
+                    }
+                });
+                cabinDetails.localReferencePoint=stage.InverseTransformPoint(
+                    shelter.TransformPoint(new Vector3(.65f,1.17f,2.63f)));
+                MatchDetailDistance();
             }
             return true;
+        }
+        void MatchDetailDistance()
+        {
+            // Keep the full-detail range in the cabin even on low quality.
+            appliedBias=QualitySettings.lodBias;
+            cabinDetails.size=1f/Mathf.Max(.01f,appliedBias);
         }
         void OnEnable(){ if(route) signs.Attach(route.transform); }
         void OnDisable(){ signs.Detach(); MaskProxies(false); if(stage) stage.gameObject.SetActive(false); }
@@ -246,7 +277,7 @@ namespace Signa.Visual
             if(glass) Destroy(glass);
             foreach(var mesh in meshes) if(mesh) Destroy(mesh);
             meshes.Clear(); nodes.Clear();
-            art=null;
+            cabinDetails=null; art=null;
         }
     }
 }

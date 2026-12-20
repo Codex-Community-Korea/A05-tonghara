@@ -53,6 +53,7 @@ namespace Signa.Visual
             Face(new(1.531f,.694f,2.047f),new(1.534f,.708f,2.047f),
                 new(1.769f,.704f,2.047f),new(1.72f,.701f,2.047f),0x503923|Honey);
 
+            AtShelter("Sill objects");
             // Thread-bound notebooks with rubbed corners and separate page edges.
             for(int i=0;i<3;i++){
                 V mid=new(2.042f-.009f*i,ShelfY+.028f+i*.055f,2.393f+i*.026f);
@@ -90,6 +91,14 @@ namespace Signa.Visual
             Timber(new(.532f,.636f,3.097f),X*1.971f,Y*.131f,Z*.214f,0x573e2a|Cedar);
             Timber(new(.531f,.699f,3.072f),X*1.97f,Z*.306f,Y*.038f,0xa47f4d|Honey);
             Box(.531f,.683f,2.918f,1.969f,.008f,.007f,0xe1b26e|Honey);
+            // A deep lower rebate that holds the pane. Its front slopes
+            // into the sill and travels behind the fixed work surface.
+            Box(.533f,.757f,3.107f,1.893f,.086f,.065f,0x604730|Cedar);
+            Box(.533f,.799f,3.104f,1.894f,.006f,.078f,0xb18a55|Honey);
+            Face(new(-.414f,.718f,3.019f),new(1.48f,.718f,3.019f),
+                 new(1.48f,.792f,3.075f),new(-.414f,.792f,3.075f),0x5c452e|Cedar,0x906f45|Cedar);
+            foreach(float x in new[]{-.327f,.268f,.862f,1.412f})
+                Disc(new(x,.759f,3.048f),.0068f,.0068f,0x39372b|Cedar,7);
             for(int i=0;i<11;i++)
                 Timber(new(-.367f+.179f*i,.338f,3.141f),Y*.598f,X*.178f,Z*.076f,
                     Shade(0x443228,R(.76f,1.13f))|Cedar);
@@ -140,6 +149,7 @@ namespace Signa.Visual
             CabinJoinery();
             NearWood();
             SashGarden();
+            TrampledSoil();
         }
 
         void Stile(float x,float z,float width)
@@ -223,8 +233,8 @@ namespace Signa.Visual
                 V bend=p+new V(side*(.143f-.014f*j),.138f,R(-.052f,.06f))*size;
                 V tip=bend+new V(.112f*side,R(-.088f,.018f),.03f)*size;
                 V w=new V(.026f*side,-.032f,.053f)*size;
-                Face(p,bend-w,tip,bend,0x355522|Petal,0x678333|Petal);
-                Face(p,bend,tip,bend+w,0x517124|Petal,0x91a94c|Petal);
+                Triangle(p,bend-w,tip,0x355522|Petal,0x355522|Petal,0x678333|Petal);
+                Triangle(p,tip,bend+w,0x517124|Petal,0x91a94c|Petal,0x91a94c|Petal);
             }
             Flower(end,size,Petal);
         }
@@ -253,8 +263,8 @@ namespace Signa.Visual
                 V m=V.Lerp(start,tip,.624f)+Y*.042f-X*.046f;
                 V w=new(.028f,-.019f*Cos(a),.012f*Sin(a));
                 uint c=Shade(0x647f47,R(.61f,.952f))|Petal;
-                Face(start,m-w,tip,m,Shade(c,.53f),c);
-                Face(start,m,tip,m+w,Shade(c,.69f),Shade(c,1.19f));
+                Triangle(start,m-w,tip,Shade(c,.53f),Shade(c,.53f),c);
+                Triangle(start,tip,m+w,Shade(c,.69f),Shade(c,1.19f),Shade(c,1.19f));
             }
         }
         void Orchard()

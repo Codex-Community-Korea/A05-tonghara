@@ -36,6 +36,7 @@ namespace Signa.Visual
             var geo = new VistaGeometry();
             System.Action<string,VistaGeometry> place=(label,mesh) =>
             {
+                mesh.StripHiddenFaces(seam);
                 for (int j=0;j<mesh.points.Count;j++)
                     mesh.points[j]=transform.InverseTransformPoint(mesh.points[j]);
                 Install(label,mesh);
@@ -45,7 +46,7 @@ namespace Signa.Visual
             geo.SignalDistrict(ring,place);
             NorthLight(ring,seam);
             SoleShadows(geo.tracks,seam);
-            district.AddComponent<AvenueReveal>().Bind(surface,haze,contact,seam.z);
+            district.AddComponent<AvenueReveal>().Bind(surface,haze,contact,seam.z,approachCity,approachSignal);
             // This replacement contains low tension wire and marked posts on the collision line.
             Cover(closure);
             Transform barrier=forest.Find("CC0 Closed road barrier");

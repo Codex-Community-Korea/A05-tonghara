@@ -13,6 +13,36 @@ namespace Signa.Visual
                 1f-Mathf.Exp(-18f*Mathf.Max(0f,dt)));
         }
 
+        // A single short kick along the optical axis. Never add yaw or roll.
+        internal static float LaunchKick(float age)
+        {
+            float pulse = Mathf.Clamp01(age/.10f);
+            return .032f*4f*pulse*(1f-pulse);
+        }
+
+        internal static float SpeedLens(float previous, float speed, bool coasting, float dt)
+        {
+            // Speed is measured from the actual feet. Keep the receiver in the
+            // outside third during the short free fall, even on an early release.
+            float desired = coasting ? 2.2f : Mathf.Clamp((speed-6f)*.44f,-1.5f,2.1f);
+            return Mathf.Lerp(previous,desired,1f-Mathf.Exp(-9f*Mathf.Max(dt,0f)));
+        }
+
+        // The short rising hop ends on a stair landing. Hold the takeoff axis
+        // instead of chasing a changing velocity or a point behind the player.
+        internal static void StairFlight(Vector3 feet, Vector3 travel, Vector3 landing,
+            out Vector3 eye, out Vector3 target, out float fov)
+        {
+            Vector3 heading = Vector3.ProjectOnPlane(travel,Vector3.up).normalized;
+            float near = Ease(6.3f,.35f,Vector3.Dot(landing-feet,heading));
+            float side = Mathf.Lerp(42f,57f,near)*Mathf.Deg2Rad;
+            Vector3 gaze = heading*Mathf.Cos(side) - Vector3.Cross(Vector3.up,heading)*Mathf.Sin(side);
+            Vector3 right = Vector3.Cross(Vector3.up,gaze);
+            eye = feet + Vector3.up*(3.13f+.12f*near) - gaze*5.45f + right*(.83f-.32f*near);
+            target = eye + gaze*5.45f - Vector3.up*Mathf.Lerp(.48f,.68f,near);
+            fov = 66f+1.5f*near;
+        }
+
         public static void Evaluate(float elapsed, Vector3 feet, Vector3 velocity, Vector3 landing,
             out Vector3 eye, out Vector3 target, out float fov, Vector3 suspension = default, bool first = false)
         {
@@ -38,6 +68,9 @@ namespace Signa.Visual
             // Unwind before the handoff. The landmark stays fixed in the city.
             float valley = first ? load*sweep*(1f-Ease(.78f,1.27f,elapsed)) : 0f;
             float arc = (6.8f + 36.2f*sweep - 10f*approach - 5f*near + 4f*load*sweep - 4.2f*valley)*Mathf.Deg2Rad;
+            // Match the initial shoulder on the rooftop. The original orbit
+            // starts along the diagonal and immediately swings back across it.
+            if (first) arc = Mathf.Lerp(43.6f*Mathf.Deg2Rad,arc,Ease(.15f,.56f,elapsed));
             float radius = 4.23f + 1.04f*sweep + .16f*approach + .34f*load - .30f*valley;
             float height = 2.6f - .23f*sweep + .63f*approach + .28f*near + .37f*drop;
             Vector3 inward = forward*Mathf.Cos(arc) - right*Mathf.Sin(arc);

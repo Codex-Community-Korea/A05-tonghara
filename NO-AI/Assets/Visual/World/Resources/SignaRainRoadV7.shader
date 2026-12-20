@@ -116,17 +116,19 @@ Shader "Signa/RainRoadV7"
             // narrow horizontal streaks without a second camera or mirror pass.
             float3 ray = float3(-v.x,abs(v.y),-v.z);
             float3 delta = i.worldPos-_Junction.xyz;
-            float3 span = float3(15,12,17);
+            // The market frontage is much closer than the north opening.
+            float3 span = float3(8.7,12,12.5);
             float3 bounds = (span-sign(ray)*delta)/max(abs(ray),.0001);
             float t = max(.5,min(bounds.x,min(bounds.y,bounds.z)));
-            float3 reflected = normalize(delta+ray*t-float3(0,.74,0));
-            reflected.xz += float2(.048*chips+.044*ripple,.035*grit);
-            reflected.y += .025*(flow-.5)+.075*ripple;
+            float3 reflected = normalize(delta+ray*t-float3(0,.36,0));
+            reflected.xz += float2(.021*chips+.027*ripple,.017*grit);
+            reflected.y += .016*(flow-.5)+.037*ripple;
             float3 sky = lerp(float3(.21,.31,.36),float3(.61,.72,.78),saturate(ray.y+.21));
-            float3 captured = texCUBElod(_StreetCube,float4(reflected,.68+1.45*(1-wet))).rgb;
-            float3 light = lerp(sky,captured,.91*_Captured);
+            float3 captured = texCUBElod(_StreetCube,float4(reflected,.18+1.74*(1-wet))).rgb;
+            float3 scene = saturate((captured-.31)*1.49+.265);
+            float3 light = lerp(sky,scene,.966*_Captured);
             float grazing = pow(1-saturate(v.y),3);
-            float reflection = (.062+.24*grazing)*(.14+.86*wet)*(.92+.16*ripple);
+            float reflection = (.096+.398*grazing)*(.045+.955*wet)*(.96+.17*ripple);
 
             // Radiance from the same world-space beacon as the real ring.
             // At the horizon a broad vertical lobe fragments across shallow water.
@@ -134,15 +136,16 @@ Shader "Signa/RainRoadV7"
             float inv = rcp(max(1,toHub.z));
             float2 error = ray.xy-ray.z*toHub.xy*inv;
             error += float2(.043*ripple+.029*chips,.08*ripple+.022*grit);
-            float2 e = error*float2(21,5.1);
+            float2 e = error*float2(32,5.8);
             float glimmer = exp2(-dot(e,e)) * saturate(ray.z*3) * _Beacon.w;
             float2 rimUV = error*float2(1,1.05);
-            float rim = exp2(-106*abs(dot(rimUV,rimUV)-.044));
+            float rim = saturate(1-68*abs(dot(rimUV,rimUV)-.044));
             float ring = rim*saturate(ray.z*3)*_Beacon.w;
-            float shattered = saturate(.61+1.18*ripple+.54*chips+.45*grit);
-            float3 beacon = float3(.344,.306,.218)*glimmer + float3(.083,.114,.13)*ring;
+            float shattered = saturate(.56+1.44*ripple+.76*chips+.49*grit);
+            float3 beacon = float3(.385,.342,.254)*glimmer + float3(.063,.085,.104)*ring;
             float reveal = smoothstep(-4.95,-2.55,_Contact.z-_Junction.z);
             float3 glints = beacon*shattered*wet*(1-.54*paint)*reveal;
+            reflection *= (1-.42*paint)*(1-.31*joint);
             o.Emission = (light*reflection+glints)*top*ao;
             o.Smoothness = .074+top*(.163*wet+.035*tar+.027*repair);
             o.Metallic = 0;

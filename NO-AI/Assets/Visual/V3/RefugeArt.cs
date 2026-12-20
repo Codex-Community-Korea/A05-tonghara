@@ -40,8 +40,25 @@ namespace Signa.Visual
             uint Channel(int n)=>(uint)Min(255,((c>>n)&255)*k)<<n;
             return c&0xff000000 | Channel(16)|Channel(8)|Channel(0);
         }
+        void Triangle(V a,V d,V e,uint ca,uint cd,uint ce)
+        {
+            int i=b.vertices.Count;
+            b.vertices.Add(a); b.vertices.Add(d); b.vertices.Add(e);
+            b.colors.Add(ca); b.colors.Add(cd); b.colors.Add(ce);
+            b.indices.Add(i); b.indices.Add(i+1); b.indices.Add(i+2);
+        }
         void Face(V a,V d,V e,V f,uint c,uint? top=null)
         {
+            // Several caps, tapered blades and splinters end at a point.
+            // Preserve the exact surviving triangle and its vertex colours.
+            if(a==e)return;
+            bool first=a!=d && d!=e;
+            bool second=a!=f && f!=e;
+            if(!first || !second){
+                if(first)Triangle(a,d,e,c,c,top??c);
+                if(second)Triangle(a,e,f,c,top??c,top??c);
+                return;
+            }
             int i=b.vertices.Count;
             b.vertices.Add(a); b.vertices.Add(d); b.vertices.Add(e); b.vertices.Add(f);
             b.colors.Add(c); b.colors.Add(c); b.colors.Add(top??c); b.colors.Add(top??c);
@@ -69,7 +86,8 @@ namespace Signa.Visual
             for(int i=0;i<n;i++){
                 V p=Rim(i),q=Rim(i+1);
                 Face(a+p,a+q,end+q*taper,end+p*taper,Shade(c,.8f+.22f*Sin(2*PI*i/n)));
-                Face(end,end,end+q*taper,end+p*taper,c);
+                // The cut on a twig thinner than 2 mm is buried in its next shoot.
+                if(radius*taper>=.002f)Triangle(end,end+q*taper,end+p*taper,c,c,c);
             }
         }
         void Disc(V p,float w,float h,uint c,int n=10)
@@ -81,8 +99,11 @@ namespace Signa.Visual
         {
             V edge=V.Normalize(new V(-delta.Y,delta.X,.08f))*width;
             V mid=p+delta*.52f+Y*(width*.85f);
-            Face(p,mid-edge,p+delta,mid,Shade(c,.68f),c);
-            Face(p,mid,p+delta,mid+edge,c,Shade(c,1.2f));
+            // Cull Off already draws the reverse. There is no centre fin.
+            var low=Shade(c,.68f);
+            var high=Shade(c,1.2f);
+            Triangle(p,mid-edge,p+delta,low,low,c);
+            Triangle(p,p+delta,mid+edge,c,high,high);
         }
         void Plant(V p,float scale,int count)
         {
@@ -179,6 +200,18 @@ namespace Signa.Visual
             t=Max(0,Min(1,t));
             return t*t*(3-2*t);
         }
+        // The log shell supersedes only the original courtyard enclosure.
+        // Keep the original random sequence for every live plant.
+        internal static bool LegacyEnclosure(string id)=>
+            id is "Court" or "West wall" or "East wall" or "Passage";
+
+        // Never include an exterior wall, traversal cue, notebook or lock here.
+        internal static bool NearInterior(string id)=>
+            id is "Receiver" or "Sill objects" or "Sash verge" or "West trellis"
+                or "East flower box" or "Wild oats" or "Reed beds" or "Cedar log ends";
+
+        internal const float DetailEnd=.035f, DetailFade=.009f;
+
         internal RefugeArt()
         {
             Entry();

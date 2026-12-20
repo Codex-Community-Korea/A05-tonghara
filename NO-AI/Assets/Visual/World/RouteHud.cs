@@ -212,10 +212,149 @@ namespace Signa.Visual
             }
         }
 
+        static readonly Color Guide = new Color32(255,215,135,255);
+        float captionTop;
+        Transform traveller;
+        int lastMetres=-1;
+        string metres;
+
+        // Draw both legs from the tip. Rotation is local to each stroke.
+        void Chevron(float x,float y,float direction,Color tint)
+        {
+            Matrix4x4 saved=GUI.matrix;
+            try
+            {
+                float w=Px(2), length=Px(10);
+                for(int pass=0;pass<2;pass++)
+                {
+                    float cy=y+(pass==0 ? Px(1) : 0);
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        GUI.matrix=saved;
+                        GUIUtility.RotateAroundPivot(direction+side*36,new Vector2(x,cy));
+                        Fill(x-length,cy-w*.5f,length+w*.25f,w,pass==0 ? Shadow : tint);
+                    }
+                }
+            }
+            finally { GUI.matrix=saved; }
+        }
+
+        // One call per current destination. Distance is measured from the player,
+        // independent of the following camera's zoom or shoulder offset.
+        public void DrawWaypoint(Vector3 world,string label,bool optional)
+        {
+            if (!Has(label) || Event.current==null || Event.current.type!=EventType.Repaint) return;
+            Camera camera=Camera.main;
+            if (!camera) return;
+            Rect safe=View();
+            if (safe.width<260 || safe.height<220) return;
+            if (!traveller)
+            {
+                var player=GameObject.Find("Player");
+                if (!player) return;
+                traveller=player.transform;
+            }
+            Vector3 local=camera.transform.InverseTransformPoint(world);
+            int distance=Mathf.RoundToInt(Vector3.Distance(traveller.position,world));
+            if (distance!=lastMetres)
+            {
+                lastMetres=distance;
+                metres=distance+" m";
+            }
+            Prepare();
+            Layout(safe);
+            Vector3 point=camera.WorldToScreenPoint(world);
+            float sx=point.x, sy=Screen.height-point.y;
+            bool behind=local.z<=camera.nearClipPlane;
+            bool visible=!behind && sx>=safe.x && sx<=safe.x+safe.width && sy>=safe.y && sy<=safe.yMax;
+            bool below=behind ? Mathf.Abs(local.x)<.6f*Mathf.Abs(local.z)
+                              : sy>safe.yMax && sx>=safe.x && sx<=safe.x+safe.width;
+            bool right=local.x>=0;
+            int size=Px(17), small=Px(15);
+            float name=visible ? Width(label,size,true)+Px(7) : 0;
+            float unit=Width(metres,small,true);
+            float width=name+unit, half=width*.5f, h=Px(24);
+            float pad=Px(safe.height<540 ? 17 : 28);
+            bool stacked=safe.width<2*Px(410)+2*pad;
+            float high=Mathf.Max(headerBottom,safe.y+pad+Px(90));
+            if (stacked) high=Mathf.Max(high,headerBottom+Px(102));
+            float low=captionTop>safe.y ? captionTop : safe.yMax;
+            float top=high+Px(21)+h*.5f, bottom=low-Px(23)-h*.5f;
+            if (bottom<top) return;
+            float margin=half+Px(28);
+            float left=safe.x+margin, end=safe.x+safe.width-margin;
+            float x=visible ? Mathf.Clamp(sx,left,end) : below ? safe.center.x : right ? end : left;
+            float y=visible ? Mathf.Clamp(sy-Px(42),top,bottom)
+                            : below ? bottom : behind ? (top+bottom)*.5f : Mathf.Clamp(sy,top,bottom);
+
+            // Reserve the top centre for the beacon and the projected head for the hero.
+            if (visible || below)
+            {
+                Vector3 head=camera.WorldToScreenPoint(traveller.position+Vector3.up*1.64f);
+                float headY=Screen.height-head.y;
+                Vector3 feet=camera.WorldToScreenPoint(traveller.position);
+                float body=Mathf.Abs(feet.y-head.y);
+                float band=Mathf.Clamp(body*.198f,Px(46),safe.width*.16f);
+                bool portrait=head.z>0 && y>=headY-band-h && y<=headY+.61f*body+h;
+                bool gate=visible && y<safe.y+safe.height*.50f && traveller.position.z>13;
+                float a=gate ? safe.center.x-safe.width*.16f : head.x-band;
+                float b=gate ? safe.center.x+safe.width*.11f : head.x+band;
+                if (portrait) { a=Mathf.Min(a,head.x-band); b=Mathf.Max(b,head.x+band); }
+                if ((gate || portrait) && x+margin>a && x-margin<b)
+                {
+                    float west=a-margin, east=b+margin;
+                    if (east<=end && (west<left || (portrait && x>=head.x-band) || x-west>=east-x)) x=east;
+                    else if (west>=left) x=west;
+                    else y=bottom;
+                }
+            }
+            Color tint=optional ? Mint : Guide;
+            Color old=GUI.color, ink=GUI.contentColor, bg=GUI.backgroundColor;
+            bool enabled=GUI.enabled;
+            try
+            {
+                GUI.enabled=true;
+                GUI.contentColor=GUI.backgroundColor=Color.white;
+                float dx=visible ? sx-x : below ? 0 : right ? 1 : -1;
+                float dy=visible ? sy-y : below ? 1 : 0;
+                bool sideArrow=Mathf.Abs(dx)>half && Mathf.Abs(dx)>Mathf.Abs(dy);
+                if (!visible) sideArrow=!below;
+                float tipX=sideArrow ? x+(dx>0 ? 1 : -1)*(half+Px(15)) : x;
+                float tipY=sideArrow ? y : y+(dy>=0 ? 1 : -1)*(h*.5f+Px(12));
+                float angle=visible && !sideArrow && Mathf.Abs(dx)<half
+                    ? (dy>=0 ? 90 : -90) : Mathf.Atan2(dy,dx)*Mathf.Rad2Deg;
+                Chevron(tipX,tipY,angle,tint);
+                if (visible) GuideText(new Rect(x-half,y-h*.5f,name-Px(7),h),label,size,tint);
+                GuideText(new Rect(x-half+name,y-h*.5f,unit,h),metres,small,visible ? Paper : tint);
+            }
+            finally
+            {
+                GUI.color=old;
+                GUI.contentColor=ink;
+                GUI.backgroundColor=bg;
+                GUI.enabled=enabled;
+            }
+        }
+
+        void GuideText(Rect box,string value,int size,Color tint)
+        {
+            Rect under=box;
+            under.y-=Px(1);
+            Text(under,value,size,Shadow,true,true,false,false);
+            under.y=box.y;
+            under.x=box.x-Px(1);
+            Text(under,value,size,Shadow,true,true,false,false);
+            under.x=box.x+Px(1);
+            Text(under,value,size,Shadow,true,true,false,false);
+            Text(box,value,size,tint,true,true);
+        }
+
         public void Draw(string area,string goal,string key,string action,string radio,
                          string notice,float progress,bool danger,bool latch)
         {
             if (Event.current == null || Event.current.type != EventType.Repaint) return;
+            headerBottom=View().y;
+            captionTop=View().yMax;
             if (!Has(area) && !Has(goal) && !Has(key) && !Has(action) &&
                 !Has(radio) && !Has(notice) && !(progress>=0)) return;
             Prepare();
@@ -261,7 +400,7 @@ namespace Signa.Visual
             float offset = kw>0 ? kw+Px(11) : 0;
             float aw = Mathf.Max(1,limit-offset);
             int verb = Fit(action,Px(19),Px(15),aw,false);
-            float gh = Height(goal,title,limit,true);
+            float gh = Height(goal,title,limit,true)+Px(3);
             float hh = hint ? Mathf.Max(Px(31),Height(action,verb,aw)) : 0;
             float nh = Height(notice,Px(17),limit-Px(14));
             float bar = Mathf.Min(limit,Px(302));
@@ -391,6 +530,7 @@ namespace Signa.Visual
             float bottom=safe.yMax-Px(16);
             float label=Px(21);
             float top=bottom-h-label;
+            captionTop=top;
             float span=Mathf.Max(Px(184),Mathf.Min(w,captionWidth)+Px(24));
             float sw=span*1.27f, sh=(h+label+Px(5))*1.36f;
             Scrim(new Rect(mid-sw*.5f,(top+bottom-sh)*.5f,sw,sh),false);

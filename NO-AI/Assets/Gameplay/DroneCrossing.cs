@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Signa
 {
-    public sealed class DroneCrossing : MonoBehaviour
+    public sealed partial class DroneCrossing : MonoBehaviour
     {
         public enum LinkState { Ready, Linked, Released, Recalled, FinalLinked }
         public const float WarningProgress = .75f;
@@ -112,7 +112,10 @@ namespace Signa
                 previousAlley.enabled = false;
             Instantiate(droneSkin, DroneAnchor, false);
             if (route && route.enabled)
+            {
                 handoff = new RooftopTransfer(transform, droneSkin);
+                CreatePracticeDrone();
+            }
             view = new GameObject("Main Camera").AddComponent<Camera>();
             view.tag = "MainCamera";
             view.gameObject.AddComponent<AudioListener>();
@@ -173,6 +176,7 @@ namespace Signa
             player.transform.position = checkpoint;
             player.enabled = true;
             handoff?.Reset();
+            ResetPractice();
             HasTransferred = false;
             DroneAnchor = primaryAnchor;
             DroneAnchor.position = droneStart;
@@ -200,6 +204,8 @@ namespace Signa
 
             if (!held)
                 needsRelease = false;
+
+            if (PracticeTick(held, dt)) return;
 
             bool canLink = !route || !route.isActiveAndEnabled || route.CanLink;
             bool isTraining = handoff != null && route.isActiveAndEnabled &&
@@ -257,13 +263,20 @@ namespace Signa
                     trip += dt;
                     Velocity = droneVelocity;
                     DroneAnchor.position = droneStart + Velocity * trip;
-                    if (isTraining) handoff.Preview(primaryAnchor.position);
+                    if (isTraining) handoff.Preview(primaryAnchor.position, trip);
                 }
                 Vector3 pull = DroneAnchor.position - Hand.position;
                 if (isTraining && DroneAnchor == primaryAnchor)
                 {
-                    pull += SwingOffset(trip, out Vector3 tangent);
-                    Velocity += tangent;
+                    // The grapples travel for 120 ms before the harness bears the load.
+                    // Keep the aircraft on its original clock. Only the rider lags, then
+                    // catches up before clearing the parapet. The release uses dP/dt.
+                    float take = Mathf.Clamp01(trip / .12f);
+                    float reel = Mathf.Clamp01((trip - .12f) / .285f);
+                    float lag = .066f * (Mathf.SmoothStep(0,1,take) - Mathf.SmoothStep(0,1,reel));
+                    float rate = 1f - .396f * (take*(1f-take)/.12f - reel*(1f-reel)/.285f);
+                    pull += SwingOffset(trip-lag, out Vector3 tangent) - droneVelocity*lag;
+                    Velocity = (droneVelocity+tangent)*rate;
                 }
                 player.Move(DroneAnchor == primaryAnchor ? pull : Vector3.ClampMagnitude(pull, 14f * dt));
                 bool exposedCrossing = isTraining || (route && route.isActiveAndEnabled &&

@@ -140,6 +140,10 @@ namespace Signa.Visual
                     float x=j*10.7f+R(-3,3),h=R(5,33)+layer*5;
                     if(j==0 || j==1) h=R(-10,5)+layer*3;
                     if(j==-2 && layer==1)h=49;
+                    // Reuse two existing lots behind the aperture. The central
+                    // antenna stays in open air between their staggered rooflines.
+                    if(forest && layer==0 && j==-1) { x=-9.44f; h=21.3f; z=97.6f; }
+                    if(forest && layer==0 && j==1) { x=11.61f; h=17.8f; z=101.9f; }
                     float w=R(6.9f,12);
                     V p=new V(x,h,z);
                     Box(p-Y*63,w,126,11,layer==0?Iron:Joint);
@@ -272,7 +276,7 @@ namespace Signa.Visual
                 Bundle(new V(42,11,38),new V(33,1,63));
             }
             Boulevard();
-            Flush("Lower avenue",emit);
+            Flush("Lower avenue",emit,Part.Pier);
         }
 
         void Core(V p,float w,float d,int type)

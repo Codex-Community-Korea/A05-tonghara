@@ -6,7 +6,7 @@ namespace Signa.Visual
     internal sealed partial class VistaGeometry
     {
         // Two turn decisions. Keep a quiet road between them, with no live objective marker.
-        const int BrassPaint=0x04cc9936, RubbedPaint=0x04987b4e, RoadAsh=0x555a55;
+        const int BrassPaint=0x04cc9936, RubbedPaint=0x04987b4e, RoadAsh=0x555a55, OldOchre=0x048f7138;
 
         void BentMark(V tip,float run,float spread,float width)
         {
@@ -15,10 +15,64 @@ namespace Signa.Visual
             for(int s=-1;s<=1;s+=2)
             {
                 V a=tip-X*run+Z*(s*spread), b=a-X*width;
-                if(s>0) Face(tip,inner,b,a,BrassPaint);
-                else Face(tip,a,b,inner,BrassPaint);
+                if(s>0) Face(tip,inner,b,a,OldOchre);
+                else Face(tip,a,b,inner,OldOchre);
                 V nick=(a+b)*.5f-Z*(s*.108f)+X*(run*.108f/spread)+Y*.002f;
                 Box(nick,.053f,.002f,.019f,RubbedPaint);
+            }
+        }
+
+        // Painted targets, not range indicators. A 36 cm portion of the west
+        // landing arc falls off the flat landing and must follow the tread.
+        internal void PracticePaint(bool landing)
+        {
+            V c=landing?new V(10.30f,2.80f,21.72f):new V(1.65f,0,19.45f);
+            float radius=landing?.55f:.82f, stroke=landing?.044f:.052f;
+            const int mint=Scuffed|0x5eae91, dry=Scuffed|0x86bda8;
+            V Point(float angle,float r,bool onPan)
+            {
+                V p=c+X*(r*Mathf.Cos(angle))+Z*(r*Mathf.Sin(angle));
+                if(!onPan) return p+Y*.010f;
+                // The penultimate pan of the 17-step lower flight. Leave its
+                // vertical lips and the horizontal gap to the landing unpainted.
+                const float run=4.3f/17, rise=2.8f/17;
+                p.y=2.8f-1.5f*rise+(p.x-(10.3f-1.5f*run))*(.52f*rise/run)+.007f;
+                return p;
+            }
+            void Arc(float first,float last,int count,bool pan=false)
+            {
+                for(int j=0;j<count;j++)
+                {
+                    float a=Mathf.Lerp(first,last,j/(float)count);
+                    float b=Mathf.Lerp(first,last,(j+1f)/count);
+                    if(j%11==3)a+=.021f;
+                    float r=radius-(j%6==2?.007f:0);
+                    Face(Point(a,r,pan),Point(a,radius-stroke,pan),
+                         Point(b,radius-stroke,pan),Point(b,r,pan),j%7==1?dry:mint);
+                }
+            }
+            if(landing)
+            {
+                Arc(-1.82f,-.29f,14);
+                Arc(-.236f,1.82f,19);
+                Arc(2.16f,2.61f,5,true);
+                Arc(-2.61f,-2.16f,5,true);
+            }
+            else
+            {
+                // Gap on the south-east arc for the existing white lane dash.
+                Arc(-.30f,1.41f,18);
+                Arc(1.52f,3.69f,23);
+                Arc(3.75f,5.66f,20);
+            }
+            // Two short calibration strokes. Keep the centre and edges open.
+            for(int side=-1;side<=1;side+=2)
+            {
+                V tangent=(landing?X:Z)*(radius*.19f);
+                V axis=(landing?Z:-X);
+                V m=c+axis*(radius*.68f*side)+Y*.010f;
+                V lip=axis*(landing?.022f:.026f);
+                Face(m-tangent-lip,m-tangent+lip,m+tangent+lip,m+tangent-lip,dry);
             }
         }
 
@@ -27,19 +81,19 @@ namespace Signa.Visual
             // Cross street y=0. First bend is in the clear strip z=19.16..20.06
             // between the broken white lane and the near edge of the crossing.
             V elbow=low+new V(-7.85f,.009f,-1.92f);
-            Box(elbow-Z*.242f,.21f,.004f,.296f,BrassPaint);
-            Box(elbow+X*.249f,.708f,.004f,.183f,BrassPaint);
-            Box(elbow+X*.838f,.414f,.004f,.177f,BrassPaint);
-            V tip=elbow+X*1.306f;
-            BentMark(tip,.396f,.381f,.21f);
+            Box(elbow-Z*.203f,.149f,.004f,.257f,OldOchre);
+            Box(elbow+X*.22f,.588f,.004f,.142f,OldOchre);
+            Box(elbow+X*.716f,.344f,.004f,.136f,OldOchre);
+            V tip=elbow+X*1.092f;
+            BentMark(tip,.323f,.323f,.167f);
             // Worn-through points, fixed to the painted stroke.
             for(int j=0;j<6;j++)
-                Box(elbow+new V(.052f+.149f*j,.003f,((j*7)%5-2)*.026f),
+                Box(elbow+new V(.042f+.122f*j,.003f,((j*7)%5-2)*.026f),
                     .027f+.011f*(j%3),.003f,.026f,j%3==0?RoadAsh:RubbedPaint);
 
             // Last chevron lies on the public road just before the raised market apron.
             V point=low+new V(-1.83f,.009f,-.245f);
-            BentMark(point,.644f,.552f,.243f);
+            BentMark(point,.552f,.476f,.182f);
 
             // Galvanized nosing bed is seated on the apron at +12 mm.
             V sill=low-X*.157f+Y*.018f;
@@ -52,6 +106,73 @@ namespace Signa.Visual
                     .036f+.01f*(i%3),.003f,.019f,RubbedPaint);
         }
 
+        // External stringers are parallel to the incline. Keep the last third of
+        // the shop-side rail open at the turn, and put every brace below the pans.
+        void EntryStringers(V low,V pitch,V u,int steps,float width)
+        {
+            V inset=u*(width*.5f-.07f);
+            V a=low+pitch*2-inset,b=low+pitch*(steps-6)-inset;
+            for(int i=0;i<3;i++)
+            {
+                V p=a+(b-a)*(.5f*i);
+                Box(p+Y*.316f,.052f,.914f,.046f,Joint);
+                Box(p+Y*.047f,.134f,.162f,.083f,Iron);
+                Box(p+Y*.748f,.066f,.083f,.061f,i==0?BrassPaint:Slate);
+            }
+            MarketBeam(a+Y*.779f,b+Y*.779f,u,.06f,.062f,0x986632);
+            MarketBeam(a+Y*.372f,b+Y*.372f,u,.029f,.029f,Iron);
+
+            V rim=u*(width*.5f-.033f);
+            V first=low+pitch*4+rim,last=low+pitch*(steps-.58f)+rim;
+            MarketBeam(first-Y*.60f,last-Y*.60f,u,.112f,.081f,Joint);
+            MarketBeam(first-Y*.612f,last-Y*.612f,u,.125f,.026f,Iron);
+            for(int j=0;j<6;j++)
+            {
+                V p=first+(last-first)*(j/6f);
+                V q=first+(last-first)*((j+1)/6f);
+                MarketBeam(p-Y*(j%2==0?.294f:.57f),q-Y*(j%2==0?.57f:.294f),u,.079f,.066f,Iron);
+                V shoe=p-Y*.214f+u*.067f;
+                Box(shoe,.149f,.127f,.027f,0x465357);
+                for(int t=-1;t<=1;t+=2)
+                    Box(shoe+new V(t*.041f,t*.023f,-.018f),.027f,.027f,.016f,t<0?Oxide:Zinc);
+            }
+            // The leg is under the low part of the stair, inside its old headroom.
+            V foot=first+pitch*2-u*.073f;
+            float length=foot.y-low.y-.242f;
+            Box(foot-Y*(.242f+length*.5f),.106f,length,.144f,Iron);
+            Box(foot-Y*(foot.y-low.y-.072f),.236f,.121f,.251f,Joint);
+            Box(foot-Y*.538f,.154f,.186f,.198f,Grout);
+            MarketBeam(foot-Y*.853f,foot+pitch*1.41f-Y*.313f,u,.069f,.085f,Slate);
+        }
+
+        // The cantilever and its tie plates are above the cut-through. The one
+        // ground anchor stays on the shop corner, clear of the route underneath.
+        void TurnJoists(V centre,V size)
+        {
+            V rim=centre-Y*(size.y*.5f)+Z*(.075f-size.z*.5f);
+            V rear=rim+Z*(size.z-.15f);
+            Box(rim-Y*.087f,size.x-.012f,.174f,.093f,Joint);
+            Box(rim-Y*.173f,size.x+.038f,.041f,.158f,Iron);
+            Box(rim+Y*.151f-Z*.081f,size.x-.056f,.079f,.032f,Slate);
+            for(int j=-1;j<=1;j++)
+            {
+                V offset=X*(j*(.5f*size.x-.103f));
+                V beam=rim+offset+Z*(.5f*size.z-.075f);
+                Box(beam-Y*.081f,.076f,.149f,size.z-.185f,Joint);
+                Box(beam-Y*.168f,.128f,.039f,size.z-.153f,Grout);
+                V joint=rim+offset-Z*.103f;
+                Box(joint+Y*.042f,.158f,.393f,.03f,Iron);
+                for(int k=-1;k<=1;k+=2)
+                    Box(joint+Y*(.064f+k*.127f)-Z*.019f,.04f,.04f,.017f,j==1?Oxide:Zinc);
+            }
+            V leg=rear+X*(size.x*.5f-.075f);
+            Box(leg-Y*(leg.y*.5f)-X*.059f,.034f,leg.y-.024f,.221f,Grout);
+            Box(leg+X*.061f-Y*(leg.y*.5f),.033f,leg.y-.023f,.221f,Grout);
+            Box(leg-Y*.382f,.192f,.227f,.214f,Iron);
+            MarketBeam(leg-Y*.431f,leg-Y*.163f-Z*1.16f,X,.129f,.117f,Slate);
+            MarketBeam(leg-Y*.402f,leg-Y*.086f-X*.974f,Z,.124f,.112f,Grout);
+        }
+
         void WornFlight(V low,V pitch,float width,int steps,V n,V u)
         {
             V along=n*V.Dot(n,pitch)+Y*(pitch.y*.52f);
@@ -60,12 +181,13 @@ namespace Signa.Visual
                 V mid=low+pitch*(j+.5f);
                 V nose=mid-along*.5f;
                 // A bright return just above the foot of each flight, one at the crest.
-                if(j==1 || j==steps-2)
+                if(j==1 || j==steps-2 || (n.z>.9f && j==steps/2))
                 {
                     for(int k=-2;k<=2;k++)
                     {
+                        if(n.z>.9f && (k==-2 || (j==steps/2 && Mathf.Abs(k)>1)))continue;
                         V p=nose+n*.023f+u*(width*k*.19f);
-                        Panel(p-Y*.024f,n,width*.183f,.063f,.047f,k==0?RubbedPaint:BrassPaint);
+                        Panel(p-Y*.024f,n,width*.183f,.063f,.047f,n.z>.9f?(k==0?0x04deb24a:0x04d09d39):(k==0?RubbedPaint:BrassPaint));
                     }
                 }
                 // Broken boot polish along the front lip. Do not raise the walking plane.

@@ -16,6 +16,16 @@ Shader "Signa/VistaV2"
 
             #include "SignaStrideV2.cginc"
             float _Unveil, _VistaPart;
+            float4 _NorthSeam;
+
+            float approachDistance()
+            {
+                // The reflection probe at the crossing is in the city from frame one.
+                // Do not bake the cabin's fog veil into a once-per-level reflection.
+                float3 delta=_WorldSpaceCameraPos.xyz-_NorthSeam.xyz-float3(0,.74,-10.42);
+                bool probe=dot(delta,delta)<.0064 && abs(abs(UNITY_MATRIX_P._m11)-1)<.01;
+                return probe ? 19 : _Unveil;
+            }
             // Matches VistaGeometry.Part. Never apply a street grade to another team's roofs.
             #define ARCADE 1
             #define PAVEMENT 2
@@ -83,8 +93,12 @@ Shader "Signa/VistaV2"
                     o.visibility=stepper.visibility;
                 }
                 // The distant ring must leave no pale silhouette between canopy leaves.
-                if ((_VistaPart==GATE || _VistaPart==CROWD) && _Unveil<16.45)
-                    o.visibility*=smoothstep(14.05,16.45,_Unveil);
+                if(_VistaPart>0 && _Unveil<16.45)
+                {
+                    float stage=approachDistance();
+                    o.visibility*=(_VistaPart==GATE || _VistaPart==CROWD)
+                        ? smoothstep(14.05,16.45,stage) : smoothstep(11.35,13.54,stage);
+                }
                 o.pos = UnityWorldToClipPos(o.ws);
                 o.normal = UnityObjectToWorldNormal(v.normal);
                 o.paint = v.color;
@@ -109,7 +123,6 @@ Shader "Signa/VistaV2"
 
             float4 _RingOrigin;
             float4 _RingBasis;
-            float4 _NorthSeam;
             half4 frag(Pixel i) : SV_Target
             {
                 if (i.visibility <= 0) discard;
@@ -145,6 +158,13 @@ Shader "Signa/VistaV2"
                     // Sky and distant masonry shift across the glass, interior blinds stay put.
                     float3 ray=reflect(-v,n);
                     float2 roomUV=uv*float2(.59,.27);
+                    // Anchor both the blind pattern and room tint to each storey.
+                    // On the hand-off tower the returns have a different bay pitch.
+                    if(_VistaPart==EXCHANGE && road.z<48 && road.x<37)
+                    {
+                        float bay=abs(n.z)>.6 ? (road.x-25.21)/2.08 : (road.z-34.94)/2.34;
+                        roomUV=float2(bay,(39.2-road.y)/3.71);
+                    }
                     float room=hash(floor(roomUV));
                     float ripple=(runs-.5)*.013*fade;
                     float2 skyline=ray.xz/max(.08,abs(ray.x)+abs(ray.z));
@@ -157,7 +177,11 @@ Shader "Signa/VistaV2"
                     float3 reflected=lerp(float3(.093,.135,.161),float3(.294,.373,.399),sky);
                     alloy=lerp(float3(.043,.068,.087)*interior,reflected,.31+.44*grazing+.24*room);
                     alloy+=(.017*blinds+.024*stripe)*float3(.76,.88,.85);
-                    alloy*=.86+.18*wet;
+                    float inner=abs(frac(roomUV.y)-.5);
+                    float lintel=smoothstep(.152,.391,inner);
+                    float glint=smoothstep(.67,.96,room)*(.24+.76*sky);
+                    alloy*=(.81+.21*wet)*(1-.35*lintel);
+                    alloy+=glint*float3(.098,.144,.172);
                     lamp=0;
                 }
 
@@ -184,6 +208,10 @@ Shader "Signa/VistaV2"
                             float mouth=1-smoothstep(7.07,8.91,ax);
                             alloy*=lerp(.9,courtyard,shadow)*(1-.48*atBase)*(1-.45*eave);
                             alloy*=1-.123*mouth;
+                            // A cool return under the gallery, below the intensity
+                            // of the occupied market on the opposite corner.
+                            alloy+=window*(.031+.047*grazing)*float3(.67,.85,.96);
+                            alloy+=saturate(n.y)*.026*float3(.78,.84,.87);
                         }
                         else
                         {
@@ -194,6 +222,29 @@ Shader "Signa/VistaV2"
                             float lift=smoothstep(-5,30,i.ws.y);
                             alloy*=lerp(.78,1.02,lift)*(1-.24*shade*vertical);
                             alloy+=.013*fluting*vertical*(1-runoff);
+                            if(_VistaPart==EXCHANGE)
+                            {
+                                // Rain tracks begin on the actual sill and die out below it.
+                                float wallTop=road.x<0?28.3:road.z<48 && road.x<37?39.2:road.x>36?23.6:29.3;
+                                float fall=frac((wallTop-3.39-road.y)/3.71);
+                                float drip=smoothstep(.44,.8,.47*rain+.53*fine);
+                                float wetEdge=exp2(-fall*(3.4+7*(1-drip)));
+                                float runMark=wetEdge*vertical*(1-.86*window);
+                                alloy*=1-runMark*(.23+.58*drip);
+                                alloy+=runMark*.068*fine*float3(.76,.81,.82);
+                                // The broad south elevation stays in shade. The west
+                                // return picks up open sky, revealing the corner in motion.
+                                float wall=1-smoothstep(42,49,road.z);
+                                float quiet=wall*smoothstep(28,32,road.x)*(1-smoothstep(10,15,road.y));
+                                float west=saturate(-n.x);
+                                alloy*=lerp(1,.69+.14*window+.22*saturate(n.y),wall);
+                                alloy+=wall*west*(.046+.046*window)*float3(.52,.81,1);
+                                alloy+=wall*saturate(n.y)*.073*float3(.66,.79,.84);
+                                // A quiet strip behind the second craft and receiver.
+                                // Fixed to the masonry, independent of camera and time.
+                                alloy=lerp(alloy,float3(.059,.089,.109),.34*quiet);
+                                lamp*=1-.78*quiet;
+                            }
                         }
                     }
                     if(_VistaPart==CROWD)
@@ -272,7 +323,17 @@ Shader "Signa/VistaV2"
                     rgb=lerp(rgb,float3(.672,.755,.771),.438*cold);
                     float abyss=smoothstep(1.13,19.7,-road.y)*smoothstep(4,27,dist);
                     float drift=.64+.23*stain+.117*sin(i.ws.z*.253+i.ws.x*.32+_Time.y*.066);
-                    rgb=lerp(rgb,float3(.544,.642,.707)+.079*drift,.76*abyss*drift);
+                    // Layer the void below the elevated walk independently of
+                    // the broad sky haze. The heads of the piers keep their value.
+                    float shelf=smoothstep(5.5,12,-road.y)*(1-smoothstep(18,33,-road.y));
+                    float3 deep=lerp(float3(.446,.552,.617),float3(.677,.748,.776),shelf);
+                    rgb=lerp(rgb,deep+.076*drift,abyss*(.44+.44*drift));
+                    if(_VistaPart==PIER)
+                    {
+                        float edge=smoothstep(6.5,7.4,road.x)*(1-smoothstep(9.6,10.1,road.x));
+                        float foot=smoothstep(.87,6.1,-road.y)*smoothstep(3.7,7,_WorldSpaceCameraPos.y);
+                        rgb=lerp(rgb,float3(.563,.642,.684),edge*foot*(.28+.206*drift));
+                    }
                 }
                 // Limit the lens to the metal itself. Leave sky exposure to CityLight.
                 float3 delta = i.ws-_RingOrigin.xyz;
@@ -299,7 +360,8 @@ Shader "Signa/VistaV2"
                 if (_RingBasis.w > .5 && _Unveil < 19)
                 {
                     float distanceWeight = smoothstep(5.7,17.4,dist);
-                    float reveal = lerp(smoothstep(11.4,18.7,_Unveil),smoothstep(14.1,19,_Unveil),
+                    float stage=approachDistance();
+                    float reveal = lerp(smoothstep(11.4,18.7,stage),smoothstep(14.1,19,stage),
                                         smoothstep(6,44,road.z));
                     float3 air = lerp(float3(.754,.828,.852),float3(.515,.627,.697),smoothstep(.03,.71,-v.y));
                     rgb = lerp(rgb,air,(1-reveal)*distanceWeight);

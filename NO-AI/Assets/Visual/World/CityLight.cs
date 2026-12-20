@@ -24,7 +24,8 @@ namespace Signa.Visual
         GameObject volume;
         ReflectionProbe probe;
         int probeId = -1;
-        bool capturePending;
+        bool capturePending, samplePending;
+        float sampleWeight;
         Vector3 junction;
         bool savedFog;
         Mesh strata;
@@ -87,7 +88,8 @@ namespace Signa.Visual
                 asphalt = new Material(shader) { name = "V7 | Rain asphalt" };
             }
             junction = anchor.position;
-            capturePending = true;
+            capturePending = samplePending = true;
+            sampleWeight = 0;
             asphalt.SetVector("_Junction", junction);
             for (int n = 0; n < Roads.Length; n++)
             {
@@ -219,7 +221,10 @@ namespace Signa.Visual
                 }
                 else if (deck && (root.name == "Departure" || root.name == "Landing")
                     && root.TryGetComponent(out MeshRenderer surface))
+                {
                     surface.sharedMaterial = deck;
+                    if (root.name=="Landing") deck.SetFloat("_RelayTop",surface.bounds.max.y);
+                }
             }
         }
 
@@ -265,22 +270,23 @@ namespace Signa.Visual
             renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
         }
 
-        // One local LDR capture after all Start callbacks. The tiny influence
+        // One local LDR capture after the avenue opens. The tiny influence
         // volume keeps unrelated renderers on their existing reflection setup.
         void CaptureStreet(Vector3 origin)
         {
             if (probe || !QualitySettings.realtimeReflectionProbes) return;
             var node = new GameObject("V7 | Junction colours");
             node.transform.SetParent(transform,false);
-            node.transform.position = origin + Vector3.up*.74f;
+            node.transform.position = origin + Vector3.up*.36f;
             probe = node.AddComponent<ReflectionProbe>();
             probe.mode = ReflectionProbeMode.Realtime;
             probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
-            probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.AllFacesAtOnce;
+            probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces;
             probe.size = Vector3.one*.05f;
             probe.resolution = 128;
             probe.hdr = false;
-            probe.nearClipPlane = .25f;
+            // Exclude the player passing very close to the probe during the reveal.
+            probe.nearClipPlane = 1.65f;
             probe.farClipPlane = 145;
             probe.clearFlags = ReflectionProbeClearFlags.Skybox;
             probeId = probe.RenderProbe();
@@ -300,28 +306,34 @@ namespace Signa.Visual
                 var vista = transform.Find("Forest | Vista");
                 for (int n=0;vista && n<vista.childCount;n++)
                 {
-                if (!vista.GetChild(n).TryGetComponent(out MeshRenderer part)) continue;
-                if (part && part.sharedMaterial && part.sharedMaterial.shader.name == "Signa/VistaV2")
-                {
-                    Vector4 hub = part.sharedMaterial.GetVector("_RingOrigin");
-                    if (hub.y > junction.y && hub.z > junction.z)
-                    {
-                        hub.w = 1;
-                        asphalt.SetVector("_Beacon",hub);
-                        break;
-                    }
+                    if (!vista.GetChild(n).TryGetComponent(out MeshRenderer part)) continue;
+                    var surface = part.sharedMaterial;
+                    if (!surface || surface.shader.name != "Signa/VistaV2") continue;
+                    Vector4 hub = surface.GetVector("_RingOrigin");
+                    if (hub.y<=junction.y || hub.z<=junction.z) continue;
+                    hub.w = 1;
+                    asphalt.SetVector("_Beacon",hub);
+                    break;
                 }
-                }
+            }
+            // At spawn the city is deliberately hidden. Capture the real fronts,
+            // not the forest transition colour, then ease the cubemap into view.
+            if (samplePending && feet.z>=junction.z-2.15f)
+            {
+                samplePending = false;
                 CaptureStreet(junction);
             }
             asphalt.SetVector(FootId,contact);
-            if (!probe || probeId < 0 || !probe.IsFinishedRendering(probeId)) return;
-            probeId = -1;
-            if (probe.texture)
+            if (!probe) return;
+            if (probeId>=0)
             {
+                if (!probe.IsFinishedRendering(probeId) || !probe.texture) return;
                 asphalt.SetTexture("_StreetCube",probe.texture);
-                asphalt.SetFloat("_Captured",1);
+                probeId = -1;
             }
+            if (sampleWeight>=1 || !probe.texture) return;
+            sampleWeight = Mathf.MoveTowards(sampleWeight,1,Time.deltaTime*4.5f);
+            asphalt.SetFloat("_Captured",Mathf.SmoothStep(0,1,sampleWeight));
         }
 
         // One depth-tested mesh below the route. Shallow, uneven slices keep

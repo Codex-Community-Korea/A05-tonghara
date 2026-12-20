@@ -25,12 +25,19 @@ namespace Signa.Visual
         bool grounded;
         [SerializeField, Range(0, 1)] float stepVolume = .44f;
         bool gatePlayed;
-        float duck;
+        float duck, windGain;
+        AudioClip cast, catchBolt;
+        double pauseEnd = -1;
+        bool FirstLine => route && route.isActiveAndEnabled &&
+            route.CurrentStage == GrayboxRoute.Stage.FirstCrossing && !crossing.HasTransferred;
         float blend;
         bool landingPending, released, final, wasFinal;
 
         bool AtNotebook => route && route.isActiveAndEnabled && route.IsFinalAttempt;
-        float GateMix => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-18f, -6f, crossing.FeetPosition.z));
+        // Current forest geometry. RouteRadio uses street gain as the input
+        // level for both the canopy and the city, and owns its 13..21 fade.
+        const float Sill = 3.70f, Gate = 15.43f;
+        float GateMix => voice ? 1f : Mathf.SmoothStep(0,1,Mathf.InverseLerp(13,21,crossing.FeetPosition.z));
 
         AudioSource Bed(string name)
         {
@@ -75,7 +82,7 @@ namespace Signa.Visual
             impact = Channel(signalVolume);
             deck = Clip("Deck");
             gate = Clip("Gate");
-            gatePlayed = crossing.FeetPosition.z >= -9f;
+            gatePlayed = crossing.FeetPosition.z >= Gate;
             music = Channel(0);
             music.clip = Clip("AirWell");
             music.loop = true;
@@ -83,6 +90,8 @@ namespace Signa.Visual
             radio.clip = Clip("Breath841");
             signal = Channel(signalVolume);
             latch = Clip("Latch");
+            cast = Clip("CableCast");
+            catchBolt = Clip("CableCatch");
             edge = Clip("Edge");
             slip = Clip("Slip");
             recall = Clip("Recall");
@@ -131,6 +140,8 @@ namespace Signa.Visual
             if (wind) wind.Stop();
             if (impact) impact.Stop();
             landingPending = false;
+            pauseEnd = -1;
+            windGain = duck = 0;
             subscribed = false;
             if (music) music.Stop();
             if (radio) radio.Stop();
@@ -160,7 +171,11 @@ namespace Signa.Visual
         {
             signal.Stop();
             signal.clip = clip;
-            if (clip) signal.Play();
+            if (clip)
+            {
+                signal.volume = CueGain();
+                signal.Play();
+            }
         }
 
         void ResetSounds()
@@ -169,9 +184,10 @@ namespace Signa.Visual
             landingPending = released = warned = wasFinal = final = false;
             signal.Stop();
             impact.Stop();
-            gatePlayed = crossing.FeetPosition.z >= -9f;
+            gatePlayed = crossing.FeetPosition.z >= Gate;
             ResetWalk();
-            wind.volume = 0;
+            pauseEnd = -1;
+            wind.volume = windGain = 0;
             StopRadio();
         }
 
@@ -182,11 +198,26 @@ namespace Signa.Visual
             {
                 case State.Linked:
                     final = AtNotebook;
+                    // Only the receiver sets HasTransferred before dispatching Linked.
+                    bool transfer = released && crossing.HasTransferred && route &&
+                        route.CurrentStage == GrayboxRoute.Stage.FirstCrossing;
                     landingPending = released = false;
                     impact.Stop();
-                    Cue(latch);
+                    // CableCatch contains exactly 5292 frames of lead at 44.1 kHz.
+                    // A retry cancels the pending impact through the same source.
+                    Cue(transfer && catchBolt ? catchBolt : final || !cast ? latch : cast);
                     break;
-                case State.Released: released = true; Cue(slip); break;
+                case State.Released:
+                    released = true;
+                    if (FirstLine)
+                    {
+                        signal.Stop();
+                        impact.Stop();
+                        foot.Stop();
+                        pauseEnd = AudioSettings.dspTime + .082;
+                    }
+                    else Cue(slip); // Practice, second release and subsequent crossings.
+                    break;
                 case State.Recalled: Cue(recall); break;
                 case State.FinalLinked: StopRadio(); Cue(resolve); break;
                 case State.Ready:
@@ -197,6 +228,13 @@ namespace Signa.Visual
             }
         }
 
+        float CueGain()
+        {
+            float speech = voice && voice.IsVoicePlaying ? 1 : duck;
+            float reduction = signal.clip == edge ? .56f : .72f;
+            return Mathf.Min(signalVolume,.74f) * (1 - reduction * speech);
+        }
+
         void Mix()
         {
             float dt = Time.deltaTime;
@@ -205,19 +243,23 @@ namespace Signa.Visual
             bool speaking = (voice && voice.IsVoicePlaying) ||
                 (radio.isPlaying && !radio.mute && radioVolume > 0);
             duck = Mathf.MoveTowards(duck, speaking ? 1f : 0f, dt * (speaking ? 18f : 2.5f));
-            float open = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-21f, -17f, crossing.FeetPosition.z));
-            garden.volume = environmentVolume * (.26f + .74f * open) * (1 - blend) * (1 - .53f * duck);
-            leaves.volume = environmentVolume * (.13f + .67f * open) * (1 - blend) * (1 - .68f * duck);
-            foot.volume = stepVolume * strideGain * (1 - .60f * duck);
-            city.volume = environmentVolume * .94f * Mathf.Sqrt(blend) * (1 - .58f * duck);
-            music.volume = musicVolume * (.21f + .65f * blend) * (1 - .66f * duck);
+            // Only our beds dip. RouteRadio writes its own voice and performs
+            // its final forest/city balance later. Never feed its gain back into wind.
+            float room = Mathf.SmoothStep(0,1,Mathf.Clamp01((float)(AudioSettings.dspTime-pauseEnd)/.060f));
+            float open = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(2.7f, 5.5f, crossing.FeetPosition.z));
+            garden.volume = room * environmentVolume * (.26f + .74f * open) * (1 - blend) * (1 - .53f * duck);
+            leaves.volume = room * environmentVolume * (.13f + .67f * open) * (1 - blend) * (1 - .68f * duck);
+            foot.volume = room * stepVolume * strideGain * (1 - .60f * duck);
+            city.volume = room * environmentVolume * (.61f + .39f * open) * .94f * Mathf.Sqrt(blend) * (1 - .58f * duck);
+            music.volume = room * musicVolume * (.21f + .65f * blend) * (1 - .66f * duck);
             bool flying = crossing.State == State.Linked || crossing.State == State.Released;
             float speed = flying ? Mathf.Clamp01(crossing.Velocity.magnitude / 8f) : 0;
             float rush = signalVolume * .39f * speed * (1 - .68f * duck);
-            wind.volume = Mathf.MoveTowards(wind.volume, rush, dt * 1.6f);
+            windGain = Mathf.MoveTowards(windGain, rush, dt * 1.6f);
+            wind.volume = room * windGain;
             impact.volume = impact.clip == gate ? environmentVolume * .36f * (1 - .6f * duck)
                 : signalVolume * .85f * (1 - .5f * duck);
-            signal.volume = signalVolume * (1 - (signal.clip == edge ? .20f : .58f) * duck);
+            signal.volume = CueGain();
             radio.volume = Mathf.Clamp01(1.24f * radioVolume);
         }
 
@@ -238,8 +280,8 @@ namespace Signa.Visual
             float distance = Mathf.Sqrt(dx * dx + dz * dz);
             previous = feet;
             bool onFloor = crossing.IsGrounded && crossing.State == State.Ready;
-            bool walking = grounded && onFloor && feet.z < -9f &&
-                distance > .0001f && distance <= 6f * Time.deltaTime + .02f;
+            bool walking = grounded && onFloor && feet.z < 16f && Mathf.Abs(feet.y)<.55f &&
+                distance > .0001f && distance <= (DroneCrossing.RunSpeed+.65f) * Time.deltaTime + .02f;
             grounded = onFloor;
             if (!walking)
             {
@@ -250,12 +292,12 @@ namespace Signa.Visual
             if (nextStep > 0) return;
             nextStep += 1.12f;
             if (nextStep < 0) nextStep = 1.12f;
-            bool inside = feet.z < -19f;
+            bool inside = feet.z < Sill;
             AudioClip take = inside ? boards[boardTake] : gravel[gravelTake];
             if (inside) boardTake = (boardTake + 1) % boards.Length;
             else gravelTake = (gravelTake + 2) % gravel.Length;
             if (!take) return;
-            float fade = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-9f, -14f, feet.z));
+            float fade = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(16f, 13f, feet.z));
             strideGain = inside ? 1f : .82f * fade;
             foot.clip = take;
             foot.volume = stepVolume * strideGain * (1 - .60f * duck);
@@ -265,7 +307,7 @@ namespace Signa.Visual
         void LateUpdate()
         {
             if (!subscribed || !crossing) return;
-            if (!gatePlayed && crossing.FeetPosition.z >= -9f)
+            if (!gatePlayed && crossing.FeetPosition.z >= Gate)
             {
                 gatePlayed = true;
                 if (gate && crossing.State == State.Ready && !landingPending)

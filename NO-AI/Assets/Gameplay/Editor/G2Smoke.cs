@@ -301,7 +301,33 @@ public static class G2Smoke
         for (int i = 0; i < 30; i++) Step(move: Vector2.up);
         Require(crossing.FeetPosition.z < 29.1f && crossing.IsGrounded, "north branch has a readable physical dead end");
         Walk(-3, 19);
+        Walk(1.65f, 19.45f);
+        Step();
+        Require(crossing.AtPracticePad && !route.CanLink, "optional practice does not replace the rooftop objective");
+        Hold(60);
+        Require(crossing.OnPracticeFlight && crossing.DroneAnchor.name == "Market Practice Drone", "low flight uses the practice drone");
+        Release(120);
+        Require(crossing.IsGrounded && !crossing.OnPracticeFlight && crossing.FeetPosition.y < .5f &&
+            !crossing.HasTransferred && route.RelaysActivated == 0, "early release is safe on the paved street");
+        Step(held: true, retry: true);
+        Step(held: true);
+        Require(crossing.State == DroneCrossing.LinkState.Ready && crossing.MustReleaseLinkKey &&
+            Vector3.Distance(crossing.FeetPosition, DroneCrossing.PracticePad)<.1f, "held E blocked on practice retry");
+        Step();
+        Hold(202);
+        Require(crossing.State == DroneCrossing.LinkState.Ready && !crossing.OnPracticeFlight &&
+            !crossing.HasTransferred && crossing.MustReleaseLinkKey, "practice timeout restores the pad once");
+        Step();
+        Hold(152);
+        Require(crossing.Progress >= DroneCrossing.WarningProgress, "practice uses the same warning as the crossing");
+        Release(125);
+        Require(crossing.IsGrounded && Vector3.Distance(crossing.FeetPosition, DroneCrossing.PracticeLanding)<1.2f &&
+            !crossing.HasTransferred && route.CurrentStage == GrayboxRoute.Stage.Approach, "timed practice release lands on the stair turn");
+        Step(retry: true);
+        Step();
         ExteriorStairs();
+        Require(GameObject.Find("Second Moving Drone") != null && !crossing.HandoffInRange,
+            "receiver visible before firing and unavailable before release");
         Require(route.CurrentStage == GrayboxRoute.Stage.FirstCrossing && crossing.IsGrounded &&
             CityLayout.OnRoof(crossing.FeetPosition, CityLayout.Training, CityLayout.TrainingSize),
             "exterior stair plus turn reaches training roof");
@@ -390,6 +416,12 @@ public static class G2Smoke
             crossing.FeetPosition == CityLayout.FirstRoof + Vector3.up * .08f,
             "successful transfer saves the maintenance roof");
         Step();
+        int holes = 0;
+        for (int x = 255; x < 271; x++)
+            for (int z = 391; z < 468; z++)
+                if (!Physics.Raycast(new Vector3((x+.5f)*.1f, 7, (z+.5f)*.1f), Vector3.down, 4.2f,
+                    ~0, QueryTriggerInteraction.Ignore)) holes++;
+        Require(holes == 0, "both return stairs join the landing with continuous flooring");
         Local(0, 10.6f);
         Local(-5.5f, 10.6f);
         Local(-5.7f, 11.7f);

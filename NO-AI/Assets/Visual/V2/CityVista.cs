@@ -10,6 +10,8 @@ namespace Signa.Visual
     public sealed partial class CityVista : MonoBehaviour
     {
         readonly List<Mesh> meshes = new List<Mesh>();
+        readonly List<MeshRenderer> approachCity=new List<MeshRenderer>(22);
+        readonly List<MeshRenderer> approachSignal=new List<MeshRenderer>(4);
         Material surface;
         GameObject district;
 
@@ -111,6 +113,9 @@ namespace Signa.Visual
                 var block=new MaterialPropertyBlock();
                 block.SetFloat("_VistaPart",(float)data.part);
                 renderer.SetPropertyBlock(block);
+                if(data.part==VistaGeometry.Part.Gate || data.part==VistaGeometry.Part.Crowd)
+                    approachSignal.Add(renderer);
+                else approachCity.Add(renderer);
             }
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;

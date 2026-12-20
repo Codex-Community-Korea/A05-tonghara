@@ -13,13 +13,15 @@ namespace Signa.Visual
         public float LiftPitch { get; private set; }
         public float Relief { get; private set; }
         public float CutDepth { get; private set; }
-        Vector3 lastPivot, lastBoom;
+        Vector3 lastPivot, lastBoom, lastBack;
+        float rising, stillTime, previousClear;
         bool tracking;
 
         public void Reset()
         {
             compression = LiftPitch = Relief = CutDepth = shoulder = 0f;
             renderedLift = pitchStep = walkingFov = 0f;
+            stillTime = 0f;
             tracking = false;
         }
 
@@ -45,6 +47,40 @@ namespace Signa.Visual
             float clear = Limit(pivot,direction,length,player,radius);
             float ahead = clear;
             Vector3 step = pivot-lastPivot, turn = boom-lastBoom;
+            // A stationary jamb can alternate between two valid shoulder
+            // solutions. Once settled keep the same eye until either the
+            // player, the input or the obstruction actually moves.
+            bool still = walk && tracking && lastBack.sqrMagnitude>.9f && dt>0f && dt<.15f &&
+                step.sqrMagnitude<1e-8f && turn.sqrMagnitude<1e-8f && Mathf.Abs(clear-previousClear)<.001f;
+            stillTime = still ? stillTime+dt : 0f;
+            previousClear = clear;
+            if (stillTime >= .22f && clear<length-.08f && (displayed-pivot).sqrMagnitude<7.29f)
+            {
+                var hold = displayed-pivot;
+                float depth = Mathf.Max(0f,hold.magnitude-CutDepth);
+                if (Limit(pivot,hold.normalized,depth,player,radius)>=depth-.001f)
+                {
+                    pitchStep=0f;
+                    return displayed;
+                }
+            }
+            Vector3 forecast = turn;
+            // A fast look changes the orbit basis immediately. Transport the
+            // existing boom in yaw so its height doesn't reset on a large delta.
+            if (walk && tracking && dt>.0001f && dt<.15f && step.sqrMagnitude<1f &&
+                back.sqrMagnitude>.9f && lastBack.sqrMagnitude>.9f)
+            {
+                float cosine = Vector3.Dot(lastBack,back);
+                if (1f-cosine > 2.2f*dt*dt)
+                {
+                    float sine = Vector3.Cross(lastBack,back).y;
+                    Vector3 Pan(Vector3 v) => new Vector3(v.x*cosine+v.z*sine,v.y,v.z*cosine-v.x*sine);
+                    lastEye = lastPivot + Pan(lastEye-lastPivot);
+                    displayed = lastPivot + Pan(displayed-lastPivot);
+                    turn = boom-Pan(lastBoom);
+                }
+            }
+            lastBack = walk ? back : Vector3.zero;
             bool continuous = tracking && dt > .0001f && dt < .15f &&
                 step.sqrMagnitude < 1f && turn.sqrMagnitude < 2.25f;
             Vector3 side = Vector3.Cross(direction,Vector3.up).normalized;
@@ -54,7 +90,7 @@ namespace Signa.Visual
             {
                 float horizon = .16f/dt;
                 travel = Vector3.ClampMagnitude(step*horizon,1.08f);
-                arc = Vector3.ClampMagnitude(turn*horizon,1.15f);
+                arc = Vector3.ClampMagnitude(forecast*horizon,1.15f);
                 if (travel.sqrMagnitude+arc.sqrMagnitude > .0001f)
                 {
                     // A narrow jamb may be clear again at the end of the sweep.
@@ -130,6 +166,7 @@ namespace Signa.Visual
                 - Mathf.Asin(Mathf.Clamp(direction.y,-1f,1f));
             float correction = Mathf.Max(0f,angle*Mathf.Rad2Deg*.93f);
             float next = Mathf.MoveTowards(LiftPitch,correction,continuous?dt*158f:180f);
+            rising = continuous && step.sqrMagnitude>dt*dt ? Mathf.InverseLerp(45f,135f,(next-LiftPitch)/dt) : 0f;
             LiftPitch = walk ? Mathf.Clamp(next,correction-17f,correction+16f) : 0f;
             float close = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.015f,.50f,compression));
             Relief = Mathf.MoveTowards(Relief,walk?close:0f,dt*(close>Relief?2.2f:1.7f));
@@ -265,7 +302,8 @@ namespace Signa.Visual
                 Vector3 eased = Vector3.MoveTowards(previous,eye,dt*speed);
                 float rate = Mathf.Lerp(3.8f,9.5f,Mathf.InverseLerp(2.65f,3.65f,previous.magnitude));
                 eased.y = Mathf.MoveTowards(previous.y,eased.y,dt*Mathf.Lerp(rate,15f,open));
-                float floor = Mathf.Max(Minimum,previous.magnitude-dt*8f);
+                float inward = Mathf.Lerp(5.4f,8f,Mathf.InverseLerp(3f,3.6f,previous.magnitude));
+                float floor = Mathf.Max(Minimum,previous.magnitude-dt*inward);
                 if (eased.sqrMagnitude<floor*floor) eased=eased.normalized*floor;
                 float visible=Limit(pivot,eased.normalized,eased.magnitude,player,radius);
                 if (visible>.83f && (visible>=1.51f || eased.magnitude<2.7f))
@@ -319,7 +357,14 @@ namespace Signa.Visual
             // In a gentle rise, leave more of the vertical motion to the
             // lens framing margin, keeping fine mouse input legible.
             float lead = Mathf.InverseLerp(.28f*fov,.43f*fov,foot-pitch-renderedLift);
+            float climb = Mathf.InverseLerp(2.8f,3.5f,offset.magnitude) *
+                rising * Mathf.InverseLerp(.9f,1.7f,offset.y);
+            lead = Mathf.Max(lead,climb);
+            // Leave a stable margin below the boots without forcing the
+            // player to aim straight down merely because the arm rose.
+            float upper = Mathf.Max(20f,foot-pad+3f-pitch);
             float wanted = Mathf.Max(0f,LiftPitch-4f*(1f-lead));
+            wanted = Mathf.Lerp(wanted,Mathf.Min(wanted,upper),Mathf.InverseLerp(2.7f,3.25f,offset.magnitude));
             float correction = Mathf.Lerp(renderedLift,wanted,Mathf.Lerp(pitchBlend,1f,lead));
             if (Mathf.Abs(correction)<.01f) correction=0f;
             float target = pitch + Mathf.MoveTowards(renderedLift,correction,pitchStep*(1f+.22f*lead));

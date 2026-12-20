@@ -107,12 +107,45 @@ namespace Signa.Visual
             }
         }
 
+        // The original relay strip is centred at z = 39.78. Only the two
+        // 1.8 m stair openings are marked. Do not extend paint into the void.
+        internal void RelayEntries()
+        {
+            for(int end=-1;end<=1;end+=2)
+            {
+                V centre=-X*.4f+Z*(end<0?.154f:5.984f);
+                for(int k=-1;k<=1;k+=2)
+                {
+                    V cheek=centre+X*(k*.693f);
+                    Box(cheek,.079f,.004f,.389f,Scuffed|0xc2964b);
+                    Box(cheek-X*(k*.159f)-Z*(end*.159f),.234f,.004f,.068f,Scuffed|0xb79053);
+                }
+            }
+        }
+
+        // A worn elbow from the last tread to the near edge of the equipment
+        // mat. Local axes are exchanged by MaintenanceArt after generation.
+        internal void ServiceTurn(V deck,bool west)
+        {
+            V elbow=deck+X*(west?-.20f:.15f)-Z*1.28f;
+            V side=X*(west?1:-1);
+            V end=elbow+Z*(west?.48f:1.424f);
+            const int tint=Scuffed|0xb38848;
+            MarketBeam(elbow+side*.113f,elbow+side*(west?.796f:.91f),Y,.004f,.09f,tint);
+            MarketBeam(elbow+side*.124f,elbow+Z*.152f,Y,.004f,.087f,tint);
+            if(!west)
+                MarketBeam(elbow+Z*.155f,elbow+Z*.764f,Y,.004f,.087f,tint);
+            MarketBeam(elbow+Z*(west?.153f:.811f),end,Y,.004f,.087f,tint);
+            Box(end+Z*.029f,.263f,.004f,.048f,Scuffed|0xbeac83);
+        }
+
         // V4 skins the passive, fixed 0.95 grey strip only. The timed link lines stay live.
         // Local zero is 18 mm above the roof. Keep every coat below the link indicator.
         void ThresholdPaint(float width,bool records)
         {
             const int amber=Scuffed|0xb78140, chalk=Scuffed|0xc2b28f;
             float half=.5f*width;
+            if(!records)RelayEntries();
             Box(-Y*.004f,width,.004f,.169f,0x374244);
             for(int s=-1;s<=1;s+=2)
             {
@@ -120,6 +153,7 @@ namespace Signa.Visual
                 {
                     float pitch=half/7;
                     V q=X*(s*(i+.5f)*pitch);
+                    if(!records && q.x>=-1.31f && q.x<=.51f)continue;
                     float gap=(i*11+s+2)%4*.017f+.018f;
                     Box(q,pitch-gap,.003f,.092f,i==0||i==6?chalk:amber);
                     Box(q+Z*.059f-X*(s*.042f),pitch-.123f,.003f,.013f,i%3==0?Bone:0x956339);
@@ -249,6 +283,7 @@ namespace Signa.Visual
                     Box(q+X*(s*.019f),.018f,.049f,.055f,Chrome);
                 }
             }
+            ServiceTurn(deck,west);
             // Sun-faded service bay marking follows the equipment, never the link radius.
             V pad=deck+X*(west?-.2f:.15f)+Z*(west?-.2f:.75f);
             for(int s=-1;s<=1;s+=2)

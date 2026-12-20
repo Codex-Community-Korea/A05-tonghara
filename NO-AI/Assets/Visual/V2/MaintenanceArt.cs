@@ -167,8 +167,8 @@ namespace Signa.Visual
 
     internal sealed partial class VistaGeometry
     {
-        // Vertex alpha 2..4 identifies a finish on opaque surfaces. Keep lamp codes intact.
-        const int WetSteel=0x02000000, ShopLacquer=0x03000000, Scuffed=0x04000000;
+        // Vertex alpha 2..5 identifies a finish on opaque surfaces. Keep lamp codes intact.
+        const int WetSteel=0x02000000, ShopLacquer=0x03000000, Scuffed=0x04000000, GripSteel=0x05000000;
         const int ServiceGreen=unchecked((int)0xff55ecc3), Enamel=0x496262, Oxide=0x97603b;
         internal bool Service(string id,V size,bool active)
         {
@@ -249,7 +249,7 @@ namespace Signa.Visual
                 case "West entrance stairs": case "East entrance stairs":
                 case "West return stairs": case "East return stairs":
                 case "Records service stairs": case "Short return stairs": case "Street-end return stairs":
-                    Tread(w,h,d);
+                    Tread(w,h,d,id=="West return stairs"?1:id=="East return stairs"?-1:0);
                     break;
                 case "Tool deck sill": case "Power deck sill": case "Records access deck":
                 case "Records drain cover": case "Records middle cover":
@@ -366,21 +366,26 @@ namespace Signa.Visual
                 Box(front+new V(w*(.17f-.039f*j),h*.5f-.014f-j*.004f,-.002f),.009f+j*.003f,.008f,.006f,Chrome);
         }
 
-        void Tread(float w,float h,float d)
+        void Tread(float w,float h,float d,int innerSide)
         {
             bool across=w>d;
             float span=Math.Max(w,d),run=Math.Min(w,d);
             V a=across?X:Z,b=across?Z:X;
             Box(-Y*.025f,w-.012f,h-.05f,d-.012f,Joint);
-            Box(Y*(h*.5f-.032f),w-.016f,.062f,d-.016f,WetSteel|0x566068);
+            Box(Y*(h*.5f-.032f),w-.016f,.062f,d-.016f,GripSteel|0x566068);
             for(int j=-1;j<=1;j++)
                 Panel(Y*(h*.5f)+b*(j*.049f),b,span-.09f,.004f,.013f,Iron);
             for(int s=-1;s<=1;s+=2)
             {
                 Panel(Y*(h*.5f)+b*(s*(run*.5f-.038f)),b,span-.018f,.005f,.034f,0xb0834c);
                 Panel(a*(s*(span*.5f-.094f))-Y*.191f,b,.099f,.165f,run,Iron);
-                Panel(a*(s*(span*.5f-.075f))+Y*(h*.5f+.003f),b,.087f,.005f,run-.113f,Scuffed|0xd9a341);
-                Panel(a*(s*(span*.5f-.075f))+Y*(h*.5f-.025f)-b*(run*.5f-.005f),b,.087f,.028f,.016f,unchecked((int)0xb5e9a246));
+                // The wider R12 return also catches falls beside the gate.
+                // Keep the safety tabs within the width of the equipment deck.
+                float apron=innerSide>0?3.1f:3.2f;
+                float inset=s==innerSide?Math.Max(0,span-apron):0;
+                V tab=a*(s*(span*.5f-.075f-inset));
+                Panel(tab+Y*(h*.5f+.003f),b,.087f,.005f,run-.113f,Scuffed|0xd9a341);
+                Panel(tab+Y*(h*.5f-.025f)-b*(run*.5f-.005f),b,.087f,.028f,.016f,unchecked((int)0xb5e9a246));
             }
         }
 

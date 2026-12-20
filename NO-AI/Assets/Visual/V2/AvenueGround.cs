@@ -7,7 +7,7 @@ namespace Signa.Visual
     {
         // All distances are relative to the north street's actual far edge.
         // The east escarpment ends before the first launch and leaves the valley open.
-        const float Run=130, EastBank=7.21f, WestBank=18.25f, Apron=4.17f;
+        const float Run=130, EastBank=7.21f, WestBank=18.25f, Apron=2.17f;
         const int Shale=0x444f51, Granite=0x616e6e, Pitch=0x253037, Paving=0x566262;
 
         void Land(V datum,float west,float east,float near,float far,float top,float foot,int color)
@@ -76,6 +76,14 @@ namespace Signa.Visual
             // Preserve V1's diagnostic object name for the same street group.
             Flush("North | deck and trestles",emit,Part.Pavement);
             Embankment(seam);
+            // Close the foundation below the actual loading bay. Keep every
+            // walkable square and the approach to the first roof unchanged.
+            Land(seam,EastBank+Apron,12.07f,-1.5f,2.14f,-.365f,-45,Shale);
+            // A continuous valley floor below the old tram road and pier shoes.
+            // It has no colliders, no upward step in the flight path and no glow.
+            Land(seam,-97,121,-105,157,-51.03f,-57,Pitch);
+            Land(seam,-19,10,0,Run,-43.54f,-52,Shale);
+            Land(seam,31,59,4.5f,35,-44.35f,-52,Joint);
             Flush("North | service cut and abutments",emit,Part.Pier);
         }
 
@@ -149,13 +157,22 @@ namespace Signa.Visual
                         if(side<0) Slab(a,c,tip-Z*.11f,tip,X*.976f,Shale);
                         else Slab(c,a,tip,tip+Z*.11f,X*.976f,Shale);
                     }
-                    Box(cap-Y*.12f-X*1.43f,3.94f,.94f,.71f,Joint);
+                    Box(cap-Y*.12f-X*.79f,2.42f,.94f,.71f,Joint);
                 }
                 else
                 {
                     V door=p+new V(.031f,-3.36f,0);
                     Box(door,.124f,2.94f,4.73f,Recess);
-                    if(k%6==1)
+                    // Old service bays open directly into the retaining wall.
+                    // No free-standing sheds obscure the bridge from the swing.
+                    if(k==3 || k==9 || k==13 || k==17)
+                    {
+                        Box(door+new V(.29f,1.41f,0),.68f,.134f,4.82f,Iron);
+                        Box(door+new V(.59f,1.338f,-.67f),.064f,.047f,.94f,Frosted);
+                        for(int side=-1;side<=1;side+=2)
+                            Box(door+new V(.158f,-.12f,side*2.198f),.245f,2.65f,.141f,Joint);
+                    }
+                    if(k%6==1 || k==3 || k==9)
                     {
                         Box(door+X*.08f,.083f,2.8f,3.3f,Pitch);
                         for(int j=0;j<9;j++)

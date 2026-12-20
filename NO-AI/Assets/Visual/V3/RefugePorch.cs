@@ -265,10 +265,10 @@ namespace Signa.Visual
                 V tip=root+stem*(r*R(.693f,1.16f));
                 V w=new V(-Sin(a),.252f*Cos(a),Cos(a))*r*(tag==Spring?.198f:.374f);
                 V mid=V.Lerp(root,tip,.49f)+Y*(r*.171f);
-                V ridge=mid+Y*(r*.105f);
                 uint pigment=Shade(green,R(.734f,1.139f))|tag;
-                Face(root,mid-w,tip,ridge,Shade(pigment,.68f),pigment);
-                Face(root,ridge,tip,mid+w,Shade(pigment,.84f),Shade(pigment,1.167f));
+                uint shade=Shade(pigment,.68f),lit=Shade(pigment,1.167f);
+                Triangle(root,mid-w,tip,shade,shade,pigment);
+                Triangle(root,tip,mid+w,Shade(pigment,.84f),lit,lit);
             }
         }
     }

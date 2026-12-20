@@ -117,7 +117,8 @@ namespace Signa.Visual
                 float h=j==0||j==3?.864f:.628f;
                 Box(post+Y*.052f,.19f,.104f,.19f,Ink);
                 Box(post+Y*(h*.5f),.117f,h,.117f,Joint);
-                Box(post+Y*(h-.087f),.13f,.043f,.13f,Gold);
+                Box(post+Y*(h-.087f),.13f,.048f,.13f,0x69beba98);
+                Box(post+Y*(h-.235f),.129f,.076f,.129f,0x983d2a);
                 Box(post+Y*h,.142f,.034f,.142f,Iron);
                 Box(post+Y*.134f,.149f,.074f,.15f,Hematite);
                 V eye=post+Y*(h-.16f);
@@ -128,7 +129,7 @@ namespace Signa.Visual
                     {
                         float t=k/12f;
                         V next=V.Lerp(prev,eye,t)-Y*(.53f*t*(1-t));
-                        Spar(last,next,.014f,.014f,k==5||k==7?Ochre:Ink,5);
+                        Spar(last,next,.024f,.024f,k==5||k==7?Ochre:k==6?Stone:Ink,5);
                         last=next;
                     }
                 }

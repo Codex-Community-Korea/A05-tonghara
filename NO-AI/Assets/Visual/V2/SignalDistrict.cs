@@ -75,6 +75,35 @@ namespace Signa.Visual
             Flush("North | threshold towers",emit,Part.Exchange);
         }
 
+        // Recessed glass, a metal return on all four sides and a projecting
+        // drip edge. The mullions stay behind the reveals on an oblique approach.
+        void WindowBay(V center,V n,V u,float width,float height,float depth,int tint,bool split)
+        {
+            V glass=center+n*.028f;
+            V a=glass-u*(width*.5f)-Y*(height*.5f),b=a+u*width;
+            V c=b+Y*height,d=a+Y*height;
+            V outer=n*depth,margin=u*.068f,lip=Y*.091f;
+            V e=a+outer-margin-lip,f=b+outer+margin-lip;
+            V g=c+outer+margin+lip,h=d+outer-margin+lip;
+            Face(a,b,c,d,tint);
+            Face(e,f,b,a,Zinc);
+            Face(f,g,c,b,Joint);
+            Face(g,h,d,c,Ink);
+            Face(h,e,a,d,Recess);
+            V back=n*(depth+.034f);
+            Face(e,e-back,f-back,f,Ink);
+            Face(f,f-back,g-back,g,Iron);
+            Face(g,g-back,h-back,h,Slate);
+            Face(h,h-back,e-back,e,Joint);
+            V rail=Y*(height*.67f)+n*.071f;
+            Face(a+rail,b+rail,b+rail+Y*.069f,a+rail+Y*.069f,Joint);
+            if(split)
+            {
+                V l=a+u*(width*.46f)+n*.101f,r=l+u*.053f;
+                Face(l,r,r+Y*height,l+Y*height,Iron);
+            }
+        }
+
         void Exchange(V roof,float width,float depth,int form)
         {
             int side=roof.x<0 ? 1:-1;
@@ -103,20 +132,20 @@ namespace Signa.Visual
                 if(form==0 && wall==0)
                 {
                     // Two drain stacks against a stepped service bay break the long glass return.
-                    V service=top-u*(span*.318f)+n*1.22f;
-                    Panel(service-Y*24,n,span*.37f,46,2.42f,Shale);
+                    V service=top-u*(span*.423f)+n*.42f;
+                    Panel(service-Y*24,n,span*.15f,46,.86f,Shale);
                     for(int j=0;j<3;j++)
                     {
-                        V line=service+n*1.33f+u*(j*.28f-.42f);
+                        V line=service+n*.92f+u*(j*.27f-.31f);
                         Box(line-Y*24,.142f,46,.189f,j==1?Ink:Iron);
                     }
                     for(int j=0;j<10;j++)
                     {
                         V q=service-Y*(1.21f+j*4.76f);
-                        Panel(q+n*.18f,n,span*.42f,.21f,2.98f,Iron);
-                        Panel(q+n*1.278f+u*.936f-Y*1.54f,n,.86f,1.91f,.171f,Recess);
+                        Panel(q+n*.18f,n,span*.164f,.16f,1.26f,Iron);
+                        Panel(q+n*.464f+u*.546f-Y*1.54f,n,.28f,1.54f,.12f,Recess);
                     }
-                    Panel(service-Y*.96f,n,span*.4f,.31f,2.51f,Slate);
+                    Panel(service-Y*.96f,n,span*.18f,.31f,1.02f,Slate);
                 }
                 for(int k=0;k<5;k++)
                 {
@@ -133,7 +162,7 @@ namespace Signa.Visual
                 for(int i=0;i<15;i++)
                 {
                     V row=top-Y*(1.87f+i*3.71f);
-                    bool mechanical=(i+form*2)%6==4;
+                    bool mechanical=form==0 ? i==2 || i==12 : (i+form*2)%6==4;
                     if(mechanical)
                     {
                         Panel(row+n*.39f,n,span+.11f,3.35f,.78f,Recess);
@@ -146,14 +175,15 @@ namespace Signa.Visual
                     }
                     for(int k=0;k<5;k++)
                     {
+                        if(form==0 && wall==0 && k==0)continue;
                         if(k==form && i%3==1)continue;
                         V pane=row+u*((k-1.91f)*pitch);
-                        bool lit=(i*7+k*5+form)%23==1;
+                        bool lit=(i*7+k*5+form)%23==1 && (form!=0 || wall!=0 || i<6);
                         bool panelled=(k+form*2+wall)%4==1;
                         bool patched=(i+k*3+form)%9==2;
-                        Panel(pane+n*.037f,n,pitch*.752f,2.79f,.13f,Ink);
-                        Panel(pane+n*.114f+Y*.051f,n,pitch*(panelled?.54f:.67f),patched?1.34f:2.52f,.056f,
-                            lit?Frosted:(k+i)%4==0?0x293d47:Glazing);
+                        float inset=panelled?.32f:wall==0?.254f:.211f;
+                        WindowBay(pane+Y*(patched?.42f:.048f),n,u,pitch*(panelled?.57f:.69f),
+                            patched?1.66f:2.56f,inset,lit?Frosted:(k+i)%5==0?0x24333c:Glazing,(k&1)==0);
                         if(patched)
                             Panel(pane+n*.205f-Y*.995f,n,pitch*.72f,.69f,.24f,Iron);
                         if(panelled)
@@ -161,9 +191,6 @@ namespace Signa.Visual
                             Panel(pane+n*.28f+u*(pitch*.277f),n,pitch*.211f,3.71f,.39f,Iron);
                             Panel(pane+n*.49f+u*(pitch*.22f),n,.059f,3.71f,.074f,Slate);
                         }
-                        Panel(pane+n*.164f+Y*.56f,n,pitch*.71f,.068f,.091f,Joint);
-                        if(k%2==0)
-                            Panel(pane+n*.185f,n,.048f,2.62f,.087f,Iron);
                     }
                     V ledge=row-Y*1.52f+n*.32f;
                     Panel(ledge,n,span+.08f,.221f,.81f,Iron);

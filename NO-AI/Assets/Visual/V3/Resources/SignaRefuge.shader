@@ -11,6 +11,7 @@ Shader "Hidden/Signa/Refuge"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_fog
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #include "UnityCG.cginc"
             float _Clock, _Wave, _Locked, _Receive, _SashTravel;
             float4 _ForestShift;
@@ -155,6 +156,27 @@ Shader "Hidden/Signa/Refuge"
                 float vCast=occlusionBox(float2(v.x+.414*v.y,v.y+.262),float2(.243,.343),.127);
                 return saturate(rCast+bCast+uCast+vCast);
             }
+            // The worn lane bends gently away from the right-hand desk.
+            // It follows the boards, independent of camera angle.
+            float wearAcross(float3 p)
+            {
+                float t=saturate((p.z-.58)/3.52);
+                float x=p.x-.157+.317*t+.045*sin(p.z*4.91);
+                float scars=patina(float2(p.x*21,p.z*5.84));
+                return (1-smoothstep(.182,.54,abs(x)+.156*(scars-.51)))
+                    *smoothstep(.17,1.16,p.z)*(.55+.45*scars);
+            }
+            float3 stepWood(float3 p,float3 pigment,float3 n)
+            {
+                float wear=wearAcross(p);
+                float branchLight=leafShadow(p.xz+float2(.18,.26));
+                float sunPatch=exp(-2.16*abs(p.x+.19))*(.34+.66*branchLight);
+                float bevel=saturate(n.y);
+                float3 wood=pigment*float3(.674,.696,.717)+timberGrain(p.xz);
+                wood+=float3(.317,.235,.139)*bevel*(sunPatch+.366*wear);
+                float rough=patina(float2(p.x*34,p.z*84));
+                return wood*(.931+.103*rough)+float3(.11,.092,.057)*rough*wear;
+            }
             float3 floorWood(float3 p,float3 pigment)
             {
                 float seam=abs(frac(p.x/.47)-.5);
@@ -168,7 +190,16 @@ Shader "Hidden/Signa/Refuge"
                 float3 oak=pigment*float3(.776,.795,.834)+timberGrain(uv)*.84;
                 oak*=1-.29*smoothstep(.424,.499,seam);
                 oak*=1-.38*shade-.18*desk;
-                oak+=float3(.51,.373,.218)*shafts;
+                float wear=wearAcross(p);
+                float opening=smoothstep(.08,1.86,_SashTravel);
+                float mote=patina(float2(p.x*5.87,p.z*6.14)+float2(.044*sin(_Clock),0));
+                float side=smoothstep(.78,1.84,p.z)*(1-smoothstep(3.21,3.96,p.z));
+                float shifted=abs(p.x+.321*(p.z-1.56));
+                float pool=(1-smoothstep(.05,.83,shifted))*side*opening;
+                float skirt=1-.31*smoothstep(.62,1.91,p.x);
+                oak+=float3(.438,.323,.19)*shafts*(.666+.54*mote)*skirt;
+                oak+=float3(.157,.106,.048)*wear*(.46+.54*opening);
+                oak+=float3(.207,.149,.082)*pool*(.276+.724*mote);
                 return oak*(1-.58*saturate(leg))+float3(.019,.022,.023);
             }
             float3 lockSurface(float3 p,float3 q,float3 pigment,float k,float3 n)
@@ -238,6 +269,7 @@ Shader "Hidden/Signa/Refuge"
                     return rubber;
                 }
                 float sun=saturate(.54+.29*sin(4.51*p.x+sin(3.3*p.z)+_Clock*.32)+.21*sin(2.95*p.z-p.x));
+                if(k>42.5) return stepWood(p,pigment,n);
                 if(k>41.5) return floorWood(p,pigment);
                 if(k>39.5){
                     // A cooler ground and a warm, transmitting edge in the
@@ -281,9 +313,12 @@ Shader "Hidden/Signa/Refuge"
                     float exterior=smoothstep(3.24,3.9,p.z);
                     float reflectSky=smoothstep(.46,1.38,p.y)*exp(-3*abs(p.z-3));
                     float glancing=side*(.17+.83*sun);
+                    float sunward=smoothstep(1.63,2.291,p.y)*(1-smoothstep(2.4,2.59,p.y));
+                    float sideBounce=reflectSky*sunward*(.32+.68*sun);
                     float3 oak=pigment*lerp(float3(.737,.764,.793),float3(.924,.918,.869),exterior);
                     oak+=grain*.736+float3(.031,.038,.036)*reflectSky;
-                    oak+=float3(.215,.15,.077)*glancing;
+                    oak+=float3(.261,.195,.114)*glancing;
+                    oak+=float3(.095,.078,.054)*sideBounce;
                     oak*=1-.48*corner-.21*(1-smoothstep(.02,.33,p.y));
                     if(k>28.5)oak=pigment*(.76+.24*sun)+grain*.41;
                     return oak;
@@ -295,7 +330,10 @@ Shader "Hidden/Signa/Refuge"
                     float3 stained=pigment*float3(.733,.703,.704)+timberGrain(q.xz);
                     float seam=abs(frac((q.z-2.047)/.286)-.5);
                     float glint=smoothstep(.461,.499,seam)*top;
-                    float3 rays=float3(.557,.409,.255)*direct*(.69+.31*top);
+                    float sunPatch=smoothstep(2.16,2.43,p.x)*(1-smoothstep(3.3,3.61,p.x));
+                    float sideGlow=sunPatch*(.18+.78*leafShadow(p.xz+float2(-.19,.58)));
+                    float3 rays=float3(.621,.476,.303)*direct*(.69+.31*top);
+                    rays+=float3(.319,.208,.115)*sideGlow*top;
                     float3 bounce=float3(.038,.041,.046)+float3(.136,.112,.077)*glint;
                     return (stained+rays+bounce)*(1-.666*occlusion);
                 }
@@ -327,6 +365,7 @@ Shader "Hidden/Signa/Refuge"
             }
             float4 frag(v2f i):SV_Target
             {
+                UNITY_APPLY_DITHER_CROSSFADE(i.pos.xy);
                 float3 p=i.world, c=i.color;
                 float3 crossN=cross(ddx(p),ddy(p));
                 float3 normalWS=crossN*rsqrt(max(dot(crossN,crossN),1e-24));

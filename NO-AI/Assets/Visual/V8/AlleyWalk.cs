@@ -249,10 +249,12 @@ namespace Signa.Visual
                 float u=p.x-Bend(p.z);
                 // The outside rows spread across the turn without covering the street.
                 float left=Mathf.Lerp(-3.75f,gate.x-1.61f,bend);
-                float right=Mathf.Lerp(3.75f,gate.x+1.62f,Mathf.InverseLerp(5.16f,7.95f,z));
+                // Leave the east apron under the bend until it reaches the face
+                // at world z=8.495. Earlier taper exposed the proxy floor.
+                float right=Mathf.Lerp(3.75f,1.86f,Mathf.InverseLerp(5.12f,5.46f,z));
                 float margin=Mathf.SmoothStep(0,1,Mathf.InverseLerp(7.8f,8.56f,z));
                 left=Mathf.Lerp(left,gate.x-1.614f,margin);
-                right=Mathf.Lerp(right,gate.x+1.613f,margin);
+                right=Mathf.Lerp(right,gate.x+1.613f,Mathf.InverseLerp(8.50f,8.73f,z));
                 x=Mathf.Abs(p.x)>5f ? (p.x<0 ? left : right) : Mathf.Clamp(center+u*.93f,left+.012f,right-.012f);
             } else {
                 // Keep masonry and tall vegetation outside the playable bend.

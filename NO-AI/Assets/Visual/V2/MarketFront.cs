@@ -50,15 +50,22 @@ namespace Signa.Visual
                         V centre=p+item.up*(size.y*.5f),half=item.forward*((size.z-.04f)*.5f);
                         bool lower=id=="Exterior steel stair lower";
                         g.IronFlight(centre-half,centre+half,size.x,lower,lower || id=="Exterior steel stair upper");
-                        if(lower) g.MarketApproach(centre-half);
+                        if(lower)
+                        {
+                            g.MarketApproach(centre-half);
+                            g.PracticePaint(false);
+                        }
                         cover=true;
                         break;
                     case "Exterior stair turning landing": case "Exterior stair roof threshold":
                     case "Alley turning landing": case "Service roof threshold":
                         if(id=="Service roof threshold")g.StairMouth(p,size,CityLayout.Training,CityLayout.TrainingSize);
                         else g.IronLanding(p,size,id=="Alley turning landing");
-                        if(id=="Exterior stair turning landing" && !street.Find("Outer landing curb"))
-                            g.TurningEdge(p,size);
+                        if(id=="Exterior stair turning landing")
+                        {
+                            g.PracticePaint(true);
+                            if(!street.Find("Outer landing curb")) g.TurningEdge(p,size);
+                        }
                         cover=true;
                         break;
                     case "Outer landing curb": case "Service landing curb":
@@ -540,11 +547,14 @@ namespace Signa.Visual
                 // Keep the boot within 45 mm of the visible walking surface at each edge.
                 V along=n*depth+Y*(rise*.52f);
                 V toe=mid-along*.5f;
-                MarketBeam(toe-Y*.031f,mid+along*.5f-Y*.031f,u,width,.054f,0x4a595d);
-                Panel(toe-Y*(rise*.29f)+n*.012f,n,width-.074f,rise*.49f,.024f,Joint);
-                Panel(toe-Y*.002f+n*.021f,n,width,.009f,.042f,principal?Zinc:Slate);
-                for(int k=0;k<3;k++)
-                    Panel(mid+along*((k-1)*.213f),n,width-.11f,.006f,.011f,Grout);
+                int face=(j==3||j==steps-6)?0x596364:j%7==4?0x474b4b:0x424f54;
+                MarketBeam(toe-Y*.031f,mid+along*.5f-Y*.031f,u,width,.054f,GripSteel|face);
+                Panel(toe-Y*(rise*.31f)+n*.026f,n,width-.074f,rise*.58f,.031f,Ink);
+                Panel(toe-Y*.009f+n*.016f,n,width,.023f,.036f,principal?0x858d89:Slate);
+                // Recessed service joint, two inset side keys, and a higher contrast riser.
+                Panel(mid+along*.32f,n,width-.11f,.004f,.012f,0x263636);
+                for(int t=-1;t<=1;t+=2)
+                    Panel(toe+u*(t*(width*.5f-.159f))-Y*.048f+n*.009f,n,.044f,.027f,.016f,Iron);
                 for(int s=-1;s<=1;s+=2)
                 {
                     V corner=mid+u*(s*(width*.5f-.095f));
@@ -553,6 +563,7 @@ namespace Signa.Visual
                 }
             }
             if(principal) WornFlight(low,pitch,width,steps,n,u);
+            if(lower) EntryStringers(low,pitch,u,steps,width);
             int intervals=(steps+4)/5;
             for(int side=-1;side<=1;side+=2)
             {
@@ -591,10 +602,10 @@ namespace Signa.Visual
         {
             Box(centre,size.x,size.y,size.z,Joint);
             V top=centre+Y*(size.y*.5f);
-            Box(top-Y*.025f,size.x-.021f,.054f,size.z-.021f,Slate);
-            int count=(int)(size.z/.085f);
+            Box(top-Y*.025f,size.x-.021f,.054f,size.z-.021f,GripSteel|0x47565b);
+            int count=System.Math.Max(1,(int)(size.z/.384f));
             for(int i=0;i<count;i++)
-                Box(top+new V(0,.004f,((i+.5f)/count-.5f)*size.z),size.x-.03f,.005f,.012f,Joint);
+                Box(top+new V(0,.004f,((i+.5f)/count-.5f)*size.z),size.x-.03f,.005f,.014f,Joint);
             for(int s=-1;s<=1;s+=2)
             {
                 Box(centre+X*(s*size.x*.5f),.042f,size.y-.064f,size.z,Iron);
@@ -618,7 +629,7 @@ namespace Signa.Visual
                 V corner=centre+new V(size.x*.5f-.075f,0,size.z*.5f-.075f);
                 Box(corner-Y*(centre.y*.5f),.128f,centre.y,.128f,Iron);
                 Box(corner-Y*(centre.y-.09f),.242f,.18f,.242f,Joint);
-                MarketBeam(corner-Y*.81f,corner-X*.665f-Y*.17f,Z,.077f,.076f,Zinc);
+                TurnJoists(centre,size);
             }
         }
 

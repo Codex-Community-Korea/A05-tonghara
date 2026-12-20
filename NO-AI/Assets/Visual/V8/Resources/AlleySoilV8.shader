@@ -64,6 +64,13 @@ Shader "Signa/V8/AlleySoil" {
        shade*=1-.43*roots*(1-smoothstep(.9,1.48,abs(uv.y-10.5)));
        c=dirt*shade*(.78+.25*grain+.16*lichen);
        c+=float3(.08,.085,.053)*smoothstep(.86,1.13,lichen)*wear;
+       float2 stump=uv-float2(-8.598,10.70);
+       float footwell=length((uv-float2(-7.5,10.7))*float2(1.08,.77));
+       float breadcrumb=length((uv-float2(-5.47,8.08))*float2(.47,1.3));
+       float glow=1-smoothstep(.08,1.02,min(footwell,breadcrumb)+.16*(lichen-.61));
+       c+=float3(.127,.096,.039)*glow*(.43+.57*canopy);
+       c*=.52+.48*smoothstep(.12,.48,length(stump));
+       c+=float3(.044,.013,.002)*smoothstep(.30,.85,sin(_Time.y*3.73))*(1-smoothstep(.15,.54,length(stump-float2(.26,-.1))));
      }
      else if(abs(p.y-2.027)<.002 && n.y>.9) {
        float2 q=i.actual.xz;
@@ -117,12 +124,12 @@ Shader "Signa/V8/AlleySoil" {
        dirt*=1-.24*damp;
        float contact=smoothstep(1.04,1.53,shoulder+.12*warp);
        dirt*=1-.35*contact*track;
-       float3 earthLit=dirt*(float3(.73,.82,.88)+sun*float3(.89,.68,.38));
-       earthLit+=float3(.108,.085,.045)*sun*(.5+.5*gritFine);
+       float3 earthLit=dirt*(float3(.75,.83,.89)+sun*float3(.74,.63,.42));
+       earthLit+=float3(.081,.072,.05)*sun*(.5+.5*gritFine);
        float fresnel=pow(1-saturate(v.y),3);
        float ripple=noise2(q*float2(12,41)+.026*sin(_Time.y*1.2));
        float3 sky=lerp(float3(.28,.354,.37),float3(.71,.804,.838),saturate(fresnel+sun*.39+ripple*.26));
-       earthLit=lerp(earthLit,sky,water*track*(.35+.59*fresnel));
+       earthLit=lerp(earthLit,sky,water*track*(.31+.61*fresnel)*(.76+.24*ripple));
        earthLit+=float3(.17,.147,.114)*water*sun*smoothstep(.54,.75,ripple);
        c=lerp(c,earthLit,veil);
 

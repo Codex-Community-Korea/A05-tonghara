@@ -32,10 +32,17 @@ Shader "Signa/NorthLightV2"
                 float flight=smoothstep(3.45,7.3,_WorldSpaceCameraPos.y);
                 float3 light=float3(.96,.984,.945);
                 float alpha;
+                if(profile>5.5)
+                {
+                    float pool=exp2(-1.91*r)*edge;
+                    float gleam=exp2(-14*q.y*q.y-2.1*q.x*q.x)*edge;
+                    float spill=(.172*pool+.079*gleam)*smoothstep(15.1,19,_Unveil);
+                    return half4(.968,.657,.314,spill);
+                }
                 if(profile<.5)
                 {
                     // Backlight is *behind* the moving view of the suspended vanes.
-                    alpha=.83*exp2(-1.95*r);
+                    alpha=.536*exp2(-2.56*r);
                 }
                 else if(profile<1.5)
                 {
@@ -43,7 +50,7 @@ Shader "Signa/NorthLightV2"
                     float warm=exp2(-7.3*r);
                     float core=exp2(-92*r);
                     float filament=exp2(-1000*q.x*q.x-103*q.y*q.y);
-                    alpha=.146*warm+.207*exp2(-30*r)+.47*filament;
+                    alpha=.161*warm+.215*exp2(-30*r)+.57*filament;
                     alpha+=flight*(.177*warm+.52*core+.31*exp2(-345*r));
                 }
                 else

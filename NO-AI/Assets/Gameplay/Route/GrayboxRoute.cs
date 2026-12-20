@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Signa
 {
     [RequireComponent(typeof(DroneCrossing))]
-    public sealed class GrayboxRoute : MonoBehaviour
+    public sealed partial class GrayboxRoute : MonoBehaviour
     {
         public enum SessionMode { Public, Filming }
         public enum Stage { StartRoom, Courtyard, Intersection, Approach, FirstCrossing, Relay, SecondCrossing, DistrictRelays, Notebook, FinalCrossing, Ending, PublicComplete }
@@ -27,8 +27,8 @@ namespace Signa
         RouteRadio radio;
         MaterialPropertyBlock grayboxColor;
         readonly Signa.Visual.RouteHud hud = new Signa.Visual.RouteHud();
-        float practiceHold;
-        string practiceResult;
+        bool gladeHeard;
+        static readonly Vector3 GladeRadio = new(-7.5f, 0, 10.7f);
         string temporaryMessage;
         float messageUntil;
         string spokenCaption;
@@ -40,9 +40,9 @@ namespace Signa
         public bool ServiceLatchOpen => district.Unlocked;
         public bool ServiceToolsReady => district.ToolsReady;
         public bool ServicePowerReady => district.PowerReady;
-        public const string DemoVersion = "FOREST R10";
+        public const string DemoVersion = "FOREST R12";
 
-        enum SafePoint { Cabin, Trail, Junction, Roof, Maintenance, Records }
+        enum SafePoint { Cabin, Trail, Junction, Practice, Roof, Maintenance, Records }
         SafePoint safePoint;
         bool helpPinned, helpDismissed;
         float helpOpacity = 1f;
@@ -151,10 +151,14 @@ namespace Signa
                     Save(SafePoint.Junction, new Vector3(-3, .08f, 19), "시장 입구");
                 else if (feet.z >= 8f && CurrentStage == Stage.Courtyard)
                     Save(SafePoint.Trail, new Vector3(-3, .08f, 8), "숲길");
-                ReadPractice(held, dt);
                 if (CurrentStage == Stage.Courtyard && interacted)
                 {
-                    if (Vector3.Distance(feet, new Vector3(1.7f, 0, 4.5f)) < 1.6f)
+                    if (Near(GladeRadio, 1.65f))
+                    {
+                        gladeHeard = true;
+                        Signal("남겨진 녹음  ·  “경고가 뜨면 손을 떼. 푸른 불이 가까워지면 다시 잡아.”");
+                    }
+                    else if (Vector3.Distance(feet, new Vector3(1.7f, 0, 4.5f)) < 1.6f)
                         Signal("창턱에 물을 주던 컵이 놓여 있다. 안뜰에서 지낸 흔적이 아직 남아 있다.");
                     else if (Vector3.Distance(feet, new Vector3(-2.3f, 0, 5.7f)) < 1.7f)
                         Signal("화분 곁에 정비 근무표가 끼워져 있다. 마지막 줄에 환풍기 점검이 적혀 있다.");
@@ -169,9 +173,9 @@ namespace Signa
                     {
                         var preparation = district.Prepare(crossing.FeetPosition, crossing.IsGrounded);
                         if (preparation == MaintenanceDistrict.Preparation.Tools)
-                            Signal("점검 공구를 챙겼다. 높은 정비 데크의 전력함도 살펴보자.");
+                            Signal("공구 확보");
                         else if (preparation == MaintenanceDistrict.Preparation.Power)
-                            Signal("수동 전력이 들어왔다. 공구가 있으면 환풍기 아래 레버를 풀 수 있다.");
+                            Signal("전력 복구");
                         else if (Near(MaintenanceDistrict.FirstRelayPosition, 1.35f))
                         {
                             if (district.Unlocked)
@@ -209,6 +213,7 @@ namespace Signa
             else if (IsFinalAttempt && crossing.State == DroneCrossing.LinkState.FinalLinked)
                 CurrentStage = Stage.Ending;
 
+            crossing.PreviewTransfer(CurrentStage == Stage.FirstCrossing);
             bool readyInRange = crossing.State == DroneCrossing.LinkState.Ready && crossing.IsInLinkRange;
             UpdateStopLine(firstStopLine, Stage.FirstCrossing, readyInRange);
             UpdateStopLine(relayStopLine, Stage.SecondCrossing, readyInRange);
@@ -226,28 +231,18 @@ namespace Signa
             Caption(Confirmation, radio.Broadcast("Confirmed"));
         }
 
-        void ReadPractice(bool held, float dt)
+        internal void BeginPractice()
         {
-            if (CurrentStage != Stage.Approach)
-            {
-                practiceHold = 0;
-                practiceResult = null;
-                return;
-            }
-            if (held)
-            {
-                practiceHold += dt;
-                practiceResult = null;
-            }
-            else if (practiceHold > 0)
-            {
-                practiceResult = practiceHold >= crossing.HoldSeconds
-                    ? "연습 회수. 위험 신호가 켜지면 더 일찍 놓아 보세요."
-                    : practiceHold >= crossing.HoldSeconds * DroneCrossing.WarningProgress
-                        ? "연습 해제 성공. 실제 옥상에서 놓은 뒤 두 번째 드론에 새로 연결하세요."
-                        : "연습 해제. 다음에는 위험 신호가 켜질 때 놓아 보세요.";
-                practiceHold = 0;
-            }
+            Save(SafePoint.Practice, DroneCrossing.PracticePad, "시장 연습장");
+            messageUntil = 0;
+        }
+
+        internal void ReportPractice(bool landed, bool onTime, bool timedOut)
+        {
+            Signal(timedOut ? "연습 재시작  ·  경고가 뜨면 E를 놓으세요." :
+                landed && onTime ? "연습 성공  ·  옥상에서는 놓은 뒤 두 번째 드론을 잡으세요." :
+                landed ? "착지 성공  ·  다음에는 경고에 맞춰 놓으세요." :
+                "조금 더 길게 잡아 보세요.  R로 다시 연습할 수 있어요.");
         }
 
         const string Opening = "옹벽이 끝나면 길이 십자로 만나요. 셔터 있는 상가 뒤 골목과 밖에 붙은 철계단이 같은 지붕으로 올라가요.";
@@ -322,7 +317,7 @@ namespace Signa
                 {
                     SafePoint.Maintenance => Stage.Relay,
                     SafePoint.Roof => Stage.FirstCrossing,
-                    SafePoint.Junction => Stage.Intersection,
+                    SafePoint.Junction or SafePoint.Practice => Stage.Intersection,
                     SafePoint.Trail => Stage.Courtyard,
                     _ => Stage.StartRoom
                 };
@@ -497,7 +492,19 @@ namespace Signa
                 key = input;
                 action = verb;
             }
-            switch (CurrentStage)
+            if (crossing.OnPracticeFlight)
+            {
+                area = "시장   /   선택 연습";
+                caption = notice = null;
+                if (crossing.State == DroneCrossing.LinkState.Linked)
+                {
+                    progress = crossing.Progress;
+                    danger = progress >= DroneCrossing.WarningProgress;
+                    Hint("계단 중간에 착지하기", "E", danger ? "지금 놓기" : "경고가 뜨면 놓기");
+                }
+                else Hint("착지 중");
+            }
+            else switch (CurrentStage)
             {
                 case Stage.StartRoom:
                     area = IsPublicDemo ? "SIG:NA   /   숲속 쉼터" : "SIG:NA   /   촬영 모드";
@@ -505,32 +512,25 @@ namespace Signa
                     break;
                 case Stage.Courtyard:
                     area = "숲길";
-                    if (Vector3.Distance(crossing.FeetPosition, new Vector3(1.7f, 0, 4.5f)) < 1.6f ||
-                        Vector3.Distance(crossing.FeetPosition, new Vector3(-2.3f, 0, 5.7f)) < 1.7f)
-                        Hint("시장으로 이어지는 길 찾기", "F", "주변 살펴보기");
-                    else if (crossing.FeetPosition.x < -5.1f) Hint("숲 공터에서 돌담 길로 돌아가기", "Shift", "누른 채 달리기");
-                    else if (crossing.FeetPosition.z < 7.4f && crossing.FeetPosition.x > -2f)
-                        Hint("오두막 앞에서 왼쪽 길로", "Shift", "누른 채 달리기");
-                    else Hint("돌담 끝까지 직진하기", "Shift", "누른 채 달리기");
+                    if (Near(GladeRadio, 1.65f))
+                        Hint("버려진 무전기", "F", gladeHeard ? "다시 듣기" : "녹음 듣기");
+                    else if (crossing.FeetPosition.x < -5.1f && !gladeHeard)
+                        Hint("나무 아래 무전기 찾기");
+                    else if (Vector3.Distance(crossing.FeetPosition, new Vector3(1.7f, 0, 4.5f)) < 1.6f ||
+                             Vector3.Distance(crossing.FeetPosition, new Vector3(-2.3f, 0, 5.7f)) < 1.7f)
+                        Hint("숲길로 나가기", "F", "주변 살펴보기");
+                    else Hint("돌담을 따라 시장으로 가기", "Shift", "누른 채 달리기");
                     break;
                 case Stage.Intersection:
                     area = "시장 교차로";
-                    if (crossing.FeetPosition.z > 22.5f) Hint("횡단보도로 돌아가 시장 간판 찾기", "T", "길 안내 다시 듣기");
-                    else if (crossing.FeetPosition.x < -5f) Hint("횡단보도 건너편 시장으로 가기", "T", "길 안내 다시 듣기");
-                    else Hint("시장 간판 옆 철계단으로 가기", "T", "길 안내 다시 듣기");
+                    if (crossing.AtPracticePad)
+                        Hint("옥상으로 가기  ·  연습은 선택", "E", crossing.MustReleaseLinkKey ? "놓고 다시 누르기" : "길게 눌러 연습하기");
+                    else Hint("시장 철계단으로 가기");
                     break;
                 case Stage.Approach:
                     area = "시장 상가";
-                    if (crossing.FeetPosition.x > 17.7f) Hint("하역장 옆 좁은 골목의 경사로 찾기");
-                    else if (crossing.FeetPosition.x > 14.4f) Hint("골목 끝 경사로를 따라 옥상으로");
-                    else Hint("철계단을 따라 옥상으로 가기", "E", "길게 눌러 연결 연습");
-                    if (practiceHold>0)
-                    {
-                        progress = Mathf.Clamp01(practiceHold / crossing.HoldSeconds);
-                        danger = progress >= DroneCrossing.WarningProgress;
-                        Hint("연결 연습", "E", danger ? "지금 놓기" : "경고가 뜰 때까지 누르기");
-                    }
-                    else if (!string.IsNullOrEmpty(practiceResult)) notice = practiceResult;
+                    if (crossing.FeetPosition.x > 14.4f || crossing.FeetPosition.x > 8f && crossing.FeetPosition.y < .5f) Hint("뒷골목 경사로로 올라가기");
+                    else Hint("철계단을 따라 옥상으로 가기");
                     break;
                 case Stage.FirstCrossing:
                 case Stage.SecondCrossing:
@@ -557,8 +557,8 @@ namespace Signa
                             if (first && !crossing.HasTransferred)
                             {
                                 if (crossing.HandoffInRange)
-                                    Hint("두 번째 드론이 닿는 거리예요", "E", crossing.MustReleaseLinkKey ? "놓고 즉시 다시 누르기" : "지금 다시 누르기");
-                                else Hint("두 번째 드론을 기다리기", "E", "범위에 들어오면 다시 누르기");
+                                    Hint("두 번째 드론 잡기", "E", crossing.MustReleaseLinkKey ? "놓고 즉시 다시 누르기" : "지금 다시 누르기");
+                                else Hint("두 번째 드론 접근 중");
                             }
                             else Hint(IsFinalAttempt ? "다시 연결하기" : "착지 중");
                             break;
@@ -569,9 +569,15 @@ namespace Signa
                     }
                     break;
                 case Stage.Relay:
-                    area = "중계동   /   정비 구역";
+                    int prepared = (district.ToolsReady ? 1 : 0) + (district.PowerReady ? 1 : 0);
+                    area = !MaintenanceAccess ? "중계동" : district.Unlocked ? "중계동   /   4 · 4" :
+                        prepared == 2 ? "중계동   /   3 · 4" : prepared == 1 ? "중계동   /   2 · 4" : "중계동   /   1 · 4";
                     if (!MaintenanceAccess) Hint("두 번째 드론으로 갈아타야 해요", "R", "다시 시도");
-                    else if (district.Unlocked) Hint("차폐벽 뒤 중계기 찾기", "F", "신호 보내기");
+                    else if (district.Unlocked)
+                    {
+                        if (Near(MaintenanceDistrict.FirstRelayPosition, 1.35f)) Hint("중계기 복구하기", "F", "신호 보내기");
+                        else Hint("차폐벽 옆을 돌아 중계기로 가기");
+                    }
                     else if (district.Prepared && district.NearLatch)
                     {
                         progress = district.LatchProgress;
@@ -580,19 +586,26 @@ namespace Signa
                         Hint("점검 레버 풀기", "E", district.LatchWindow ? "지금 놓기" : danger ? "놓고 다시 시도" : "누르다가 초록 구간에서 놓기");
                         notice = district.MissedLatch ? "타이밍을 놓쳤어요. 다시 시도할 수 있어요." : null;
                     }
-                    else if (district.Prepared) Hint("멈춘 환풍기 아래 레버 찾기", "E", "가까이 가서 조작");
-                    else if (!district.ToolsReady && (district.PowerReady || !district.AtPower(crossing.FeetPosition)))
-                        Hint("낮은 골목의 공구함 찾기", "F", "공구 챙기기");
-                    else Hint("높은 데크의 전력함 찾기", "F", "전력 켜기");
+                    else if (district.Prepared) Hint("환풍기 아래 레버로 가기");
+                    else if (SeekTools)
+                    {
+                        if (Near(MaintenanceDistrict.ToolStation,1.35f)) Hint("공구함 열기", "F", "공구 챙기기");
+                        else Hint("아래층 공구함으로 가기");
+                    }
+                    else if (Near(MaintenanceDistrict.PowerStation,1.35f)) Hint("전력함 열기", "F", "전력 켜기");
+                    else Hint("위층 전력함으로 가기");
                     break;
                 case Stage.DistrictRelays:
-                    area = $"기록동   /   {RelaysActivated} · 4";
-                    Hint(RelaysActivated == 1 ? "왼쪽 설비의 단말 찾기" :
-                         RelaysActivated == 2 ? "아래 골목 가로등으로 가기" : "계단 위 환기탑으로 가기", "F", "중계기 켜기");
+                    area = $"기록동   /   {RelaysActivated + 1} · 4";
+                    if (Near(MaintenanceDistrict.FilmingCheckpoints[RelaysActivated-1], 1.25f))
+                        Hint("중계기 복구하기", "F", "신호 보내기");
+                    else Hint(RelaysActivated == 1 ? "왼쪽 설비의 단말 찾기" :
+                              RelaysActivated == 2 ? "아래 골목 가로등으로 가기" : "계단 위 환기탑으로 가기");
                     break;
                 case Stage.Notebook:
                     area = "기록동   /   4 · 4";
-                    Hint("기록실 노트북 확인하기", "F", "기록 열기");
+                    if (Near(NotebookMarker, 2f)) Hint("노트북 확인하기", "F", "기록 열기");
+                    else Hint("기록실로 돌아가기");
                     break;
                 case Stage.Ending:
                     area = "H-0842";
@@ -607,6 +620,7 @@ namespace Signa
             }
             hud.Draw(area,goal,key,action,caption,notice,progress,danger,latch);
             if (helpOpacity > .001f) hud.DrawControls(helpOpacity);
+            else if (!crossing.OnPracticeFlight) DrawDirection();
         }
     }
 }

@@ -6,7 +6,7 @@ namespace Signa.Visual
     internal sealed partial class RefugeArt
     {
         const uint Clay=38u<<24, SunLeaf=39u<<24, BankGrass=40u<<24,
-            BankBloom=41u<<24, FloorOak=42u<<24;
+            BankBloom=41u<<24, FloorOak=42u<<24, StepOak=43u<<24, Silt=44u<<24;
 
         // Two folded half blades, one lighter vein and a sharp tip. Their
         // shared edges use the same wind field as the petiole.
@@ -50,6 +50,20 @@ namespace Signa.Visual
                 wing=w;
                 start=end;
             }
+        }
+        void TrampledSoil()
+        {
+            // A 3-D strip of fine, dry earth over the V8 clearing surface.
+            // The low sides feather away before the first bend. No colliders.
+            AtShelter("Sun on trail",true);
+            V Shoulder(int k,int side){
+                float t=k/12f;
+                float centre=-.142f-.165f*t-1.052f*t*t*t;
+                float half=.646f+.051f*Sin(7.31f*k);
+                return new V(centre+side*half,.0318f+.00048f*Cos(k*1.164f),4.126f+1.535f*t);
+            }
+            for(int i=0;i<12;i++)
+                Face(Shoulder(i,-1),Shoulder(i,1),Shoulder(i+1,1),Shoulder(i+1,-1),0xc5a575|Silt);
         }
         void SashGarden()
         {
