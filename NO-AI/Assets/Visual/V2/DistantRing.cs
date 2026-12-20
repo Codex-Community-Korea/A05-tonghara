@@ -109,7 +109,7 @@ namespace Signa.Visual
             float far=RecordLot.z+CityLayout.RecordsSize.z*.5f+8;
             Viaduct(0,-3.85f,forest?gap:39,100,3.45f);
             Viaduct(5,-9.6f,forest?far:62,98,2.45f);
-            Viaduct(0,-18.4f,forest?back-CityLayout.TrainingSize.z-4.35f:29.6f,94,3.5f);
+            Viaduct(0,-18.4f,forest?back-CityLayout.TrainingSize.z-3.85f:29.6f,94,3.5f);
             Viaduct(-4,-23.5f,75,136,2.64f);
             Viaduct(6,-14.8f,94,154,2.25f);
             for(int s=-1;s<=1;s+=2)

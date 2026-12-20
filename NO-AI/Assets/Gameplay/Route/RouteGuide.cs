@@ -20,30 +20,23 @@ namespace Signa
         void DrawDirection()
         {
             Cue cue = Direction();
-            if (cue.Name != null) hud.DrawWaypoint(cue.At, cue.Name, cue.Optional);
+            if (!string.IsNullOrEmpty(cue.Name)) hud.DrawWaypoint(cue.At, cue.Name, cue.Optional);
         }
-
-        bool SeekTools => !district.ToolsReady && (district.PowerReady ||
-            !district.AtPower(crossing.FeetPosition) || !crossing.IsGrounded);
 
         Cue Direction()
         {
             if (crossing.State != DroneCrossing.LinkState.Ready) return default;
             Vector3 p = crossing.FeetPosition;
             if (CurrentStage >= Stage.Relay) p -= CityLayout.DistrictOffset;
+            if (CurrentStage >= Stage.DistrictRelays) p -= CityLayout.RecordsOffset;
             switch (CurrentStage)
             {
                 case Stage.StartRoom:
                     return new Cue(0, .85f, 4.7f, "출구");
                 case Stage.Courtyard:
-                    if (p.x < -5.1f && !gladeHeard)
-                        return Near(GladeRadio, 1.65f) ? default : new Cue(GladeRadio + new Vector3(-1.098f,.82f,0), "무전기", true);
-                    if (p.z < 4.7f && p.x > -2f) return new Cue(0, .3f, 5.25f, "오솔길");
-                    if (p.x < -5.1f || p.z < 7.7f && p.x > -2f)
-                        return new Cue(-3, .35f, Mathf.Clamp(p.z+1.5f, 6.25f, 13.5f), "숲길");
-                    return new Cue(-3, .6f, 18.5f, "시장");
+                    return ForestBend(p);
                 case Stage.Intersection:
-                    if (p.x < -4.6f && !crossing.AtDrillPad && p.z < 22.5f) return new Cue(DroneCrossing.DrillPad,"환승 연습",true);
+                    if (p.x < -4.6f && p.z < 22.5f) return new Cue(-3,.47f,19,string.Empty);
                     if (p.z > 22.5f) return new Cue(Mathf.Clamp(p.x,-9,2.7f), .35f, 19.4f, "교차로");
                     return new Cue(6, .45f, 21.55f, "철계단");
                 case Stage.Approach:
@@ -73,23 +66,49 @@ namespace Signa
                     if (Near(terminal,1.25f)) break;
                     if (RelaysActivated == 2)
                     {
-                        if (p.z < 52.45f) return DistrictBend(34.7f,3.2f,52.55f,"외부 계단");
-                        if (p.z < 55.5f) return DistrictBend(34.7f,2.3f,56,"아래 골목");
+                        if (p.z < 52.45f+CityLayout.Gallery) return RecordsBend(34.7f,3.2f,52.55f,"외부 계단");
+                        if (p.z < 55.5f+CityLayout.Gallery) return RecordsBend(34.7f,2.3f,56,"아래 골목");
                     }
-                    if (RelaysActivated == 3 && p.x < 37.85f) return DistrictBend(38.1f,2.3f,56,"복귀 계단");
+                    if (RelaysActivated == 3 && p.x < 37.85f) return RecordsBend(38.1f,2.3f,56,"복귀 계단");
                     return new Cue(terminal, RelaysActivated == 1 ? "단말" : RelaysActivated == 2 ? "가로등" : "환기탑");
                 case Stage.Notebook:
                     if (!Near(NotebookMarker, 2f)) return new Cue(NotebookMarker,"노트북");
                     break;
                 case Stage.FinalCrossing:
-                    if (!crossing.IsInLinkRange) return DistrictBend(37, 3.2f, 49, "출발선");
+                    if (!crossing.IsInLinkRange) return new Cue(NotebookMarker,"출발선");
                     break;
             }
             return default;
         }
 
+        static Cue ForestBend(Vector3 feet)
+        {
+            var trail=CityLayout.Hollow;
+            feet.y=0;
+            if (feet.z<4.8f && feet.x>-4.2f) return new Cue(0,.28f,5.05f,"오솔길");
+            // Project onto the nearest walkable segment. A player returning
+            // from an optional stop gets a new heading, without route locks.
+            float best=float.PositiveInfinity;
+            int next=1;
+            for(int i=1;i<trail.Length;i++)
+            {
+                Vector3 d=trail[i]-trail[i-1];
+                float a=Mathf.Clamp01(Vector3.Dot(feet-trail[i-1],d)/d.sqrMagnitude);
+                float error=(feet-(trail[i-1]+a*d)).sqrMagnitude;
+                if(error>=best)continue;
+                best=error;
+                next=i;
+            }
+            if(next<trail.Length-1 && (feet-trail[next]).sqrMagnitude < 1.15f)next++;
+            string label=next<=4 ? "숲길" : next<=7 ? "빈터" : next<=10 ? "샛문" : string.Empty;
+            return new Cue(trail[next]+Vector3.up*.38f,label);
+        }
+
         static Cue DistrictBend(float x,float y,float z,string title) =>
             new(new Vector3(x,y,z) + CityLayout.DistrictOffset, title);
+
+        static Cue RecordsBend(float x,float y,float z,string title) =>
+            new(new Vector3(x,y,z+CityLayout.Gallery) + CityLayout.DistrictOffset + CityLayout.RecordsOffset,title);
 
         Cue ServiceDirection(Vector3 p)
         {
@@ -98,25 +117,16 @@ namespace Signa
             bool outside = p.x > 25.7f;
             if (!district.Prepared)
             {
-                bool tools = SeekTools;
-                Vector3 target = tools ? MaintenanceDistrict.ToolStation : MaintenanceDistrict.PowerStation;
-                if (Near(target,1.35f)) return default;
-                bool atEnd = tools ? p.z < 39.25f : p.z > 46.7f;
-                if (atEnd) return new Cue(target, tools ? "공구함" : "전력함");
-                // Cross to the opposite side via the return stairs. The lip of
-                // the main roof is higher than a normal step from the tool side.
-                if (!outside && (tools ? p.z > 46.8f : p.z < 39.20f))
-                    return DistrictBend(28.1f,4.75f,tools ? 48.4f : 37.5f,"정비 통로");
-                if (outside)
+                if (p.z > 46.7f && p.x < 26.25f) return new Cue(MaintenanceDistrict.PowerStation,"전력함");
+                if (outside || p.z < 39.2f)
                 {
-                    float level = tools ? 37.5f : 48.4f;
-                    if (p.x < 27.55f && Mathf.Abs(p.z-level) > 1.25f)
-                        return DistrictBend(28.1f,4.75f,p.z,"정비 통로");
-                    return DistrictBend(28.1f,4.75f,level, tools ? "내려가는 계단" : "올라가는 계단");
+                    if (p.x < 27.55f && p.z < 39.2f) return DistrictBend(28.1f,4.75f,37.5f,"통로");
+                    if (p.z < 47.75f) return DistrictBend(28.1f,4.75f,48.4f,"위층 계단");
+                    return new Cue(MaintenanceDistrict.PowerStation,"전력함");
                 }
-                if (Mathf.Abs(p.x-21.6f) > .66f && p.z>39.1f && p.z<46.9f)
+                if (Mathf.Abs(p.x-21.6f) > .56f && p.z < 46.9f)
                     return DistrictBend(21.6f,4.75f,Mathf.Clamp(p.z,40.4f,45.6f),"계단 입구");
-                return DistrictBend(21.6f,tools ? 3.8f : 5.55f,tools ? 37.5f : 48.4f, tools ? "낮은 골목" : "위쪽 데크");
+                return DistrictBend(21.6f,5.55f,48.4f,"위층 계단");
             }
             if (district.Unlocked && Near(MaintenanceDistrict.FirstRelayPosition,1.35f)) return default;
             if (!district.Unlocked && district.NearLatch) return default;

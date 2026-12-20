@@ -92,7 +92,9 @@ public sealed class SkyDistrict : MonoBehaviour {
     public static bool IsExpansion(int x,int z)=>x < -1 || x>3 || z< -1 || z>3;
     // Keep Wonjun's road, patrol and sight-zone grid continuous under the
     // team's ring and procession. The building and its colliders move together.
-    public static bool AvenueCell(int x, int z) => (x==0 && z>=4 && z<=8) ||
+    public static bool WoodlandCell(int x,int z) => x>=-3 && x<=-2 && z>=-1 && z<=2;
+    public static bool AvenueCell(int x, int z) => WoodlandCell(x,z) || (x>=1 && x<=3 && z==4) ||
+        (x==0 && z>=4 && z<=8) ||
         (z==5 && Mathf.Abs(x)==1) || (x==-1 && z==4);
     static int Mod(int n,int m)=>(n%m+m)%m;
     const float Blind=3.25f, Reach=7.5f;
@@ -100,7 +102,7 @@ public sealed class SkyDistrict : MonoBehaviour {
     Material scan;
     readonly Transform[,] rings=new Transform[5,5];
     // The soil under the cabin, the western glade and both paths ends at the market.
-    public static bool InForest(Vector3 p) => p.x>=-18.5f && p.x<=13.5f && p.z>=-11.8f && p.z<=16f;
+    public static bool InForest(Vector3 p) => CityLayout.InHollow(p) || p.x>=-18.5f && p.x<=13.5f && p.z>=-11.8f && p.z<=16f;
     public bool Airborne => game.FeetPosition.y>2.8f && !game.IsGrounded;
     static float ScaleAt(float y,float height)=>y>=height?0:Mathf.Lerp(1,.52f,y/height);
     public static bool InsideScan(Vector3 feet,Vector3 center,bool air=false){
@@ -172,6 +174,8 @@ public sealed class SkyDistrict : MonoBehaviour {
                 if(!outside)continue;
                 b.position=new Vector3(a,0,d);
                 bool tower = !AvenueCell(x,z);
+                // Keep the continuous street collider under the hillside.
+                b.GetChild(0).GetComponent<MeshRenderer>().enabled = !WoodlandCell(x,z);
                 var view = b.GetComponent<MeshRenderer>();
                 if (view.enabled != tower)
                 {
@@ -191,6 +195,12 @@ public sealed class SkyDistrict : MonoBehaviour {
             var pos=new Vector3(x*Pitch+radius*Mathf.Cos(phase),21+2*Mathf.Sin(phase*.65f),z*Pitch+radius*Mathf.Sin(phase));
             if(x==2 && z==3)pos=new Vector3(30+1.75f*Mathf.Cos(phase),24,52+1.75f*Mathf.Sin(phase));
             if(x==1 && z==3)pos=new Vector3(23+1.5f*Mathf.Cos(phase),19,44+1.5f*Mathf.Sin(phase));
+            // The record clerk's lamp is directly under this patrol's blind
+            // core. The same annular scan is live all around the narrow catwalk.
+            if(x==3 && z==4) {
+                var lamp=MaintenanceDistrict.FilmingCheckpoints[1];
+                pos=new Vector3(lamp.x+.38f+.6f*Mathf.Cos(phase),21,lamp.z-1.14f+.6f*Mathf.Sin(phase));
+            }
             if(t==hook && (pos-p).sqrMagnitude>40*40){previous=hook;hook=null;}
             t.position=pos;
             var ring=rings[Mod(x,5),Mod(z,5)];

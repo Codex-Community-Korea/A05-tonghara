@@ -5,12 +5,25 @@ namespace Signa
     public static class CityLayout
     {
         public static readonly Vector3 Spawn = new(0, .08f, .2f);
+        public static readonly Vector3[] Hollow = {
+            new(0,0,5.05f), new(-3,0,6), new(-3,0,8.7f), new(-7.5f,0,10.7f),
+            new(-12,0,10.5f), new(-17,0,6), new(-22,0,6.6f), new(-24,0,12.8f),
+            new(-21.4f,0,18.6f), new(-16,0,19.2f), new(-10.9f,0,19), new(-3,0,19)
+        };
+        public static bool InHollow(Vector3 p) => p.x < -10.72f && p.x > -28.5f && p.z > -1f && p.z < 23.6f;
+        public static float MarketBlend(Vector3 p) =>
+            Mathf.SmoothStep(0,1,Mathf.InverseLerp(14.5f,19.8f,p.z)) *
+            Mathf.SmoothStep(0,1,Mathf.InverseLerp(-16.5f,-9.25f,p.x));
         public static readonly Vector3 Training = new(12, 6, 31);
         public static readonly Vector3 TrainingSize = new(6, .5f, 6);
         public static readonly Vector3 TrainingStop = new(13, 6.08f, 32);
         public static readonly Vector3 FirstAnchor = new(13, 7.7f, 33.5f);
         public static readonly Vector3 FirstVelocity = new(3.6f, 0, 4.8f);
-        public static readonly Vector3 DistrictOffset = new(5,0,6);
+        public static readonly Vector3 DistrictOffset = new(7.5f,0,9);
+        // Coordinates stay local to each roof. The service street crosses a
+        // second full street canyon, then extends through a covered gallery.
+        public static readonly Vector3 RecordsOffset = new(9,0,3.5f);
+        public const float Gallery = 6f;
         public static readonly Vector3 FirstRoof = new Vector3(22,4.5f,43) + DistrictOffset;
         public static readonly Vector3 FirstRoofSize = new(7, .5f, 7);
         public static readonly Vector3 TransferDrop = FirstRoof + Vector3.up*1.74f;
@@ -18,7 +31,13 @@ namespace Signa
         public static readonly Vector3 RecordsSize = new(7, .5f, 6);
 
         // Service and filming routes extend east from the first landing instead of following the approach axis.
-        public static Vector3 District(Vector3 local) => FirstRoof + new Vector3(local.z - 11, local.y, local.x);
+        public static Vector3 District(Vector3 local)
+        {
+            Vector3 p = FirstRoof + new Vector3(local.z - 11, local.y, local.x);
+            if (local.z < 21f) return p;
+            if (local.x >= 9.45f) p.z += Gallery;
+            return p + RecordsOffset;
+        }
         public static Vector3 DistrictDirection(Vector3 local) => new(local.z, local.y, local.x);
         public static Vector3 DistrictSize(Vector3 local) => new(local.z, local.y, local.x);
 
@@ -38,6 +57,7 @@ namespace Signa
             root = new GameObject("Forest and Market Street").transform;
             root.SetParent(route.transform, false);
             Shelter();
+            HiddenTrail();
             Streets();
             Promenade();
             Market();
@@ -76,14 +96,16 @@ namespace Signa
             ForestFloor("Forest glade west", -7.305f, 10.55f, 5.39f, 8f);
             Box("Glade south", new Vector3(-7.32f, .8f, 6.63f), new Vector3(5.36f, 1.6f, .22f), true, .42f);
             Box("Glade north", new Vector3(-7.32f, .8f, 14.45f), new Vector3(5.36f, 1.6f, .22f), true, .42f);
-            Box("Forest retaining wall west", new Vector3(-9.85f, 1.03f, 10.55f), new Vector3(.35f, 2.06f, 8), true, .42f);
+            // Open the glade to the west. Its old retaining wall is now a pair of returns.
+            Edge(new(-9.87f,6.55f),new(-9.87f,8.08f));
+            Edge(new(-9.87f,12.94f),new(-9.87f,14.65f));
             Box("Forest retaining wall east", new Vector3(-1.35f, 1.36f, 11.75f), new Vector3(.35f, 2.72f, 7.5f), true, .47f);
             Box("Forest bend boundary", new Vector3(1.7f, .95f, 7), new Vector3(.32f, 1.9f, 3.1f), true, .37f);
             Box("Trail face at bend", new Vector3(.2f, .92f, 8.67f), new Vector3(2.82f, 1.84f, .35f), true, .37f);
             for (int i = 0; i < 9; i++)
             {
                 float z = 2.3f + i * 1.43f;
-                Tree(i < 3 ? -6.6f - (i % 2) * 1.8f : -9.25f, z, 3.5f + i % 3);
+                if (z<7.8f || z>13.1f) Tree(i < 3 ? -6.6f - (i % 2) * 1.8f : -9.25f, z, 3.5f + i % 3);
                 Tree(4.4f + (i % 3) * 1.55f, z - 1.4f, 4 + i % 4);
             }
             // R2 refuge art and the locked-window camera resolve these anchors by name.
@@ -99,6 +121,41 @@ namespace Signa
             GrayboxRoute.AddReference(root, "ForestRetainingWallAnchor", new Vector3(-1.35f, 0, 11.75f), Quaternion.identity);
         }
 
+        void Edge(Vector2 a, Vector2 b)
+        {
+            var delta = b-a;
+            var t = new GameObject("Trail shoulder").transform;
+            t.SetParent(root,false);
+            t.position = new Vector3((a.x+b.x)*.5f,.86f,(a.y+b.y)*.5f);
+            t.rotation = Quaternion.LookRotation(new Vector3(delta.x,0,delta.y));
+            var col=t.gameObject.AddComponent<BoxCollider>();
+            col.size = new Vector3(.22f,1.88f,delta.magnitude+.19f);
+        }
+
+        void HiddenTrail()
+        {
+            // Continuous walkable basin behind the old wall. The crossing,
+            // training pads and the two approaches to the roofs stay in place.
+            var bank=Floor("Hollow soil",-18.95f,0,11.2f,18.1f,24.4f,.33f);
+            var lip=Floor("Hollow threshold",-10.45f,0,10.55f,.9f,7.95f,.33f);
+            // The moss and clay mesh follows the same plane near the path.
+            // Keep its support slab out of the shade transition at the gate.
+            bank.GetComponent<Renderer>().enabled=false;
+            lip.GetComponent<Renderer>().enabled=false;
+
+            var rim=new Vector2[] {new(-10,8.08f),new(-11.1f,7.5f),new(-15.5f,3.45f),
+                new(-20,2.05f),new(-25,3.7f),new(-27.44f,9.25f),new(-27.43f,15.46f),
+                new(-24,21.6f),new(-18.7f,22.55f),new(-14,21.5f),new(-10.86f,21.2f)};
+            for(int i=1;i<rim.Length;i++) Edge(rim[i-1],rim[i]);
+            var inner=new Vector2[] {new(-9.85f,12.94f),new(-13.15f,13.3f),new(-17.6f,9.8f),
+                new(-20,10.25f),new(-20.6f,13.65f),new(-19.2f,15.9f),new(-15.2f,16.55f),new(-10.86f,16.86f)};
+            for(int i=1;i<inner.Length;i++) Edge(inner[i-1],inner[i]);
+            Edge(new(-4.84f,14.35f),new(-1.33f,14.35f));
+            Edge(new(-4.84f,15.98f),new(-2.1f,15.98f));
+            Edge(new(-10.9f,16f),new(-10.9f,16.88f));
+            Edge(new(-10.9f,21.2f),new(-10.9f,22.2f));
+        }
+
         void Streets()
         {
             GrayboxRoute.ApplyUrbanSurface(Floor("East-west cross street", .5f, 0, 19.0f, 23.2f, 6.1f, .55f),
@@ -107,7 +164,7 @@ namespace Signa
                 route.pavementArt, 2, 5);
             GrayboxRoute.ApplyUrbanSurface(Floor("South street arm", -3, -.006f, 15.47f, 6.05f, 1.18f, .52f),
                 route.pavementArt, 2, 1);
-            Box("West dead end shutter", new Vector3(-10.9f, 1.6f, 19), new Vector3(.35f, 3.2f, 6), true, .36f);
+
             Box("North closed road barriers", new Vector3(-3, .82f, 29.1f), new Vector3(6.1f, 1.64f, .37f), true, .43f);
             Box("South street retaining wall", new Vector3(4.3f, .83f, 16.0f), new Vector3(13.15f, 1.66f, .34f), true, .47f);
             Box("South west curb wall", new Vector3(-7.9f, .94f, 16.0f), new Vector3(6.3f, 1.88f, .32f), true, .44f);
@@ -115,7 +172,7 @@ namespace Signa
                 Box("Cross-street light paint", new Vector3(-9.6f + i * 1.92f, .016f, 19.1f), new Vector3(1.05f, .026f, .09f), false, .79f);
             for (int i = 0; i < 5; i++)
                 Box("Intersection crossing stripe", new Vector3(-5.5f + i * 1.18f, .02f, 20.8f), new Vector3(.53f, .028f, 1.48f), false, .83f);
-            route.MakeSign("CLOSED  /  MARKET WEST", new Vector3(-10.65f, 2.18f, 19), root);
+
             GrayboxRoute.AddReference(root, "CrossroadsArtAnchor", new Vector3(-3, 0, 19), Quaternion.identity);
             route.PlaceUrbanProp(route.streetLampArt, "CC0 Crossroads street lamp", new Vector3(.2f, 0, 18.1f), 15, 3.25f, root);
             route.PlaceUrbanProp(route.roadBarrierArt, "CC0 Closed road barrier", new Vector3(-3, 0, 28.48f), 0, .83f, root);
@@ -200,6 +257,7 @@ namespace Signa
             for (int side = -1; side <= 1; side += 2)
             for (int i = 0; i < 7; i++)
             {
+                if (side<0 && i==0) continue;
                 float x = side < 0 ? -17 - (i % 3) * 4 : 34 + (i % 3) * 8;
                 float z = 15 + i * 12;
                 if (side > 0 && i >= 2) x += 14;

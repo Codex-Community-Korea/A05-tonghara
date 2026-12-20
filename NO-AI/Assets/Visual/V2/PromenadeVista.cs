@@ -11,7 +11,7 @@ namespace Signa.Visual
         void DressPromenade(Transform forest,VistaGeometry geo)
         {
             if (!forest.Find("West overlook rail") && !forest.Find("East arcade rail")) return;
-            var replaced=new List<Transform>(7);
+            var replaced=new List<Transform>(6);
             foreach(Transform edge in forest)
             {
                 if (!edge.TryGetComponent(out MeshRenderer old) || !old.enabled || old.forceRenderingOff) continue;
@@ -30,7 +30,7 @@ namespace Signa.Visual
 
     internal sealed partial class VistaGeometry
     {
-        const int Hematite=0x663e2e, Salt=0x99988a, RailOxide=0xa56538, Pine=0x345052;
+        const int Hematite=0x663e2e, Salt=0x99988a, RailOxide=0xa56538;
         const int SignalGlass=unchecked((int)0xd5ffc57f);
 
         internal bool PromenadeEdge(string id,V centre,V size)
@@ -40,10 +40,16 @@ namespace Signa.Visual
             switch(id)
             {
                 case "West overlook rail": case "East arcade rail": case "Yard north rail": inside=-Z;break;
-                case "West parapet": inside=X;break;
+                case "West parapet":
+                    // Pull back only the end post by the forest mouth. Leave the
+                    // end meeting the north rail fixed and keep the route collider.
+                    float trim=Mathf.Min(.18f,size.z);
+                    centre+=Z*(trim*.5f);
+                    size.z-=trim;
+                    inside=X;
+                    break;
                 case "Loading parapet": inside=-X;break;
                 case "Market south curb": inside=Z;break;
-                case "West dead end shutter": WestShutter(centre,size); return true;
                 default:return false;
             }
             float span=inside.x==0 ? size.x : size.z;
@@ -54,7 +60,7 @@ namespace Signa.Visual
             return true;
         }
 
-        internal void FinishEdges(Action<string,VistaGeometry> emit) => Flush("Promenade | coping and ironwork",emit);
+        internal void FinishEdges(Action<string,VistaGeometry> emit) => Flush("Promenade | coping and ironwork",emit,Part.Rail);
 
         void Railing(V origin,V n,float length,float thickness,float h,bool lookout)
         {
@@ -119,36 +125,6 @@ namespace Signa.Visual
                     Tube(tape+along*.191f,tape+along*.22f,Y,n,.0426f,Salt);
                 }
             }
-        }
-
-        // The closed west end is a full-height obstruction. Keep the existing route sign legible.
-        void WestShutter(V centre,V size)
-        {
-            V n=X,u=-Z;
-            V foot=centre-Y*(.5f*size.y);
-            float half=size.z*.5f, face=size.x*.5f;
-            Panel(centre,n,size.z,size.y,size.x*.72f,Joint);
-            for(int sign=-1;sign<=1;sign+=2)
-            {
-                V edge=foot+u*(sign*(half-.17f));
-                for(int k=0;k<9;k++)
-                    Panel(edge+Y*((k+.5f)*size.y/9),n,.331f,size.y/9-.013f,size.x,k%4==0?0x616a69:Plaster);
-                V leaf=foot+u*(sign*half*.46f);
-                float w=half-.35f;
-                for(int k=0;k<19;k++)
-                {
-                    V strip=leaf+Y*(.087f+k*.149f)+n*(face-.034f);
-                    Panel(strip,n,w,.136f,.038f,k%6==3?0x425658:Pine);
-                    Panel(strip+Y*.061f+n*.021f,n,w,.027f,.028f,Iron);
-                }
-                Panel(leaf+Y*.084f+n*(face+.008f),n,w,.135f,.063f,Rust);
-                Panel(leaf+Y*.65f+n*(face+.023f),n,.49f,.094f,.067f,Ink);
-                Panel(leaf+Y*.67f+n*(face+.063f),n,.42f,.031f,.03f,Zinc);
-                Panel(leaf+Y*2.92f+n*(face+.025f),n,w*.58f,.064f,.088f,SignalGlass);
-            }
-            Panel(centre+n*face,n,.103f,size.y,.08f,Iron);
-            Panel(foot+Y*(size.y-.105f),n,size.z+.046f,.217f,size.x+.12f,Joint);
-            Panel(foot+Y*size.y,n,size.z+.061f,.064f,size.x+.19f,Rust);
         }
     }
 }

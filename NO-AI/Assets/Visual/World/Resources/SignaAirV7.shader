@@ -2,6 +2,7 @@ Shader "Signa/HighAirV7"
 {
     Properties
     {
+        [HideInInspector] _Wood ("Woodland", Float) = 0
         _Density ("Extinction per metre",Float) = .013
         _Horizon ("Air",Color) = (.76,.82,.85,1)
     }
@@ -17,7 +18,7 @@ Shader "Signa/HighAirV7"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
-            float _Density;
+            float _Density, _Wood;
             float4 _Horizon;
             struct Air { float4 pos : SV_POSITION; half4 tint : TEXCOORD0; };
             // Direct depth tests work for opaque geometry without a ShadowCaster
@@ -51,6 +52,10 @@ Shader "Signa/HighAirV7"
                 float high = smoothstep(.06,.35,d.y)*smoothstep(28,74,distanceEye);
                 coefficient *= 1-.60*high;
                 air -= float3(.057,.066,.067)*lens*smoothstep(.02,.21,d.y);
+                // Fade distant skyline detail beyond the first trees. No extra air layers.
+                float veil = _Wood*smoothstep(10,32,distanceEye)*(1-smoothstep(.28,.75,d.y));
+                coefficient *= 1+veil*(.83+.10*drift);
+                air = lerp(air,float3(.714,.79,.738)+.043*ground,veil*.68);
                 float tau = _Density*layer.y*coefficient*min(1.24,length(ray));
                 o.pos = mul(UNITY_MATRIX_P,float4(eye*distanceEye,1));
                 o.tint = half4(air,1-exp2(-1.442695*tau));

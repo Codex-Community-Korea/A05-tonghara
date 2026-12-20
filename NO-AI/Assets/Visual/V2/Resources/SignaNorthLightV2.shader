@@ -32,6 +32,15 @@ Shader "Signa/NorthLightV2"
                 float flight=smoothstep(3.45,7.3,_WorldSpaceCameraPos.y);
                 float3 light=float3(.96,.984,.945);
                 float alpha;
+                if(profile>6.5)
+                {
+                    float drift=sin(i.world.x*.39+i.world.z*.172+_Time.y*.117);
+                    float fingers=sin(i.world.z*1.37-i.world.x*.174+drift*.79-_Time.y*.156);
+                    float mist=saturate(.66+.22*drift+.12*fingers)*edge;
+                    float density=profile>7.5?.34:.215;
+                    float soft=smoothstep(3,11,_WorldSpaceCameraPos.y-i.world.y);
+                    return half4(.514,.638,.691,mist*density*soft*smoothstep(15,19,_Unveil));
+                }
                 if(profile>5.5)
                 {
                     float pool=exp2(-1.91*r)*edge;

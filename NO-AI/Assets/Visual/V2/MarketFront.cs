@@ -388,7 +388,6 @@ namespace Signa.Visual
                         }
                     }
                 }
-                StoreBlade(flank-Z*3.76f+Y*3.92f);
                 Downpipe(flank-Z*3.52f-X*.284f,h);
                 Downpipe(flank+Z*3.76f-X*.276f,h);
                 ShopBay(front+X*.69f,-Z,2.62f,0);
@@ -566,52 +565,6 @@ namespace Signa.Visual
                     }
                 }
             }
-        }
-
-        // Enamel vertical projecting sign. The two hand-built glyphs read 시장.
-        void StoreBlade(V foot)
-        {
-            V c=foot-X*.783f;
-            for(int s=-1;s<=1;s+=2)
-                Box(foot-X*.408f+Y*(s*.618f),.897f,.055f,.061f,Joint);
-            Box(c,.804f,1.93f,.169f,Ink);
-            Box(c-Z*.089f,.753f,1.872f,.021f,0x743d2f);
-            Box(c-Z*.105f,.673f,1.761f,.014f,ShopLacquer|0x213532);
-            Box(c+Y*.956f-Z*.042f,.846f,.074f,.284f,ShopBlack);
-            Box(c+Y*.909f-Z*.114f,.617f,.024f,.124f,WarmGlass);
-            Box(c+Y*.895f-Z*.156f,.541f,.018f,.042f,LastLight);
-            for(int s=-1;s<=1;s+=2)
-            {
-                Box(c+new V(s*.397f,0,-.038f),.032f,1.861f,.156f,Grout);
-                for(int j=-2;j<=2;j++)
-                    Box(c+new V(s*.315f,j*.408f,-.118f),.027f,.032f,.018f,j==0?Oxide:Iron);
-            }
-            for(int s=-1;s<=1;s+=2)
-                Box(c+X*(s*.347f)-Z*.121f,.014f,1.779f,.016f,Bone);
-            V panel=c-Z*.127f;
-            void Mark(float x,float y,float a,float b)
-            {
-                MarketBeam(panel+new V(x,y,0),panel+new V(a,b,0),Z,.016f,.049f,Bone);
-            }
-            Mark(-.07f,.691f,-.111f,.457f);
-            Mark(-.11f,.466f,-.25f,.257f);
-            Mark(-.115f,.461f,.061f,.272f);
-            Mark(.191f,.728f,.191f,.167f);
-            Mark(-.248f,-.105f,.068f,-.105f);
-            Mark(-.063f,-.1f,-.111f,-.23f);
-            Mark(-.111f,-.23f,-.244f,-.34f);
-            Mark(-.111f,-.23f,.052f,-.349f);
-            Mark(.153f,-.06f,.153f,-.375f);
-            Mark(.153f,-.192f,.264f,-.192f);
-            for(int k=0;k<16;k++)
-            {
-                V a=Ray(k*Turn/16)*.132f,b=Ray((k+1)*Turn/16)*.132f;
-                Mark(a.x,a.y-.563f,b.x,b.y-.563f);
-            }
-            for(int j=0;j<17;j++)
-                Box(panel+new V((j%2==0?1:-1)*(.311f-(j%5)*.007f),.789f-j*.098f,.01f),.026f,.008f+.005f*(j%4),.014f,Oxide);
-            Box(c+Y*.979f-Z*.081f,.89f,.067f,.391f,Iron);
-            Box(c+Y*.938f-Z*.204f,.568f,.031f,.076f,WarmGlass);
         }
 
         internal static V AlleyMount(V block,V size) =>

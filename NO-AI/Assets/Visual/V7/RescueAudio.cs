@@ -88,10 +88,13 @@ namespace Signa.Visual
         bool landingPending, released, final, wasFinal;
 
         bool AtNotebook => route && route.isActiveAndEnabled && route.IsFinalAttempt;
-        // Current forest geometry. RouteRadio uses street gain as the input
-        // level for both the canopy and the city, and owns its 13..21 fade.
-        const float Sill = 3.70f, Gate = 15.43f;
-        float GateMix => voice ? 1f : Mathf.SmoothStep(0,1,Mathf.InverseLerp(13,21,crossing.FeetPosition.z));
+        const float Sill = 3.70f;
+        // The trail doubles back south before crossing the west shutter eastbound.
+        static bool InMarket(Vector3 p) => p.z>=16f && p.x>=-10.9f;
+        static float Approach(Vector3 p) => Mathf.SmoothStep(0,1,
+            Mathf.InverseLerp(-16,-10,p.x)*Mathf.InverseLerp(13,17,p.z));
+        // RouteRadio remixes this single bed into foliage and street in LateUpdate.
+        float GateMix => voice ? 1f : CityLayout.MarketBlend(crossing.FeetPosition);
 
         AudioSource Bed(string name)
         {
@@ -142,7 +145,7 @@ namespace Signa.Visual
             impact = Channel(signalVolume);
             deck = Clip("Deck");
             gate = Clip("Gate");
-            gatePlayed = crossing.FeetPosition.z >= Gate;
+            gatePlayed = InMarket(crossing.FeetPosition);
             music = Channel(0);
             music.clip = Clip("AirWell");
             music.loop = true;
@@ -248,7 +251,7 @@ namespace Signa.Visual
             landingPending = released = warned = wasFinal = final = false;
             signal.Stop();
             impact.Stop();
-            gatePlayed = crossing.FeetPosition.z >= Gate;
+            gatePlayed = InMarket(crossing.FeetPosition);
             ResetWalk();
             EndSwing();
             pauseEnd = -1;
@@ -316,7 +319,8 @@ namespace Signa.Visual
             // Only our beds dip. RouteRadio writes its own voice and performs
             // its final forest/city balance later. Never feed its gain back into wind.
             float room = Mathf.SmoothStep(0,1,Mathf.Clamp01((float)(AudioSettings.dspTime-pauseEnd)/.060f));
-            float open = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(2.7f, 5.5f, crossing.FeetPosition.z));
+            var listener = crossing.FeetPosition;
+            float open = listener.x < -6f ? 1 : Mathf.SmoothStep(0, 1, Mathf.InverseLerp(2.7f, 5.5f, listener.z));
             garden.volume = room * environmentVolume * (.26f + .74f * open) * (1 - blend) * (1 - .53f * duck);
             leaves.volume = room * environmentVolume * (.13f + .67f * open) * (1 - blend) * (1 - .68f * duck);
             foot.volume = room * stepVolume * strideGain * (1 - .60f * duck);
@@ -362,7 +366,7 @@ namespace Signa.Visual
             float distance = Mathf.Sqrt(dx * dx + dz * dz);
             previous = feet;
             bool onFloor = crossing.IsGrounded && crossing.State == State.Ready;
-            bool walking = grounded && onFloor && feet.z < 16f && Mathf.Abs(feet.y)<.55f &&
+            bool walking = grounded && onFloor && !InMarket(feet) && Mathf.Abs(feet.y)<.55f &&
                 distance > .0001f && distance <= (DroneCrossing.RunSpeed+.65f) * Time.deltaTime + .02f;
             grounded = onFloor;
             if (!walking)
@@ -374,12 +378,12 @@ namespace Signa.Visual
             if (nextStep > 0) return;
             nextStep += 1.12f;
             if (nextStep < 0) nextStep = 1.12f;
-            bool inside = feet.z < Sill;
+            bool inside = feet.z < Sill && feet.x > -6f;
             AudioClip take = inside ? boards[boardTake] : gravel[gravelTake];
             if (inside) boardTake = (boardTake + 1) % boards.Length;
             else gravelTake = (gravelTake + 2) % gravel.Length;
             if (!take) return;
-            float fade = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(16f, 13f, feet.z));
+            float fade = 1f - Approach(feet);
             strideGain = inside ? 1f : .82f * fade;
             foot.clip = take;
             foot.volume = stepVolume * strideGain * (1 - .60f * duck);
@@ -389,7 +393,7 @@ namespace Signa.Visual
         void LateUpdate()
         {
             if (!subscribed || !crossing) return;
-            if (!gatePlayed && crossing.FeetPosition.z >= Gate)
+            if (!gatePlayed && InMarket(crossing.FeetPosition))
             {
                 gatePlayed = true;
                 if (gate && crossing.State == State.Ready && !landingPending)

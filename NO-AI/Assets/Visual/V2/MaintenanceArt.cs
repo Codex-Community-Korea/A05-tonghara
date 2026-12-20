@@ -276,12 +276,12 @@ namespace Signa.Visual
                     break;
                 case "West service alley": case "East maintenance deck": case "Maintenance junction":
                 case "Latch shelf": case "Relay return bridge": case "Relay alcove floor":
-                case "Records top landing": case "Records alley": case "Return rooftop landing":
+                case "Records gallery": case "Records top landing": case "Records alley": case "Return rooftop landing":
                     DeckBay(w,h,d);
                     if(id=="West service alley" || id=="East maintenance deck")
                         ServiceApron(w,h,d,id=="West service alley");
                     if (id=="West service alley" || id=="East maintenance deck" ||
-                        id=="Records alley" || id=="Relay alcove floor" || id=="Maintenance junction")
+                        id=="Records gallery" || id=="Records alley" || id=="Relay alcove floor" || id=="Maintenance junction")
                     {
                         for(int s=-1;s<=1;s+=2)
                         {

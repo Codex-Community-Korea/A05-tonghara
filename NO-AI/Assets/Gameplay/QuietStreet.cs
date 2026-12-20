@@ -217,7 +217,7 @@ public sealed class QuietStreet : MonoBehaviour {
             for(int k=0;k<2;k++){
                 int i=MarketCount+slot*2+k;
                 var person=heads[i].parent;
-                bool visible=SkyDistrict.IsExpansion(x,z);
+                bool visible=SkyDistrict.IsExpansion(x,z) && !SkyDistrict.WoodlandCell(x,z);
                 if(person.gameObject.activeSelf!=visible)person.gameObject.SetActive(visible);
                 if(!visible)continue;
                 float phase=crowdTime*.29f+x*1.7f+z*2.2f+k*4;
@@ -297,7 +297,11 @@ public sealed class QuietStreet : MonoBehaviour {
             }
             Vector3 fwd=Facing(i),offset=feet-origin;
             offset.y=0;
-            if(offset.sqrMagnitude<=Range*Range && feet.y<2.8f && feet.y>-.5f &&
+            // Street-level gaze can't pass through a solid overhead deck.
+            bool deckBetween = i>=MarketCount && feet.y>1.85f && offset.sqrMagnitude<=Range*Range &&
+                Physics.Linecast(head.position,feet+Vector3.up*.16f,out var cover,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                && !(cover.collider is CharacterController);
+            if(!deckBetween && offset.sqrMagnitude<=Range*Range && feet.y<2.8f && feet.y>-.5f &&
                (offset.sqrMagnitude<.16f || Vector3.Angle(fwd,offset)<=ViewAngle) &&
                offset.magnitude<=VisibleRange(head.position,offset.normalized)+.01f)exposed=true;
             if(!draw)continue;

@@ -60,9 +60,9 @@ namespace Signa.Visual
             Shader light=Resources.Load<Shader>("SignaNorthLightV2");
             if(!light || !light.isSupported) return;
             haze=new Material(light){name="Vista | light through the aperture"};
-            var positions=new List<V>(28);
-            var coords=new List<V>(28);
-            var triangles=new List<int>(42);
+            var positions=new List<V>(36);
+            var coords=new List<V>(36);
+            var triangles=new List<int>(54);
             void Band(V centre,float rx,float ry,float profile,bool floor=false)
             {
                 int start=positions.Count;
@@ -76,6 +76,10 @@ namespace Signa.Visual
                 triangles.Add(start); triangles.Add(start+2); triangles.Add(start+1);
                 triangles.Add(start); triangles.Add(start+3); triangles.Add(start+2);
             }
+            // Two soft horizontal layers stay below the lowest traversable surface.
+            // They share the existing haze draw and only cover the river channel.
+            Band(seam+new V(32,-21.5f,16.9f),31,19,8,true);
+            Band(seam+new V(23,-10.7f,21.6f),22,11,7,true);
             Band(ring+new V(1.3f,-.8f,4.8f),28.6f,27.5f,0);
             Band(ring-V.forward*(VistaGeometry.RingScale*2.48f),8.4f,8.4f,1);
             Band(seam+new V(0,.74f,52f),17.3f,6.1f,2);

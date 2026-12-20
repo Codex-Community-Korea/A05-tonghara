@@ -262,7 +262,26 @@ public static class G2Smoke
             Mathf.Abs(crossing.Velocity.z - DroneCrossing.RunSpeed) < .001f, "Shift accelerates along the trail");
         Step(move: Vector2.up);
         Require(crossing.Velocity.z < DroneCrossing.RunSpeed, "releasing Shift returns to walking speed");
-        Walk(-3, 19);
+        Walk(-3, 13);
+        for(int i=0;i<42;i++) Step(move:Vector2.up);
+        Require(crossing.FeetPosition.z<14.25f && route.CurrentStage==GrayboxRoute.Stage.Courtyard,
+            "the old straight sightline and shortcut are closed by the bank");
+        Walk(-3,8.7f);
+        for(int i=3;i<CityLayout.Hollow.Length;i++)
+        {
+            var bend=CityLayout.Hollow[i];
+            Walk(bend.x,bend.z);
+            Require(crossing.IsGrounded && crossing.FeetPosition.y>-.09f &&
+                (i>=10 || route.CurrentStage==GrayboxRoute.Stage.Courtyard), $"forest approach {i} {crossing.FeetPosition}");
+            if(i==7 || i==9)
+            {
+                Step(retry:true);Step();
+                Require(route.CurrentStage==GrayboxRoute.Stage.Courtyard &&
+                    (i==7 ? crossing.FeetPosition.x < -22 : Mathf.Abs(crossing.FeetPosition.x+14)<.3f),
+                    "forest retry uses the current bend");
+            }
+        }
+        Walk(-3,19);
         Step(retry: true);
         Require(crossing.FeetPosition == new Vector3(-3, .08f, 19) &&
             route.CurrentStage == GrayboxRoute.Stage.Intersection, "market retry returns to the junction");
@@ -278,11 +297,9 @@ public static class G2Smoke
             Require(crossing.IsGrounded && Mathf.Abs(crossing.FeetPosition.y) < .25f &&
                 !route.CanLink && route.RelaysActivated == 0, $"walkable detour at {x},{z}");
         }
-        Visit(-3, 13);
-        Visit(-7.5f, 13);
-        Visit(-7.5f, 8);
-        Visit(-3, 8);
-        Visit(-3, 19);
+        Visit(-8.75f,20.1f);
+        Visit(-10.45f,19f);
+        Visit(-3,19);
         foreach (float x in new[] {-8f, 2f})
         {
             Visit(x, 19);
@@ -520,12 +537,12 @@ public static class G2Smoke
         Step(interact: true);
         Require(route.RelaysActivated == 1, "fourth relay rejects out-of-order interaction");
         Local(8.6f, 27.5f);
-        Local(4.5f, 23.8f);
+        Local(8.85f, 23.8f);
         Step(interact: true);
         Require(route.RelaysActivated == 2, "records relay activates second");
         Step(retry: true);
-        Require(crossing.FeetPosition == World(4.5f, -1.42f, 23.8f), "R returns to records checkpoint");
-        FallsBackTo(World(4.5f, -1.42f, 23.8f), Vector2.left, 2);
+        Require(crossing.FeetPosition == World(8.85f, -1.42f, 23.8f), "R returns to records checkpoint");
+        FallsBackTo(World(8.85f, -1.42f, 23.8f), Vector2.left, 2);
         Local(9.55f, 23.7f);
         Local(13, 23.7f);
         Local(13, 25);

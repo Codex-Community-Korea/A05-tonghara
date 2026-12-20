@@ -16,7 +16,7 @@ namespace Signa
         internal static readonly Vector3 PowerStation = CityLayout.District(PowerLocal);
         static readonly Vector3[] FilmingLocal =
         {
-            new(4.5f, -1.42f, 23.8f),
+            new(8.85f, -1.42f, 23.8f),
             new(13, -2.42f, 25),
             new(9.7f, -1.42f, 27.5f)
         };
@@ -93,6 +93,10 @@ namespace Signa
             Sign("RELAY", new Vector3(-5.2f, 1.65f, 20.26f));
 
             if (!filming) return;
+            // One continuous slab between the arrival hall and the stairs.
+            // The footprint matches the roof, including both outer shoulders.
+            var centre = CityLayout.Records + new Vector3(0,-.14f,3 + CityLayout.Gallery*.5f);
+            route.Box("Records gallery", centre, new Vector3(7,.28f,CityLayout.Gallery), true, root,.48f);
             Level("Records top landing", 9.5f, -1.5f, 23.7f, 1.1f, 2.1f);
             Steps("Records service stairs", new Vector3(9.95f, -1.5f, 23.7f), Vector3.right, -1.5f, -2.5f, 5, 1.9f);
             // Fill only the internal slot between the landing and the lower
@@ -143,14 +147,17 @@ namespace Signa
         public Preparation Prepare(Vector3 feet, bool grounded)
         {
             if (!grounded) return Preparation.None;
-            if (Vector3.Distance(feet, ToolStation) <= 1.35f)
+            if (!ToolsReady && Vector3.Distance(feet, ToolStation) <= 1.35f)
             {
                 ToolsReady = true;
                 tools.transform.localScale = new Vector3(.95f, .38f, .65f);
                 return Preparation.Tools;
             }
-            if (AtPower(feet))
+            if (!PowerReady && AtPower(feet))
             {
+                // The cabinet has its own service kit. The original lower
+                // locker still works for players exploring the old alley.
+                ToolsReady = true;
                 PowerReady = true;
                 power.transform.localScale = new Vector3(.7f, .58f, .55f);
                 return Preparation.Power;

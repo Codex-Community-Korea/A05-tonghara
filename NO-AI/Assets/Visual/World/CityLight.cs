@@ -21,16 +21,29 @@ namespace Signa.Visual
         DroneCrossing crossing;
         Mesh layersMesh;
         Light daylight;
-        float lastExposure = -1;
+        float lastExposure = -1, lastWood = -1;
+        static readonly int WoodId = Shader.PropertyToID("_Wood");
 
-        void SetDaylight(float z)
+        void SetDaylight(Vector3 p)
         {
-            float open = Mathf.SmoothStep(0,1,Mathf.InverseLerp(9,25,z));
-            if (!daylight || Mathf.Abs(open-lastExposure)<.002f) return;
+            float open = Mathf.SmoothStep(0,1,Mathf.InverseLerp(9,25,p.z));
+            float north = Mathf.SmoothStep(0,1,Mathf.InverseLerp(13,17,p.z));
+            float exit = north*Mathf.SmoothStep(0,1,Mathf.InverseLerp(-16,-10.9f,p.x));
+            float wood = (1-exit)*Mathf.SmoothStep(0,1,Mathf.InverseLerp(4,7,p.z))
+                          *(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(21,24,p.z)))
+                          *(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1,4,p.x)))
+                          *Mathf.SmoothStep(0,1,Mathf.InverseLerp(-29,-26,p.x));
+            if (Mathf.Abs(open-lastExposure)<.001f && Mathf.Abs(wood-lastWood)<.001f) return;
             lastExposure = open;
+            lastWood = wood;
+            if (scatter) scatter.SetFloat(WoodId,wood);
+            if (!daylight) return;
+            // The bend opens to the east. Keep the sun direction fixed.
+            float clearing = wood*north;
+            open *= 1-.78f*wood;
             daylight.color = Color.Lerp(new Color32(255,228,185,255),new Color32(255,242,223,255),open);
-            daylight.intensity = Mathf.Lerp(1f,.94f,open);
-            daylight.shadowStrength = Mathf.Lerp(.54f,.63f,open);
+            daylight.intensity = Mathf.Lerp(1f,.94f,open)+.075f*clearing;
+            daylight.shadowStrength = Mathf.Lerp(.54f,.63f,open)-.045f*wood-.035f*clearing;
         }
         Material scatter;
         GameObject volume;
@@ -228,7 +241,7 @@ namespace Signa.Visual
                     daylight = sun;
                     sun.transform.rotation = Quaternion.Euler(32, 167, 0);
                     sun.shadows = LightShadows.Soft;
-                    SetDaylight(crossing ? crossing.FeetPosition.z : 25f);
+                    SetDaylight(crossing.FeetPosition);
                 }
                 else if (deck && (root.name == "Departure" || root.name == "Landing")
                     && root.TryGetComponent(out MeshRenderer surface))
@@ -307,7 +320,7 @@ namespace Signa.Visual
         {
             if (!crossing) return;
             var feet = crossing.FeetPosition;
-            SetDaylight(feet.z);
+            SetDaylight(feet);
             float weight = crossing.IsGrounded && crossing.State == DroneCrossing.LinkState.Ready ? 1 : 0;
             var contact = new Vector4(feet.x,feet.y,feet.z,weight);
             if (deck) deck.SetVector(FootId,contact);
@@ -330,7 +343,7 @@ namespace Signa.Visual
             }
             // At spawn the city is deliberately hidden. Capture the real fronts,
             // not the forest transition colour, then ease the cubemap into view.
-            if (samplePending && feet.z>=junction.z-2.15f)
+            if (samplePending && feet.x>=-10.9f && feet.z>=junction.z-2.15f)
             {
                 samplePending = false;
                 CaptureStreet(junction);

@@ -47,14 +47,13 @@ namespace Signa.Visual
             geo.SignalDistrict(ring,place);
             NorthLight(ring,seam);
             SoleShadows(geo.tracks,seam);
-            district.AddComponent<AvenueReveal>().Bind(surface,haze,contact,seam.z,approachCity,approachSignal);
+            district.AddComponent<AvenueReveal>().Bind(surface,haze,contact,seam,approachCity,approachSignal);
             // This replacement contains low tension wire and marked posts on the collision line.
             Cover(closure);
             Transform barrier=forest.Find("CC0 Closed road barrier");
             if (barrier)
                 foreach (MeshRenderer r in barrier.GetComponentsInChildren<MeshRenderer>(true))
                     Cover(r.transform);
-            Cover(forest.Find("CLOSED  /  MARKET WEST"));
             DressPromenade(forest,geo);
             foreach (Transform piece in forest)
                 if (piece.name=="Ring landmark segment" || piece.name=="District skyline mass" ||

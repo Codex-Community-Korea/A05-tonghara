@@ -403,6 +403,26 @@ Shader "Signa/VistaV2"
                         rgb=lerp(rgb,air,mist);
                     }
                 }
+                // Bank and river share the pier draw. Bytes 8 and 12 select
+                // wet strata and the reflecting channel inside this material only.
+                if(_VistaPart==PIER && i.paint.a>.026 && i.paint.a<.052 && road.y<-.8)
+                {
+                    float seamNoise=noise(i.ws.xz*.36);
+                    float stoneBed=abs(frac(.52*road.y+.51*seamNoise+.14*runs)-.5);
+                    float split=1-smoothstep(.03,.13+fwidth(road.y),stoneBed);
+                    float3 mineral=alloy*(.73+.38*seamNoise-.172*split);
+                    mineral*=1-.25*exp2(-abs(road.y+1.17)*2);
+                    float density=.16+.45*smoothstep(2,27,-road.y)+.22*smoothstep(13,51,dist);
+                    if(i.paint.a>.039)
+                    {
+                        float wave=noise(i.ws.xz*float2(.114,1.85)+float2(.018,-.059)*_Time.y);
+                        mineral=lerp(float3(.108,.205,.23),float3(.437,.571,.593),wave*.67+.26*grazing);
+                        density=.64;
+                    }
+                    float3 riverAir=lerp(float3(.372,.48,.534),float3(.57,.675,.709),stain);
+                    rgb=lerp(mineral,riverAir,density);
+                    rgb=lerp(rgb,unity_FogColor.rgb,.52*smoothstep(55,115,dist));
+                }
                 // The annular hardware is a single world mesh. Only it receives
                 // this local lens term. Other facades keep their own material.
                 if (_RingBasis.w<.5 || _VistaPart==GATE)

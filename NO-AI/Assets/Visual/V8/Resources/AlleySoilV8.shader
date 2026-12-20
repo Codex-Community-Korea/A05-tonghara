@@ -64,9 +64,9 @@ Shader "Signa/V8/AlleySoil" {
        shade*=1-.43*roots*(1-smoothstep(.9,1.48,abs(uv.y-10.5)));
        c=dirt*shade*(.78+.25*grain+.16*lichen);
        c+=float3(.08,.085,.053)*smoothstep(.86,1.13,lichen)*wear;
-       float2 stump=uv-float2(-8.598,10.70);
+       float2 stump=uv-float2(-7.38,13.435);
        float footwell=length((uv-float2(-7.5,10.7))*float2(1.08,.77));
-       float breadcrumb=length((uv-float2(-5.47,8.08))*float2(.47,1.3));
+       float breadcrumb=length((uv-float2(-5.47,9.8))*float2(.47,1.3));
        float glow=1-smoothstep(.08,1.02,min(footwell,breadcrumb)+.16*(lichen-.61));
        c+=float3(.127,.096,.039)*glow*(.43+.57*canopy);
        c*=.52+.48*smoothstep(.12,.48,length(stump));

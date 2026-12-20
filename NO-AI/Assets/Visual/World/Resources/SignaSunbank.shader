@@ -97,7 +97,7 @@ Shader "Signa/Sunbank"
       float3 radio=i.color.rgb*light;
       float blink=smoothstep(.30,.85,sin(_Time.y*3.73));
       if(i.spray.z< -1.5)radio=lerp(float3(.49,.143,.026),float3(1.52,.61,.094),blink);
-      else radio+=float3(.34,.095,.011)*blink*(1-smoothstep(.009,.061,distance(p,float3(-8.4884,.677,10.7291))));
+      else radio+=float3(.34,.095,.011)*blink*(1-smoothstep(.009,.061,distance(p,float3(-7.2704,.691,13.4641))));
       #ifndef UNITY_COLORSPACE_GAMMA
       radio=GammaToLinearSpace(radio);
       #endif
@@ -185,6 +185,11 @@ Shader "Signa/Sunbank"
        (float3(.096,.123,.064)+rim*rim*float3(.138,.153,.054));
     float bark=(1-plant)*grove*(1-smoothstep(.22,.32,i.color.g))*(1-abs(n.y));
     c*=1+bark*(.56*(damp-.5)+.23*(wash-.5));
+    if(p.x< -9.6 && bark>.02){
+     float2 timber=float2((p.x+p.z)*31+shade*2.76,p.y*2.95);
+     float groove=stains(timber)+.23*stains(timber*2.67);
+     c*=1+bark*(.26*(groove-.57)-.19*(1-smoothstep(.18,.33,groove)));
+    }
     float leafSun=fleck(p.xz+float2(.56,-.26)*p.y);
     float under=grove*(1-smoothstep(3.1,5.7,p.y));
     c*=lerp(float3(1,1,1),float3(.78,.87,.92)+float3(.62,.49,.31)*leafSun,under);

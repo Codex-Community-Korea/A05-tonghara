@@ -45,11 +45,15 @@ namespace Signa.Visual
 
         // Look diagonally across both practice lines to keep the receiver on
         // the right of the first drone. The west wall is just behind the pad.
+        internal const float WestYaw = 78f;
         internal static void Drill(Vector3 feet, Vector3 axis, float seconds,
             out Vector3 eye, out Vector3 target, out float fov)
         {
             float lead = Ease(.28f,1.48f,seconds);
-            Vector3 gaze = Quaternion.AngleAxis(-41f+13f*lead,Vector3.up)*axis.normalized;
+            Vector3 ahead = Quaternion.AngleAxis(-41f+13f*lead,Vector3.up)*axis.normalized;
+            Vector3 gate = Quaternion.Euler(0f,WestYaw,0f)*Vector3.forward;
+            // Clear the covered bank before easing towards the second drone.
+            Vector3 gaze = Vector3.Slerp(gate,ahead,Ease(.26f,1.15f,seconds));
             eye = feet - gaze*5.45f + Vector3.Cross(Vector3.up,gaze)*(.60f+.34f*lead)
                 + Vector3.up*(3.13f+.23f*lead);
             target = eye + gaze*5.45f - Vector3.up*(.69f+.74f*lead);

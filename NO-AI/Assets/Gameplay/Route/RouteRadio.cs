@@ -74,7 +74,7 @@ namespace Signa
             }
             float gain = IsVoicePlaying ? .22f : 1f;
             var crossing = audioRoot.GetComponent<DroneCrossing>();
-            float city = crossing ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(13, 21, crossing.FeetPosition.z)) : 1;
+            float city = crossing ? CityLayout.MarketBlend(crossing.FeetPosition) : 1;
             if (canopy && street)
             {
                 // R2's bed levels are authored by V7. Translate the blend to the new forest gate.

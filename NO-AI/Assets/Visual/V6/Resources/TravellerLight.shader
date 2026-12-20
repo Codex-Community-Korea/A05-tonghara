@@ -77,21 +77,21 @@ Shader "Signa/Traveller Light"
                 float3 silk=lerp(cool,float3(.64,.75,.92),key);
                 float lift=.048*(1-smoothstep(.09,.68,s));
                 return (base+lift)*(.88+.112*broad+.068*stripe) + cool*(.58*gloss+.43*sheen+edge*.58)
-                    + silk*(reflected*(.059+.06*broad+.029*stripe)+border*.33);
+                    + silk*(reflected*(.084+.082*broad+.046*stripe)+border*.46);
             }
             float3 eye(float2 uv)
             {
                 float2 q=(uv-float2(.451,.566))*float2(5.22,2.86);
                 float r=length(q);
                 float rays=atan2(q.y,q.x);
-                float fleck=thread(29*rays+3*r)+.46*thread(49*rays-4*r);
+                float fleck=thread(19*rays+4*r)+.46*thread(37*rays-6*r);
                 float warm=saturate(.37-q.y*.76)*smoothstep(.55,.93,r);
-                float iris=saturate(.29-.64*q.y+.14*fleck);
-                float3 c=lerp(float3(.224,.161,.159),float3(.66,.454,.324),iris);
-                c+=float3(.226,.161,.095)*warm;
-                c=lerp(c,float3(.12,.087,.089),smoothstep(.81,1.02,r));
+                float iris=saturate(.29-.54*q.y+.058*fleck);
+                float3 c=lerp(float3(.224,.161,.159),float3(.598,.424,.311),iris);
+                c+=float3(.159,.124,.094)*warm;
+                c=lerp(c,float3(.12,.087,.089),smoothstep(.75,1.02,r));
                 float glimmer=bell((q.y-.16)*7)*saturate(.33+.66*abs(q.x));
-                return c + glimmer*float3(.15,.18,.213);
+                return c + glimmer*float3(.098,.13,.153);
             }
             float4 frag(v2f i) : SV_Target
             {
@@ -115,29 +115,29 @@ Shader "Signa/Traveller Light"
                     // Face shadows are tied to the eye sockets and the hair part,
                     // so the small features hold together as the camera turns.
                     float keySide=saturate(.53-.39*i.local.x/.082+.18*n.y);
-                    float3 healthy=lerp(float3(.68,.512,.475),float3(.976,.818,.762),saturate(s*.64+keySide*.57-.08));
+                    float3 healthy=lerp(float3(.661,.466,.451),float3(.997,.843,.788),saturate(s*.64+keySide*.57-.08));
                     float blush=bell((x-.058)/.026)*bell((y-.116)/.014);
                     float socket=bell((x-.044)/.028)*bell((y-.150)/.012);
-                    float nose=bell((x-.004)/.004)*bell((y-.116)/.025);
+                    float nose=bell(x/.005)*bell((y-.117)/.022)+.74*bell((y-.09)/.004)*bell(x/.005);
                     float noseWing=bell((x-.011)/.006)*bell((y-.120)/.026);
                     float lower=bell((x-.043)/.024)*bell((y-.129)/.004);
                     float cheekBone=bell((x-.05)/.024)*bell((y-.121)/.0045);
                     float brow=smoothstep(.146,.174,y+.45*max(x-.031,0)-.017*bell((i.local.x+.029)/.021));
                     float3 shadeMap=_Slot==12 ? lerp(1,tex,.88) : float3(.853,.728,.712);
                     c=healthy*shadeMap;
-                    c+=blush*float3(.018,-.016,-.011)-socket*float3(.114,.139,.125);
+                    c+=blush*float3(.037,-.022,-.013)-socket*float3(.114,.139,.125);
                     float fringe=smoothstep(.032,.073,x)*bell((y-.132)/.041);
                     float veil=bell((i.local.x-.039+(y-.155)*1.2)/.023)*bell((y-.155)/.025);
                     c-=fringe*float3(.074,.064,.057)+veil*float3(.064,.067,.065);
                     c*=float3(.971,.979,.995);
-                    c-=brow*float3(.137,.136,.117)+noseWing*float3(.044,.049,.047);
+                    c-=brow*float3(.137,.136,.117)+noseWing*float3(.028,.032,.035);
                     c+=cheekBone*float3(.026,.023,.021)-lower*float3(.021,.029,.028);
-                    c+=float3(.052,.076,.081)*nose+rim*float3(.095,.097,.135);
+                    c+=float3(.048,.057,.065)*nose+rim*float3(.095,.097,.135);
                 }
                 else if (_Slot==14) c=float3(.148,.106,.104)*(.82+.45*s);
                 else if (_Slot==15) c=float3(.93,.858,.842)*tex*(.88+.18*s);
                 else if (_Slot==16) c=eye(uv)*(.88+.20*s);
-                else if (_Slot==17) c=float3(.179,.144,.154);
+                else if (_Slot==17) c=float3(.121,.098,.112);
                 else if (_Slot==18) c=float3(.99,.944,.849);
                 else if (_Slot==19) c=float3(.542,.318,.279)*(.75+.26*s);
                 else
@@ -153,12 +153,16 @@ Shader "Signa/Traveller Light"
                     }
                     else if (_Slot==3 || _Slot==4 || _Slot==20)
                     {
-                        float3 red=lerp(float3(.192,.061,.104),float3(.494,.176,.216),s);
-                        float fold=smoothstep(-.54,.095,n.y);
-                        red*=.76+.24*fold;
-                        red+=float3(.061,.045,.059)*bell((n.y-.74)*2.17);
-                        c=red*tex*cloth*(_Slot==20 ? .59 : _Slot==4 ? .83 : 1);
-                        c+=rim*float3(.205,.092,.087)*saturate(.61+n.y);
+                        float a=abs(2*uv.x-1);
+                        float diffuse=saturate(.58*s+.22+.2*saturate(.5-.46*i.local.x/.024));
+                        float3 rose=lerp(float3(.576,.28,.265),float3(.98,.647,.625),diffuse);
+                        float seam=bell((uv.y-.5)*12);
+                        float edge=smoothstep(.69,.98,a);
+                        float3 stain=rose-float3(.075,.074,.062)*(seam+.76*edge);
+                        float gloss=bell((uv.y-.281)*13)*bell((uv.x-.536)*6.2);
+                        c=stain+float3(.19,.191,.167)*gloss;
+                        if (_Slot==3) c-=float3(.05,.048,.037);
+                        if (_Slot==20) c=lerp(float3(.39,.188,.173),float3(.565,.311,.29),diffuse);
                     }
                     else
                     {

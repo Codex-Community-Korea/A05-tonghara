@@ -5,7 +5,7 @@ using V = UnityEngine.Vector3;
 namespace Signa.Visual
 {
     // Visual cover only. Keep the route's entire physics hierarchy and camera queries intact.
-    internal sealed class Sunbank
+    internal sealed partial class Sunbank
     {
         static readonly string[] Proxies = {
             "Start Room Back Wall","Start Room West Wall","Start Room East Wall",
@@ -43,7 +43,7 @@ namespace Signa.Visual
                 garden.Understory();
                 if(glade)garden.GladeDetail();
                 garden.ForestDepth();
-                if(glade){garden.TrailDetail();garden.GladeSignal();garden.PathFringe();}
+                if(glade){garden.TrailDetail();garden.GladeSignal();garden.ClearHollowBend();}
                 mesh=garden.Finish();
             } else mesh=garden.Build();
             paint = new Material(shader);
@@ -95,9 +95,16 @@ namespace Signa.Visual
             if(soil) Object.Destroy(soil);
         }
 
-        sealed class Garden
+        internal sealed partial class Garden
         {
-            readonly System.Random rng = new(731);
+            System.Random rng = new(731);
+            // Keep the R14 plaza stream independent of the number of forest trees.
+            static System.Random PlazaStream(int offset)
+            {
+                var stream=new System.Random(731);
+                for(int i=0;i<offset;i++)stream.NextDouble();
+                return stream;
+            }
             readonly List<V> xyz=new();
             readonly List<Color32> pigment=new();
             readonly List<int> faces=new();
@@ -600,6 +607,7 @@ namespace Signa.Visual
             }
             internal void Crossing(V p)
             {
+                rng=PlazaStream(23822);
                 StreetVerge(-1,p); StreetVerge(1,p);
                 for(int i=0;i<152;i++){
                     float z=R(14.4f,18.76f);
@@ -673,38 +681,7 @@ namespace Signa.Visual
 
             internal void GladeDetail()
             {
-                Windfall();
-                // A small island between the two crossings: leave the return sightline open.
-                for(int k=0;k<47;k++){
-                    float z=R(9.32f,11.64f);
-                    V p=new V(-5.45f+.21f*(z-10.5f)+R(-.45f,.46f),gladeY+.026f,z);
-                    if(k%6==0) Slab(p+Up*.098f,V.forward,V.left,.32f,.196f,.17f,true);
-                    if(k%4==0) Fern(p,V.left,R(.23f,.39f));
-                    else Grass(p,R(.19f,.44f),8);
-                }
-                // An uneven fringe at the base of the outer tree line.
-                for(int j=0;j<40;j++){
-                    V p=new V(R(-9.48f,-8.99f),gladeY+.023f,R(7.11f,14.06f));
-                    Grass(p,R(.27f,.68f),9);
-                    if(j%5==0)Fern(p,V.right,R(.32f,.46f));
-                }
-                // Roots and outcrops follow the west wall, away from both turns.
-                for(int i=3;i<9;i++){
-                    float z=2.3f+i*1.43f;
-                    V root=new V(-9.28f+.14f*Mathf.Cos(z*1.7f),gladeY,z);
-                    for(int k=0;k<5;k++){
-                        float theta=k*.68f-1.36f;
-                        V outward=new V(Mathf.Cos(theta),0,Mathf.Sin(theta));
-                        V knee=root+outward*.36f+Up*.11f;
-                        Limb(root+Up*.54f,knee,.095f,.055f,0x423b2b);
-                        Limb(knee,root+outward*R(.44f,.65f)+Up*.024f,.055f,.018f,0x4b4930);
-                    }
-                }
-                for(int j=0;j<20;j++){
-                    float z=R(7.19f,13.91f);
-                    V p=new V(-9.07f+R(-.13f,.17f),gladeY+.071f,z);
-                    Slab(p,V.forward,V.right,R(.25f,.71f),R(.16f,.48f),R(.12f,.31f),true);
-                }
+                // The former island and fallen log now lie on the walking line.
                 // Wind-blown leaves carry their own per-leaf phase in alpha.
                 // Markers 222..243 are distinct from rooted frond and blade weights.
                 for(int j=0;j<22;j++){
@@ -736,20 +713,21 @@ namespace Signa.Visual
                 V front;
                 switch(id){
                     case "Forest retaining wall west":
+                    case "Glade north":
+                    case "Glade south": return true;
                     case "Trail bend west edge":
                     case "Clearing west brush edge": front=V.right;break;
                     case "Forest retaining wall east":
                     case "Forest bend boundary":
                     case "Clearing east brush edge": front=V.left;break;
-                    case "Glade south":front=V.forward;break;
-                    case "Glade north":front=V.back;break;
+
                     case "Trail face at bend":
                     case "Clearing north brush edge":front=V.back;break;
                     case "South street retaining wall":
                     case "South west curb wall":front=V.forward;break;
                     case "Forest trunk":
                         if(expanded && position.x< -4.5f && position.x> -9.8f && position.z>5.9f && position.z<15.1f)
-                            position.x=-9.28f+.14f*Mathf.Cos(position.z*1.7f);
+                            return true;
                         Woodland(new V(position.x,-.04f,position.z),expanded && position.x< -8.9f ? Mathf.Max(4.58f,size.y/.9f) : size.y/.9f);return true;
                     // The porch art already contains the cut-log stack.
                     case "Stacked firewood":
@@ -818,7 +796,7 @@ namespace Signa.Visual
             void Crown(V pivot,float radius,float lift,bool close,int hue)
             {
                 float phase=R(0,6.28f);
-                if(close && pivot.z>5.84f && pivot.x<6.6f && pivot.x> -9.5f){
+                if(close && ((pivot.z>5.84f && pivot.x<6.6f && pivot.x> -9.5f) || pivot.x< -9.5f)){
                     Lace(pivot,radius,lift,phase);
                     return;
                 }
@@ -915,11 +893,11 @@ namespace Signa.Visual
                 for(int i=0;i<22;i++){
                     float z=R(-9.65f,13.18f);
                     float x=i%2==0?R(-16.82f,-10.78f):R(7.75f,11.91f);
-                    GroveTree(new V(x,-.18f,z),R(5.6f,10.1f),R(.19f,.39f),false);
+                    if(x>0)GroveTree(new V(x,-.18f,z),R(5.6f,10.1f),R(.19f,.39f),false);
                 }
                 for(int i=0;i<8;i++)
                     GroveTree(new V(R(-10.5f,7.9f),-.2f,R(-9.94f,-5.41f)),R(5,8.5f),R(.17f,.36f),false);
-                Knoll(-12.8f,8.4f,2.97f,4.61f,2.71f);
+
                 Knoll(-8.2f,2.8f,3.26f,3.28f,2.16f);
                 Knoll(7.43f,1.52f,3.17f,5.7f,2.91f);
                 Knoll(7.81f,10.38f,4.84f,5.21f,3.42f);
@@ -927,7 +905,7 @@ namespace Signa.Visual
                 Knoll(.43f,10.64f,1.85f,2.49f,3.17f);
                 Knoll(.31f,13.26f,1.59f,2.29f,1.91f);
                 Knoll(-6.98f,15.16f,2.28f,.78f,2.12f);
-                GroveTree(new V(-11.07f,-.1f,10.37f),8.53f,.43f,true);
+
                 GroveTree(new V(-6.08f,-.1f,4.96f),6.64f,.32f,true);
                 GroveTree(new V(5.37f,-.08f,4.7f),7.82f,.42f,true);
                 GroveTree(new V(2.51f,-.12f,7.18f),6.42f,.32f,true);
@@ -1150,17 +1128,33 @@ namespace Signa.Visual
                 }
             }
 
-            // Root short, staggered tufts below the path surface. Neither
-            // approach to the west clearing crosses the planted bands.
-            internal void PathFringe()
+            // Recess the original east-facing rock and hanging fronds at the bend.
+            // Only the decorative mesh changes. The porch and the avenue keep their
+            // own transforms and the existing route owns the collision surfaces.
+            internal void ClearHollowBend()
             {
-                for(int i=0;i<63;i++){
-                    float sign=i%2==0?1:-1;
-                    float z=R(8.92f,14.18f);
-                    if(sign<0 && z>11.97f)continue;
-                    float x=-3+sign*(1.33f+.09f*Mathf.Sin(4.6f*z)+R(-.055f,.091f));
-                    float h=R(.08f,.226f)*(.82f+.21f*Mathf.Sin(z*3.0f));
-                    Grass(new V(x,.027f,z),h,5);
+                for(int i=0;i<xyz.Count;i++){
+                    V p=xyz[i];
+                    if(p.y<-.6f)continue;
+                    if(p.x< -4.5f && p.z>16.36f && p.z<17.5f){
+                        p.z-=.26f*HollowGround.Smooth(16.36f,16.72f,p.z);
+                        xyz[i]=p;
+                    }
+                    if(p.x< -5.6f || p.x>4.5f || p.z<4.1f || p.z>13.1f)continue;
+                    if(p.x>.6f && p.x<3.9f && p.z<7.32f)
+                        p.x+=1.54f*(1-HollowGround.Smooth(1.75f,3.9f,p.x))*(1-HollowGround.Smooth(6,7.32f,p.z));
+                    if(p.x< -3.95f && p.z<7.37f)
+                        p.z-=.53f*HollowGround.Smooth(5.05f,6.78f,p.z);
+                    float middle=HollowGround.Smooth(5.6f,7.92f,p.z)*(1-HollowGround.Smooth(9.18f,11.67f,p.z));
+                    float near=1-HollowGround.Smooth(-1.7f,3.95f,p.x);
+                    if(p.x> -3.38f){
+                        float lift=1-HollowGround.Smooth(2.13f,4.1f,p.y);
+                        p.x+=3.32f*middle*near*lift;
+                    }
+                    if(p.y>1.65f){
+                        p.y+=.61f*HollowGround.Smooth(1.65f,2.31f,p.y)*(1-HollowGround.Smooth(2.75f,5.1f,p.y));
+                    }
+                    xyz[i]=p;
                 }
             }
 
@@ -1217,7 +1211,10 @@ namespace Signa.Visual
                     Leaf(pt,new V(-.11f,-.079f,-.082f),.048f,0x566635);
                     Leaf(V.Lerp(st,pt,.62f),new V(.12f,-.11f,-.04f),.043f,0x748545);
                 }
+                var forestStream=rng;
+                rng=PlazaStream(61053);
                 StreetLitter();
+                rng=forestStream;
                 for(int k=0;k<3;k++){
                     V bud=new V(-3.2f+.325f*k,2.543f,11.52f-.08f*k);
                     Limb(span,bud,.014f,.006f,Bark);
@@ -1288,12 +1285,12 @@ namespace Signa.Visual
             }
 
             // F is sampled at the player's feet on the existing walk. Place the
-            // equipment to the west of that standing point, facing the south fork.
+            // equipment to the north of that standing point, facing the south fork.
             internal static readonly V ListenSpot=new V(-7.5f,0,10.7f);
             static readonly V RadioFace=new V(.8944272f,0,-.4472136f);
             static readonly V RadioRight=V.Cross(RadioFace,Up);
             V RadioPoint(float x,float y,float depth) =>
-                ListenSpot+new V(-1.098f,gladeY+y,0)+RadioRight*x+RadioFace*depth;
+                ListenSpot+new V(.12f,gladeY+y+.014f,2.735f)+RadioRight*x+RadioFace*depth;
             void RadioPanel(V a,V b,V c,V d,int tint,byte tag=249)
             {
                 int n=xyz.Count;
@@ -1385,16 +1382,10 @@ namespace Signa.Visual
             internal void GladeSignal()
             {
                 FieldSet();
-                for(int i=0;i<=12;i++){
-                    float s=i*.532f;
-                    V p=s<3.17f?new V(-3.57f-s,0,8.045f):new V(-6.74f,0,8.045f);
-                    V d=V.left;
-                    if(s>=3.17f){
-                        float theta=Mathf.Min(1.5707963f,(s-3.17f)/.75f);
-                        d=new V(-Mathf.Cos(theta),0,Mathf.Sin(theta));
-                        p+=new V(-.75f*Mathf.Sin(theta),0,.75f*(1-Mathf.Cos(theta))+Mathf.Max(0,s-4.3481f));
-                    }
-                    Footprint(p+Up*(gladeY+.0348f),d,i);
+                for(int i=0;i<9;i++){
+                    float t=i/8f;
+                    V p=V.Lerp(new V(-3.41f,.048f,8.94f),ListenSpot+Up*.048f,t);
+                    Footprint(p,new V(-.92f,0,.4f),i);
                 }
             }
 

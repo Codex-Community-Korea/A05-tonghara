@@ -293,10 +293,15 @@ namespace Signa.Visual
         {
             DistantBlocks(forest);
             Flush("Skyline",emit,Part.Flats);
-            Flats(new V(forest?-33.5f:-28,24,9),11,12,Plaster,0,true);
+            // The west courtyard is now woodland. Keep the original window draws
+            // so the northern canopy, procession and the other facades stay put.
+            if(forest) SkipLot(24);
+            else Flats(new V(-28,24,9),11,12,Plaster,0,true);
             Flats(new V(36,-2,8),11,12,Brick,1,false);
             Flush("Courtyard apartments",emit,Part.Flats);
-            Flats(new V(forest?-34.75f:-32,3.7f,25),11,10,Brick,2,true);
+            // The visible bank ends at 22, but the new soil continues to 23.4.
+            // Recess the galleries as well as the walls behind the whole bank.
+            Flats(new V(forest?-34.75f:-32,3.7f,forest?26:25),11,10,Brick,2,true);
             Flats(new V(40,7,31),10,9,Plaster,3,true);
             Flush("Tenements",emit,Part.Flats);
             // The western court ends inside the old district boundary (x=-27).

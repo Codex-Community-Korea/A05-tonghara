@@ -7,32 +7,30 @@ namespace Signa.Visual
     [DisallowMultipleComponent]
     public sealed class TravellerSkin : MonoBehaviour
     {
-        [SerializeField, Range(.5f, 1.3f)] float scarfMotion = 1f;
         DroneCrossing game;
         public Transform HarnessL { get; private set; }
         public Transform HarnessR { get; private set; }
         readonly Transform[] shins=new Transform[2], boots=new Transform[2];
-        readonly Vector3[] directions=new Vector3[N+1],path=new Vector3[N+1];
         float yaw, turn, hang, jump;
         bool resetCloth=true;
-        Transform root, body, head, ribbon;
+        Transform root, body, head, ponytail;
         readonly Transform[] upper = new Transform[2], lower = new Transform[2],
             hands = new Transform[2], legs = new Transform[2];
         readonly Material[] cloth = new Material[21];
-        const int Shell=0, Seam=1, Ink=2, Red=3, Hem=4, Steel=5, N=32;
-        const int Canvas=7, Leather=8, Binding=9, Patch=10, Ash=11, Wine=20;
-        Mesh round, roll, silk, pocket, hair, shoe, tread, jacket, hood, hoodRoll, wrap;
-        Texture2D skinMap, eyeMap, sleeveMap, weathering, panels, backMap, hoodMap;
+        const int Shell=0, Seam=1, Ink=2, UpperLip=3, LowerLip=4, Steel=5;
+        const int Canvas=7, Leather=8, Binding=9, Patch=10, Ash=11, LipLine=20;
+        Mesh round, roll, pocket, hair, shoe, tread, jacket, hood, hoodRoll, neck, collar, lining, tiedHair;
+        Texture2D skinMap, lipMap, eyeMap, sleeveMap, weathering, panels, backMap, hoodMap;
         Material outer, backCloth, hoodCloth, sleeveCloth;
         Transform bag,waistBand;
-        readonly Vector3[] strip = new Vector3[(N+1)*8];
         float phase, speed, fall, stride, clock, impact;
         bool airborne;
         bool tracked, onFloor, firstFlight;
-        float dip, bootLag, drive, scarfLift, scarfDrop, sweep, windup, tuckLeft, catchFold;
+        float dip, bootLag, drive, sweep, windup, tuckLeft, catchFold;
         float floorY, visualY, slope, run, loadedShoulder;
         Vector3 transferHeading;
-        Vector3 lastFeet, floorNormal, flow;
+        Vector3 lastFeet, floorNormal;
+        float tailPitch, tailYaw;
         readonly Vector3[] anchors=new Vector3[2];
         readonly bool[] fixedStep=new bool[2];
         GrayboxRoute route;
@@ -54,23 +52,27 @@ namespace Signa.Visual
             if (!shader) return;
             Color32[] palette = {
                 new(235,239,231,255), new(175,185,182,255), new(21,26,32,255),
-                new(177,22,34,255), new(144,16,32,255), new(67,82,91,255), new(255,127,20,255),
+                new(205,139,129,255), new(226,160,149,255), new(67,82,91,255), new(255,127,20,255),
                 new(49,53,58,255), new(101,65,45,255), new(37,39,42,255), new(180,149,107,255), new(38,36,43,255),
                 new(231,188,169,255), new(215,162,143,255), new(49,32,33,255), new(212,200,196,255),
-                new(139,93,67,255), new(33,22,26,255), new(255,244,227,255), new(164,107,92,255), new(110,17,27,255)
+                new(139,93,67,255), new(33,22,26,255), new(255,244,227,255), new(164,107,92,255), new(148,87,79,255)
             };
             weathering=MakeFabric();
             var handPaint=Resources.Load<Shader>("TravellerLight");
             for (int i=0; i<cloth.Length; i++)
             {
-                bool custom=handPaint && handPaint.isSupported && (i==Shell || i==Seam || i==Red || i==Hem || i==Canvas || i>=Ash);
+                bool lip=i==UpperLip || i==LowerLip;
+                bool custom=handPaint && handPaint.isSupported && (lip || i==LipLine || i==Shell || i==Seam || i==Canvas || (i>=Ash && i<LipLine));
                 var m = cloth[i] = new Material(custom ? handPaint : shader) { color = palette[i] };
+                // Use the same soft light as the cheeks. Only the mouth seam uses crease shading.
                 if (custom) m.SetFloat("_Slot", i);
-                m.SetFloat("_Glossiness", i>=Iris && i<=Glint ? .36f : i==Ash ? .32f : i==Shell ? .235f : i==Red ? .185f : i==Steel ? .42f : i==Leather ? .26f : .11f);
-                if((i<Skin || i==Wine) && i!=Steel && i!=6) m.mainTexture=weathering;
+                m.SetFloat("_Glossiness", i>=Iris && i<=Glint ? .36f : i==Ash ? .32f : i==Shell ? .235f : i==LowerLip ? .24f : i==Steel ? .42f : i==Leather ? .26f : .11f);
+                if(i<Skin && i!=Steel && i!=6 && i!=UpperLip && i!=LowerLip) m.mainTexture=weathering;
                 m.EnableKeyword("_EMISSION");
-                m.SetColor("_EmissionColor", m.color * (i==Glint ? .66f : i==Skin ? .081f : i==6 ? 1.15f : i==Red ? .173f : i==Shell ? .112f : i==Seam ? .105f : .065f));
+                m.SetColor("_EmissionColor", m.color * (i==Glint ? .66f : i==Skin ? .081f : i==6 ? 1.15f : i==LowerLip ? .103f : i==Shell ? .112f : i==Seam ? .105f : .065f));
             }
+            lipMap=MakeLipTint();
+            cloth[UpperLip].mainTexture=cloth[LowerLip].mainTexture=lipMap;
             skinMap=MakeComplexion();
             cloth[Skin].mainTexture=skinMap;
             eyeMap=MakeComplexion(true);
@@ -122,10 +124,7 @@ namespace Signa.Visual
                 Case(radio,"Grille",Ink,new(0,-.009f-.009f*j,-.03f),new(.06f,.004f,.007f));
             Part(radio,"Aerial",Ink,new(.026f,.108f,0),new(.006f,.123f,.006f),true)
                 .localRotation=Quaternion.Euler(0,0,-5);
-            FitWrap();
-            Part(body,"Scarf knot",Red,new(-.102f,.618f,-.103f),new(.074f,.079f,.081f),true).localRotation=Quaternion.Euler(15,12,-18);
-            Part(body,"Knot return",Hem,new(-.117f,.619f,-.13f),new(.049f,.07f,.057f),true)
-                .localRotation=Quaternion.Euler(-11,8,-19);
+            BuildCollar();
             Part(body,"Storm placket",Shell,new(.012f,.43f,.119f),new(.042f,.217f,.013f),true);
             for(int k=0;k<4;k++)
             {
@@ -133,7 +132,7 @@ namespace Signa.Visual
                 Part(body,"Horn button",Binding,new(.014f,y,.131f-.004f*(k-2)*(k-2)),new(.017f,.017f,.009f),true);
             }
             head=Node(body,"Head");
-            head.localPosition=new(0,.668f,0);
+            head.localPosition=new(0,.658f,.005f);
             head.localScale=new(.738f,.815f,.762f);
             BuildPortrait();
             Part(head,"Wind swept hair",Ash,new(0,.137f,-.019f),Vector3.one)
@@ -185,9 +184,9 @@ namespace Signa.Visual
                     Part(hands[i],"Finger",Ink,new(side*(j-1.5f)*.019f,.109f-.006f*Mathf.Abs(j-1),.012f),
                         new(.021f,.074f-.006f*Mathf.Abs(j-1),.031f),true).localRotation = Quaternion.Euler(21+4*j,0,0);
             }
-            BuildScarf();
-            Pose(0);
+            TieHair();
             BootContact.Initialize(game,boots);
+            Pose(0);
         }
 
         // All equipment is attached to the chest. Cable sockets stay on the rigid harness.
@@ -245,6 +244,24 @@ namespace Signa.Visual
             hoodCloth=new Material(cloth[Shell]) {mainTexture=hoodMap};
             torso.GetComponent<MeshRenderer>().sharedMaterial=backCloth;
             cowl.GetComponent<MeshRenderer>().sharedMaterial=hoodCloth;
+        }
+
+        static Texture2D MakeLipTint()
+        {
+            const int n=48;
+            var tint=new Texture2D(n,n,TextureFormat.RGBA32,true) {name="Soft lip tint",wrapMode=TextureWrapMode.Clamp};
+            var colors=new Color32[n*n];
+            for(int j=0;j<n;j++)for(int i=0;i<n;i++)
+            {
+                float x=(i+.5f)*2/n-1,y=(j+.5f)*2/n-1;
+                float feather=1-Mathf.SmoothStep(0,1,(Mathf.Abs(y)-.54f)/.46f);
+                float pigment=feather*(1-.42f*x*x)*(.57f+.19f*y+.15f*Bell(y,.23f));
+                float glint=.064f*Bell(y+.38f,.20f)*Bell(x+.12f,.38f);
+                colors[j*n+i]=new Color(.982f-.036f*pigment+glint, .972f-.277f*pigment+glint,.971f-.241f*pigment+glint,1);
+            }
+            tint.SetPixels32(colors);
+            tint.Apply(true,true);
+            return tint;
         }
 
         // Fixed in face-local space, independent of heading and blink phase.
@@ -498,46 +515,118 @@ namespace Signa.Visual
             mesh.RecalculateBounds();
         }
 
-        // Rolled double loop around the nape. The rear dips into the hood,
-        // while the front meets the moving face covering.
-        static Mesh NeckWrap()
+        // Circular sections follow the throat into the jacket. The split stand collar
+        // sits inside the old hood and hides the base of the neck on a deep tuck.
+        static Mesh SectionMesh(string label,int n,int m,System.Func<float,float,Vector3> section)
         {
-            const int n=56,m=24;
-            var v=new Vector3[n*m];
-            var uv=new Vector2[v.Length];
-            var outer=new System.Collections.Generic.List<int>();
-            var inner=new System.Collections.Generic.List<int>();
-            for(int i=0;i<n;i++)
-            for(int r=0;r<m;r++)
+            var v=new Vector3[(n+1)*(m+1)];
+            var tex=new Vector2[v.Length];
+            var tri=new int[n*m*6];
+            int k=0;
+            for(int i=0;i<=m;i++)for(int j=0;j<=n;j++)
             {
-                float a=i*Mathf.PI*2/n,b=r*Mathf.PI*2/m+.15f+.2f*Mathf.Sin(a);
-                float x=Mathf.Sin(a),z=-Mathf.Cos(a);
-                float tuck=.006f*Mathf.Sin(2*a+.3f);
-                float roll=Mathf.Cos(b);
-                float groove=.012f*Bell(Mathf.Sin(b)-.16f-.35f*x-.12f*Mathf.Sin(2*a),.22f);
-                float bias=.008f*x*Mathf.Cos(b)+.007f*Mathf.Sin(3*a+b);
-                bias+=.025f*x*Mathf.Min(0,z)*Mathf.Sin(b+.82f);
-                float ridge=roll*.021f-groove+.0024f*Mathf.Cos(7*b+.5f*x+2*a);
-                int p=i*m+r,q=((i+1)%n)*m+r,h=i*m+(r+1)%m,k=((i+1)%n)*m+(r+1)%m;
-                v[p]=new Vector3((.071f+ridge)*x,.637f+.036f*Mathf.Sin(b)-.009f*x+tuck+bias-.005f*z+.009f*x*Mathf.Sin(b),
-                    (.091f+ridge)*z-.007f*(1-z));
-                uv[p]=new(.5f+.5f*x,.5f+.46f*Mathf.Sin(b));
-                var dst=roll<-.3f?inner:outer;
-                dst.AddRange(new[]{p,h,q,q,h,k});
+                float u=j/(float)n,t=i/(float)m;
+                int a=i*(n+1)+j,b=a+n+1;
+                v[a]=section(u,t);
+                tex[a]=new(.5f+.22f*Mathf.Sin(u*2*Mathf.PI),.05f+.15f*t);
+                if(i==m||j==n)continue;
+                tri[k++]=a;tri[k++]=a+1;tri[k++]=b;
+                tri[k++]=b;tri[k++]=a+1;tri[k++]=b+1;
             }
-            var mesh=new Mesh {name="Folded wool",vertices=v,uv=uv,subMeshCount=2};
-            mesh.SetTriangles(outer,0);
-            mesh.SetTriangles(inner,1);
+            var mesh=new Mesh{name=label,vertices=v,uv=tex,triangles=tri};
             mesh.RecalculateNormals();
             return mesh;
         }
 
-        void FitWrap()
+        void BuildCollar()
         {
-            wrap=NeckWrap();
-            var collar=Node(body,"Scarf collar");
-            collar.gameObject.AddComponent<MeshFilter>().sharedMesh=wrap;
-            collar.gameObject.AddComponent<MeshRenderer>().sharedMaterials=new[]{cloth[Red],cloth[Wine]};
+            neck=SectionMesh("Neck",48,18,(u,t)=>{
+                float a=(u-.5f)*2*Mathf.PI,c=Mathf.Cos(a),s=Mathf.Sin(a);
+                float w=.0347f+.032f*Bell(t,.263f)+.009f*Bell(t-1,.21f);
+                float tendon=.0018f*Bell(Mathf.Abs(s)-.40f-.45f*t,.12f);
+                return new Vector3(s*(w+tendon),-.111f+.176f*t,-.006f+(w+.004f+tendon+.008f*t*t)*c);
+            });
+            // Keep throat vertices in face-local height so the brow shadow misses the neck.
+            Part(body,"Neck",Skin,new(0,.668f,0),Vector3.one).GetComponent<MeshFilter>().sharedMesh=neck;
+            collar=SectionMesh("Turned up collar",56,20,(u,t)=>{
+                float a=.15f+u*(2*Mathf.PI-.30f),s=Mathf.Sin(a),c=Mathf.Cos(a);
+                float fold=Mathf.Sin(t*Mathf.PI);
+                float open=Mathf.Pow(Mathf.Max(0,c),2.2f);
+                float top=.658f-.088f*open+.005f*s+.004f*Mathf.Sin(3*a);
+                float flare=Mathf.SmoothStep(0,1,(fold-.72f)/.28f);
+                float w=.118f+.011f*Mathf.Sin(2*Mathf.PI*t)-.011f*t-.048f*fold+.007f*flare
+                    +.005f*Mathf.Sin(4*a+2*t)*fold+.028f*open*fold;
+                return new Vector3(w*s,Mathf.Lerp(.55f,top,fold),c*(w+.012f)-.002f);
+            });
+            Part(body,"Storm collar",Shell,default,Vector3.one).GetComponent<MeshFilter>().sharedMesh=collar;
+            lining=SectionMesh("Jacket lining",48,14,(u,t)=>{
+                float a=(u-.5f)*2*Mathf.PI,c=Mathf.Cos(a),s=Mathf.Sin(a);
+                float radius=.092f-.052f*t-.012f*Mathf.Pow(t,9);
+                float fold=.002f*Mathf.Sin(14*t+2*s)*Mathf.Sin(Mathf.PI*t);
+                float edge=.642f-.011f*Mathf.Pow(Mathf.Max(c,0),4)+.002f*s;
+                return new Vector3(s*radius,Mathf.Lerp(.546f,edge,t)+fold,
+                    -.005f+c*(radius+.015f-.010f*t+fold));
+            });
+            Part(body,"Collar facing",Seam,default,Vector3.one).GetComponent<MeshFilter>().sharedMesh=lining;
+            Case(body,"Zip pull",Steel,new(.003f,.552f,.121f),new(.012f,.037f,.007f));
+        }
+
+        // A short tied tail with curved sections and individually tapered ends.
+        // The first section stays inside the tie while the tips turn down and out.
+        static Mesh TailMesh()
+        {
+            var v=new System.Collections.Generic.List<Vector3>();
+            var uv=new System.Collections.Generic.List<Vector2>();
+            var f=new System.Collections.Generic.List<int>();
+            const int n=10,m=20;
+            var random=new System.Random(162);
+            float Noise()=>(float)random.NextDouble();
+            for(int strand=0;strand<28;strand++)
+            {
+                float a=strand*2.4f,dx=Mathf.Sin(a),dz=Mathf.Cos(a);
+                float length=strand==0?.92f:.65f+.46f*Noise();
+                float fan=strand==0?0:.022f+.013f*Noise();
+                float baseWidth=strand==0?.031f:strand<13?.0102f:.0021f;
+                float curl=.8f+.4f*Noise();
+                for(int i=0;i<=m;i++)for(int j=0;j<=n;j++)
+                {
+                    float t=i/(float)m,q=j/(float)n,angle=q*Mathf.PI*2;
+                    float wave=Mathf.Sin(6.8f*t+.48f*dx);
+                    float x=.010f*wave*t+dx*fan*(.40f+.61f*Mathf.Sin(t*2))+.018f*dx*t*t;
+                    float y=-.168f*t*t*length+.015f*dz*t+.012f*Mathf.Sin(t*5)*t-.025f*t;
+                    float z=-length*(.108f*t+.021f*Mathf.Sin(3.44f*t))+.018f*dz*t-.023f*t*t*t*curl-.009f*wave*t;
+                    float radius=baseWidth*(.66f+.55f*Mathf.Sin(t*3.3f))*Mathf.Pow(1-.999f*t*t,.74f);
+                    float bend=.16f+1.29f*t;
+                    var p=new Vector3(x,y,z)+radius*new Vector3(Mathf.Cos(angle),
+                        -Mathf.Sin(angle)*Mathf.Cos(bend),Mathf.Sin(angle)*Mathf.Sin(bend));
+                    int k=v.Count;
+                    v.Add(p);uv.Add(new Vector2(.18f+.64f*q,1-t));
+                    if(j<n && i<m)f.AddRange(new[]{k,k+1,k+n+1,k+1,k+n+2,k+n+1});
+                }
+            }
+            var mesh=new Mesh{name="Gathered locks",vertices=v.ToArray(),uv=uv.ToArray(),triangles=f.ToArray()};
+            mesh.RecalculateNormals();
+            return mesh;
+        }
+
+        void TieHair()
+        {
+            ponytail=Node(head,"Low ponytail");
+            ponytail.localPosition=new(0,.070f,-.145f);
+            tiedHair=TailMesh();
+            Part(ponytail,"Short waves",Ash,default,Vector3.one).GetComponent<MeshFilter>().sharedMesh=tiedHair;
+            Part(head,"Nape",Ash,new(0,.090f,-.116f),new(.132f,.087f,.095f))
+                .localRotation=Quaternion.Euler(-19,0,0);
+            Part(head,"Tie",Binding,new(0,.071f,-.154f),new(.078f,.074f,.044f),true)
+                .localRotation=Quaternion.Euler(90,0,0);
+            Case(head,"Folded clasp",Steel,new(-.035f,.074f,-.164f),new(.015f,.025f,.016f));
+            // Two narrow staggered enamel pins over the left temple.
+            for(int j=0;j<2;j++)
+            {
+                var pin=Part(head,"Trail pin",j==0?Patch:Steel,
+                    new(-.12f,.177f-.010f*j,.078f),new(.004f,.050f-.01f*j,.0048f),true);
+                pin.localRotation=Quaternion.Euler(61,29,0);
+            }
         }
 
         // Cross sections from outsole to shin. Heel stays vertical while the toe rolls up.
@@ -573,28 +662,46 @@ namespace Signa.Visual
         }
 
         // All distances are local to the head. The cheek surface also sets the
-        // depth for the lid margins, brows and the upper edge of the wool.
+        // depth for the lid margins, brows and lips.
         static float Bell(float d,float width)
         {
             float q=d/width;
             return Mathf.Exp(-q*q);
         }
 
-        static float SkullWidth(float y) =>
-            .112f*Mathf.Sqrt(Mathf.Max(.001f,1-Mathf.Pow((y-.138f)/.149f,2)))*
-            (.65f+.35f*Mathf.SmoothStep(0,1,(y-.021f)/.098f));
+        const float ChinBase=.027f;
+        static float SkullWidth(float y)
+        {
+            float ry=y<.138f?.138f-ChinBase:.149f;
+            float cranium=.112f*Mathf.Sqrt(Mathf.Max(.0001f,1-Mathf.Pow((y-.138f)/ry,2)));
+            float cheek=.796f+.204f*Mathf.SmoothStep(0,1,(y-.047f)/.095f);
+            return cranium*cheek;
+        }
+
+        static float JawCentre(float y) => .003f+.070f*Mathf.Exp(-Mathf.Max(0,y-ChinBase)/.014f);
 
         static float SkinDepth(float x,float y)
         {
-            float a=Mathf.Abs(x);
-            float dx=x/SkullWidth(y);
+            float a=Mathf.Abs(x),dx=x/SkullWidth(y);
             float arc=Mathf.Sqrt(Mathf.Max(0,1-dx*dx));
             float sphere=Mathf.Sqrt(Mathf.Max(0,1-Mathf.Pow((y-.138f)/.149f,2)));
-            float nose=Bell(x,.016f)*(.011f*Bell(y-.122f,.049f)+.016f*Bell(y-.094f,.016f));
-            float cheek=.012f*Bell(a-.057f,.036f)*Bell(y-.105f,.031f);
-            float socket=.0034f*Bell(a-.044f,.031f)*Bell(y-.14f,.022f);
-            float brow=.0029f*Bell(a-.043f,.038f)*Bell(y-.161f,.019f);
-            return .003f+arc*(.128f*sphere+.015f*dx*dx+nose+cheek-socket+brow);
+            float nose=.0078f*Bell(x,.012f)*Bell(y-.116f,.038f)
+                +.0116f*Bell(x,.0104f)*Bell(y-.096f,.0106f)
+                +.0049f*Bell(a-.009f,.0067f)*Bell(y-.091f,.0071f);
+            float cheek=.0097f*Bell(a-.052f,.041f)*Bell(y-.105f,.033f);
+            // The lateral orbital rim supports the outer lid even in a three-quarter view.
+            float socket=(.0027f*Bell(a-.035f,.030f)-.0046f*Bell(a-.064f,.019f))*Bell(y-.14f,.022f);
+            float brow=.0021f*Bell(a-.043f,.038f)*Bell(y-.16f,.020f);
+            float muzzle=.0063f*Bell(x,.027f)*Bell(y-.063f,.014f)
+                +.0031f*Bell(x,.019f)*Bell(y-.0625f,.0058f)
+                +.00065f*Bell(a-.005f,.003f)*Bell(y-.075f,.007f);
+            float chin=.0013f*Bell(y-.038f,.009f)*Bell(x,.035f)
+                -.0008f*Bell(y-.052f,.005f)*Bell(x,.023f);
+            float jaw=JawCentre(y),radius=.128f*sphere+.015f*dx*dx;
+            float curve=Mathf.Clamp01((.046f-y)/(.046f-ChinBase));
+            float mandible=.073f+.0265f*Mathf.Sqrt(1-curve*curve);
+            float front=Mathf.Lerp(.003f+radius,mandible,Mathf.SmoothStep(0,1,(.073f-y)/.037f));
+            return jaw+arc*(front-jaw+nose+cheek-socket+brow+muzzle+chin);
         }
 
         static float LidShade(float u,float v)
@@ -610,8 +717,11 @@ namespace Signa.Visual
             float part=.185f+.022f*Bell(x+.029f,.029f)-.043f*Mathf.SmoothStep(0,1,(a-.049f)/.051f);
             float shade=.24f*Mathf.SmoothStep(0,1,(y-part+.037f)/.049f)
                 +.14f*Bell(a-.095f,.024f)+.105f*Bell(a-.041f,.026f)*Bell(y-.146f,.012f)
-                +.14f*Bell(y-.101f+.026f*a/.1f,.014f);
-            float flush=.106f*Bell(a-.060f,.032f)*Bell(y-.118f,.016f);
+                +.075f*Bell(a-.014f,.005f)*Bell(y-.093f,.014f)
+                +.061f*Bell(y-.086f,.0036f)*Bell(x,.016f)
+                +.04f*Bell(y-.053f,.004f)*Bell(x,.021f)
+                +.14f*Mathf.SmoothStep(0,1,(.037f-y)/.021f);
+            float flush=.108f*Bell(a-.060f,.032f)*Bell(y-.118f,.016f)+.056f*Bell(x,.023f)*Bell(y-.089f,.012f)+.075f*Bell(x,.020f)*Bell(y-.062f,.007f);
             float k=1-shade;
             return new Vector3(k,k-.65f*flush-.12f*shade,k-.52f*flush-.08f*shade);
         }
@@ -630,7 +740,7 @@ namespace Signa.Visual
             var open=new System.Collections.Generic.List<Vector3>();
             var shut=new System.Collections.Generic.List<Vector3>();
             var coords=new System.Collections.Generic.List<Vector2>();
-            int[] tones={Skin,Lid,Lash,Sclera,Iris,Pupil,Glint,Crease,Red,Hem,Ash};
+            int[] tones={Skin,Lid,Lash,Sclera,Iris,Pupil,Glint,Crease,UpperLip,LowerLip,Ash,LipLine};
             var groups=new System.Collections.Generic.List<int>[tones.Length];
             for(int i=0;i<tones.Length;i++) groups[i]=new System.Collections.Generic.List<int>();
             void Grid(int tone,int cols,int rows,System.Func<float,float,float,Vector3> at,bool moving=false)
@@ -644,8 +754,10 @@ namespace Signa.Visual
                     Vector3 p=at(u,v,0);
                     open.Add(p);
                     if(tone==Sclera || tone==Iris)
-                        coords.Add(new Vector2(.5f+(Mathf.Abs(p.x)-.043f)/.053f,.5f+(p.y-.139f)/.029f));
-                    else if(tone==Red || tone==Hem || tone==Ash)
+                        coords.Add(new Vector2(.5f+(Mathf.Abs(p.x)-.0414f)/.053f,.5f+(p.y-.139f)/.029f));
+                    else if(tone==UpperLip || tone==LowerLip)
+                        coords.Add(new Vector2(u,(tone==UpperLip?.5f:0)+.5f*v));
+                    else if(tone==Ash)
                         coords.Add(new Vector2(u,v));
                     else coords.Add(new Vector2(.5f+p.x*4,p.y/.3f));
                     if(moving) shut.Add(at(u,v,1));
@@ -655,10 +767,10 @@ namespace Signa.Visual
                     f.Add(k+1);f.Add(k+cols+2);f.Add(k+cols+1);
                 }
             }
-            const float centre=.042f,half=.0225f;
+            const float centre=.0396f,half=.0232f;
             float Arch(float d)=>Mathf.Pow(Mathf.Max(0,1-d*d),.83f);
-            float Edge(float d)=>.1375f+.0026f*d-.0049f*Arch(d);
-            float Rim(float d,float closed)=>Edge(d)+(.0132f-.0016f*d)*Arch(d)*(1-closed);
+            float Edge(float d)=>.1375f+.00242f*d-.00445f*Arch(d)-.0009f*Arch(d)*d;
+            float Rim(float d,float closed)=>Edge(d)+(.01455f-.0006f*d)*Arch(d)*(1-closed);
             float Orb(float x,float y)
             {
                 float d=(Mathf.Abs(x)-centre)/half;
@@ -684,13 +796,13 @@ namespace Signa.Visual
                 },true);
                 Grid(Lash,36,2,(u,v,b)=>{
                     float d=s*(2*u-1);
-                    float y=Rim(d,b)+(.0035f*v-.00067f)*Mathf.Sqrt(Arch(d))*(1+.46f*d);
+                    float y=Rim(d,b)+(.00305f*v-.00055f)*Mathf.Sqrt(Arch(d))*(1+.46f*d);
                     return Eye(s,d,y,.00228f*Arch(d)+.00015f);
                 },true);
                 // A tapered outer lash follows the lid as it closes.
                 Grid(Lash,10,2,(u,v,b)=>{
                     float q=s==1?u:1-u,d=.71f+.29f*q;
-                    float y=Rim(d,b)+(.0034f*v-.00072f)*(1-q)+.0044f*q*q;
+                    float y=Rim(d,b)+(.0030f*v-.00057f)*(1-q)+.00325f*q*q;
                     float x=s*(centre+half*d+.0047f*q*q);
                     return new Vector3(x,y,Orb(x,y)+.0021f);
                 },true);
@@ -701,11 +813,12 @@ namespace Signa.Visual
                 },true);
             }
             movingCount=shut.Count;
-            Grid(Skin,96,54,(u,v,b)=>{
-                float a=(2*u-1)*Mathf.PI,y=Mathf.Lerp(-.01f,.286f,v);
+            Grid(Skin,144,108,(u,v,b)=>{
+                float a=(2*u-1)*Mathf.PI,y=Mathf.Lerp(ChinBase+.000001f,.286f,v*v*(2-v));
                 float x=SkullWidth(y)*Mathf.Sin(a);
-                float z=Mathf.Cos(a)>=0?SkinDepth(x,y):.003f+1.10f*SkullWidth(y)*Mathf.Cos(a);
-                return new Vector3(x,y,z);
+                float z=Mathf.Cos(a)>=0?SkinDepth(x,y):JawCentre(y)+1.10f*SkullWidth(y)*Mathf.Cos(a);
+                float jawRise=.011f*Mathf.SmoothStep(0,1,(.077f-y)/.05f)*Mathf.SmoothStep(0,1,(y-ChinBase)/.009f)*(1-Mathf.Cos(a))*.5f;
+                return new Vector3(x,y+jawRise,z);
             });
             for(int side=-1;side<=1;side+=2)
             {
@@ -738,11 +851,11 @@ namespace Signa.Visual
                         return new Vector3(x,y,Orb(x,y)+depth);
                     });
                 }
-                float gaze=s*(centre-.00096f);
-                Disk(Lash,gaze,.141f,.01192f,.00023f);
-                Disk(Iris,gaze,.141f,.01076f,.00045f);
-                Disk(Pupil,gaze,.1413f,.00568f,.00072f);
-                Disk(Glint,gaze+.0038f,.14249f,.00148f,.00099f);
+                float gaze=s*(centre-.00075f);
+                Disk(Lash,gaze,.141f,.01141f,.00023f);
+                Disk(Iris,gaze,.141f,.0105f,.00045f);
+                Disk(Pupil,gaze,.1413f,.00492f,.00072f);
+                Disk(Glint,gaze+.0038f,.14249f,.00120f,.00099f);
                 Disk(Glint,gaze+.006f,.14165f,.00042f,.00093f);
                 // Fine radial fibres disappear under the upper lash.
                 for(int j=0;j<17;j++)
@@ -772,10 +885,10 @@ namespace Signa.Visual
                 // Broken inner edge and a soft, almost straight arch.
                 Vector3 Brow(float t,float across)
                 {
-                    float x=s*(.018f+.054f*t);
+                    float x=s*(.016f+.052f*t);
                     float thickness=(1-t*t)*Mathf.SmoothStep(.20f,1,t*4.7f);
-                    float y=.1543f+.0049f*Mathf.Sin(2.81f*t)-.0021f*t*t+
-                        .00195f*across*thickness+s*.00054f*t;
+                    float y=.1558f+.0048f*Mathf.Sin(2.94f*t)-.0017f*t*t+
+                        .00225f*across*thickness+s*.00054f*t;
                     return new Vector3(x,y,SkinDepth(x,y)+.0011f);
                 }
                 Grid(Lash,32,2,(u,v,b)=>Brow(s==1?u:1-u,v*2-1));
@@ -794,51 +907,61 @@ namespace Signa.Visual
             for(int side=-1;side<=1;side+=2)
             {
                 int s=side;
-                Grid(Lid,28,14,(u,v,b)=>{
+                Grid(Lid,36,24,(u,v,b)=>{
                     float a=2*Mathf.PI*u,q=Mathf.PI*(v-.5f);
-                    float x=s*.108f+.012f*Mathf.Cos(q)*Mathf.Sin(a);
-                    return new Vector3(x,.114f+.032f*Mathf.Sin(q),.016f+.018f*Mathf.Cos(q)*Mathf.Cos(a));
+                    float h=Mathf.Sin(q),w=Mathf.Cos(q)*Mathf.Cos(a);
+                    float cup=.005f*Bell(w-.09f,.46f)*Bell(h-.13f,.55f);
+                    float helix=.0031f*Bell(h*h+w*w-.70f,.17f)
+                        +.0029f*Bell(h-.35f+.51f*w,.16f)*Bell(w,.6f);
+                    float x=s*(.111f+.001f*h-.003f*w)+(.011f+helix-cup)*Mathf.Cos(q)*Mathf.Sin(a);
+                    return new Vector3(x,.111f+.027f*h,.009f+.016f*w*(1+.14f*h)-.007f*h);
                 });
             }
             // The part opens above the left brow. Broad curved locks overlap
-            // at the temples and turn into the bob rather than ending at the ear.
+            // at the temples and pass over the ear toward the tie.
             void Sweep(float x0,float x1,float x2,float bottom,float width,float height,float arc)
             {
-                Grid(Ash,9,18,(u,v,b)=>{
+                Grid(Ash,9,28,(u,v,b)=>{
                     float t=1-v,r=2*u-1;
                     float centreX=(1-t)*(1-t)*x0+2*v*t*x1+t*t*x2;
-                    float envelope=Mathf.Sqrt(Mathf.Max(.0001f,1-t*t*t))*Mathf.SmoothStep(.07f,1,t*3.1f);
+                    float bend=Mathf.SmoothStep(0,1,(t-.49f)/.51f);
+                    centreX+=Mathf.Sign(x2)*(.007f+.003f*Mathf.Sin(180*x2))*Mathf.Sin(t*Mathf.PI*1.2f)*bend;
+                    float envelope=Mathf.Pow(Mathf.Max(.00001f,1-t*t*t*t),1.06f)*Mathf.SmoothStep(.07f,1,t*3.1f);
                     float x=centreX+r*width*envelope;
                     float y=Mathf.Lerp(.272f+.008f*Mathf.Sin(x1*99),bottom,t)-arc*r*envelope*t
                         +.026f*Mathf.Sin(Mathf.PI*t)*v;
                     float section=1-x*x/.0219f-(y-.137f)*(y-.137f)/.0314f;
                     float z=.193f*Mathf.Sqrt(Mathf.Max(.016f,section))-.046f;
                     float sideLock=Mathf.SmoothStep(0,1,(Mathf.Abs(x)-.057f)/.048f);
-                    float low=Mathf.SmoothStep(0,1,(.196f-y)/.082f);
-                    z-=sideLock*low*.019f;
+                    float low=Mathf.SmoothStep(0,1,(.200f-y)/.075f);
+                    z-=sideLock*low*.044f;
                     z+=height*envelope*(1-.76f*r*r)+.004f*t;
                     z-=.042f*Mathf.SmoothStep(0,1,(v-.66f)/.34f);
-                    return new Vector3(x,y,Mathf.Max(SkinDepth(x,y)+.004f,z));
+                    float skin=SkinDepth(x,y)+.0035f;
+                    // Keep each lock continuous where the cheek narrows under the temple.
+                    float shell=.106f*Mathf.Sqrt(Mathf.Clamp01(1-x*x/.0156f));
+                    float cheek=Mathf.SmoothStep(0,1,(.201f-y)/.028f)*sideLock;
+                    return new Vector3(x,y,Mathf.Max(skin,Mathf.Lerp(z,Mathf.Max(z,shell),cheek)));
                 });
             }
-            Sweep(-.032f,.045f,.097f,.132f,.037f,.012f,.017f);
-            Sweep(-.035f,-.012f,.071f,.148f,.029f,.011f,.016f);
+            Sweep(-.039f,.065f,.099f,.115f,.038f,.01f,.014f);
+            Sweep(-.04f,.008f,.074f,.148f,.032f,.012f,.019f);
             Sweep(-.031f,-.019f,.046f,.153f,.014f,.013f,.012f);
-            Sweep(-.035f,-.068f,-.096f,.108f,.033f,.012f,-.013f);
+            Sweep(-.035f,-.068f,-.096f,.108f,.036f,.012f,-.013f);
             Sweep(-.032f,-.036f,-.082f,.137f,.023f,.015f,-.009f);
             Sweep(-.028f,-.032f,-.057f,.169f,.009f,.01f,-.009f);
-            Sweep(-.029f,-.027f,.018f,.135f,.0065f,.012f,.008f);
+            Sweep(-.029f,-.028f,.024f,.136f,.0065f,.012f,.008f);
             Sweep(-.027f,-.029f,.009f,.137f,.0035f,.012f,.005f);
             Sweep(-.031f,-.021f,.027f,.145f,.0018f,.014f,.005f);
             Sweep(-.029f,-.055f,-.058f,.161f,.0016f,.013f,-.004f);
             for(int side=-1;side<=1;side+=2)
             {
                 int s=side;
-                Sweep(.036f*s,.136f*s,.096f*s,.044f,.022f,.014f,.012f*s);
-                Sweep(.041f*s,.12f*s,.116f*s,.056f,.018f,.012f,.006f*s);
-                Sweep(.031f*s,.125f*s,.081f*s,.081f,.013f,.011f,.006f*s);
-                Sweep(.04f*s,.116f*s,.063f*s,.092f,.003f,.009f,.004f*s);
-                Sweep(.04f*s,.12f*s,.075f*s,.068f,.004f,.009f,.002f*s);
+                Sweep(.036f*s,.143f*s,.095f*s,.050f+.008f*s,.014f,.011f,.009f*s);
+                Sweep(.041f*s,.119f*s,.112f*s,.088f,.011f,.009f,.006f*s);
+                Sweep(.031f*s,.113f*s,.082f*s,.069f,.006f,.008f,.006f*s);
+                Sweep(.04f*s,.120f*s,.075f*s,.097f,.0033f,.009f,.004f*s);
+                Sweep(.04f*s,.125f*s,.082f*s,.080f,.0033f,.008f,.002f*s);
                 Sweep(.05f*s,.126f*s,.086f*s,.059f,.003f,.009f,.002f*s);
             }
             // Curved locks continue out from the part and over the cheek.
@@ -859,23 +982,64 @@ namespace Signa.Visual
                 float k=j/10f;
                 float seed=Mathf.Sin(21*j);
                 Wisp(new(-.032f,.274f,.046f),new(-.063f+.04f*k,.23f,.134f),
-                    new(-.007f+.067f*k,.158f,.178f-.022f*k),
-                    new(.016f+.096f*k,.126f+.038f*k+.006f*seed,.142f-.044f*k),j%4==0?.0021f:.00061f);
+                    new(-.016f+.073f*k,.161f,.170f-.022f*k),
+                    new(.010f+.090f*k,.132f+.047f*k+.006f*seed,.140f-.044f*k),j%4==0?.00137f:.00051f);
             }
             for(int side=-1;side<=1;side+=2)
-            for(int j=0;j<13;j++)
+            for(int j=0;j<9;j++)
             {
                 int s=side;
-                float k=j/12f;
-                float length=.038f+.019f*Mathf.Sin(4.53f*j+s)+.064f*k;
+                float k=j/8f;
+                float length=.047f+.016f*Mathf.Sin(4.53f*j+s)+.061f*k;
                 Wisp(new(-.029f,.282f,.039f),new(.115f*s,.251f,.139f),
-                    new((.09f+.10f*k)*s,.12f,.125f-.12f*k),
-                    new((.084f+.086f*k+.011f*Mathf.Sin(j*5))*s,length,.091f-.122f*k),
-                    j%4==0?.0043f:.00082f);
+                    new((.098f+.047f*k)*s,.12f,.101f-.12f*k),
+                    new((.094f+.018f*k+.009f*Mathf.Sin(j*5))*s,length,.072f-.12f*k),
+                    j%4==0?.0025f:.00061f);
                 if(j<5)
-                    Wisp(new(.08f*s,.224f,.071f),new((.123f+.072f*k)*s,.164f,.16f-.12f*k),
-                        new((.09f+.11f*k)*s,.074f,.098f-.16f*k),
-                        new((.065f+.24f*k)*s,.08f-.07f*k+.014f*Mathf.Cos(2*j+s),.09f-.19f*k),.0013f);
+                    Wisp(new(.08f*s,.224f,.071f),new((.119f+.042f*k)*s,.164f,.16f-.12f*k),
+                        new((.09f+.084f*k)*s,.074f,.098f-.16f*k),
+                        new((.073f+.108f*k)*s,.08f-.07f*k+.014f*Mathf.Cos(2*j+s),.09f-.19f*k),.0013f);
+            }
+            for(int side=-1;side<=1;side+=2)
+            for(int j=0;j<8;j++)
+            {
+                float k=j/7f,s=side;
+                float curl=Mathf.Sin(2.4f*j+.44f*s);
+                Wisp(new(.081f*s,.232f,.062f),new((.135f-.012f*k)*s,.159f,.042f+.036f*k),
+                    new((.113f-.019f*k)*s,.093f,.034f+.046f*k),
+                    new((.107f-.017f*k+.010f*curl)*s,.046f+.022f*k+.014f*curl,.012f+.040f*k),
+                    j%3==1?.0077f:j%2==0?.0034f:.0011f);
+            }
+            // Round the locks over the hollow in front of the ears.
+            for(int side=-1;side<=1;side+=2)
+            for(int j=0;j<8;j++)
+            {
+                float k=j/7f,s=side;
+                float length=.071f+.016f*Mathf.Sin(j*4.7f+s)+.008f*s;
+                Wisp(new(.067f*s,.234f,.099f),new((.141f-.048f*k)*s,.171f,.048f+.094f*k),
+                    new((.106f-.015f*k)*s,.121f,.050f+.043f*k),
+                    new((.107f-.028f*k)*s,length,.030f+.056f*k),
+                    j==0||j==7?.0021f:.0084f);
+            }
+            // Fine temple hair crosses the root of the ear and tucks under the tie.
+            for(int s=-1;s<=1;s+=2)
+            for(int j=0;j<8;j++)
+            {
+                float k=j/7f,side=s;
+                Wisp(new(.087f*side,.212f,.044f),new(.145f*side,.154f,.065f-.03f*k),
+                    new(.118f*side,.119f-.032f*k,.016f-.046f*k),
+                    new((.084f+.011f*k)*side,.092f-.011f*k,-.051f-.045f*k),
+                    j%3==0?.0028f:.00072f);
+            }
+            // A short curved edge frames each earlobe before the hair gathers at the nape.
+            for(int side=-1;side<=1;side+=2)
+            for(int j=0;j<6;j++)
+            {
+                float k=j/5f,s=side;
+                Wisp(new(.089f*s,.212f,.063f),new(.129f*s,.149f,.028f+.026f*k),
+                    new(.106f*s,.076f,.026f+.027f*k),
+                    new((.083f+.013f*k)*s,.052f+.012f*Mathf.Sin(j*5),-.011f+.045f*k),
+                    j%2==1?.0022f:.004f);
             }
             // Primary locks sweep away from a low side part. Offset the arcs
             // in both depth and height so their highlights do not line up.
@@ -883,16 +1047,16 @@ namespace Signa.Visual
             {
                 float k=j/11f, lean=Mathf.Sin(5.3f*j);
                 Wisp(new(-.027f,.264f+.015f*k,.07f),new(-.012f+.047f*k,.285f-.042f*k,.157f),
-                    new(.078f+.054f*k,.148f+.022f*lean,.169f-.052f*k),
-                    new(.069f+.078f*k,.149f-.073f*k+.013f*lean,.134f-.104f*k),
+                    new(.078f+.048f*k,.148f+.022f*lean,.169f-.052f*k),
+                    new(.069f+.047f*k,.149f-.073f*k+.013f*lean,.134f-.104f*k),
                     j==3||j==7?.0064f:j%3==0?.0023f:.00068f);
             }
             for(int j=0;j<7;j++)
             {
                 float k=j/6f;
                 Wisp(new(-.027f,.27f,.062f),new(-.065f-.032f*k,.305f,.074f),
-                    new(-.103f-.062f*k,.185f,.146f-.077f*k),
-                    new(-.09f-.062f*k,.103f+.023f*Mathf.Sin(j*1.4f),.068f-.059f*k),
+                    new(-.103f-.037f*k,.185f,.146f-.077f*k),
+                    new(-.09f-.034f*k,.103f+.023f*Mathf.Sin(j*1.4f),.068f-.059f*k),
                     j==3?.0031f:.00062f);
             }
             // Break up the part with a second, shallower fan and outward curls.
@@ -901,56 +1065,49 @@ namespace Signa.Visual
                 float u=j/8f;
                 Wisp(new(-.031f,.275f,.05f), new(-.018f-.065f*u,.254f,.151f),
                     new(-.06f-.045f*u,.163f,.143f-.024f*u),
-                    new(-.071f-.064f*u,.153f+.029f*Mathf.Sin(3.25f*u),.126f-.026f*u),j==3?.003f:.00082f);
+                    new(-.071f-.047f*u,.153f+.029f*Mathf.Sin(3.25f*u),.126f-.026f*u),j==3?.003f:.00082f);
             }
             for(int side=-1;side<=1;side+=2)
-            for(int j=0;j<6;j++)
+            for(int j=0;j<4;j++)
             {
-                float u=j/5f;
-                Wisp(new(.096f*side,.187f,.046f),new((.173f-.027f*u)*side,.14f,.081f),
+                float u=j/3f;
+                Wisp(new(.096f*side,.187f,.046f),new((.144f-.021f*u)*side,.14f,.081f),
                     new((.08f+.049f*u)*side,.071f,.082f),
-                    new((.146f+.022f*u)*side,.036f+.052f*u,.024f+.044f*u),
+                    new((.087f+.034f*u)*side,.026f+.068f*u,.041f+.018f*u),
                     j==2?.003f:.00096f);
             }
-            // A rounded fold fits over the bridge, rising above the nose at
-            // the front and dipping into the lower collar behind the ears.
-            Vector3 Wool(float u,float v,float rise)
+            // The cupid's bow and lower lip meet along a narrow, rising seam.
+            Vector3 Mouth(float u,float v,int layer)
             {
-                float a=(2*u-1)*Mathf.PI,c=Mathf.Cos(a),s=Mathf.Sin(a);
-                float f=Mathf.Max(0,c);
-                float top=.031f+.065f*f+.005f*Bell(s,.24f)*f-.009f*s-.002f*Mathf.Sin(4*a)*f;
-                float y=Mathf.Lerp(-.053f+.013f*s-.017f*f*f,top,v)+.018f*s*Mathf.Sin(v*Mathf.PI);
-                float r=.009f*Mathf.Sin(14*v+3.4f*s)+.003f*Mathf.Cos(25*v-4*s)+rise;
-                r-=.008f*Bell(v-.47f+.19f*s,.045f);
-                float width=.087f+.023f*v+r;
-                float depth=.107f+.017f*v+.019f*Mathf.Pow(f,12)*v+r;
-                depth+=.0028f*Mathf.Sin(26*v+5*s)*f-.005f*Bell(v-.85f+.047f*s,.045f);
-                // Keep the inset fold over the nose bridge, even where it curves inward.
-                float z=depth*c;
-                if(c>0 && v>.29f) z=Mathf.Max(z,SkinDepth(width*s,y)+.0048f+rise);
-                return new Vector3(width*s,y,z);
+                float q=2*u-1,a=Mathf.Abs(q),x=q*(layer==2?.0204f:.0232f);
+                float arc=Mathf.Pow(1-q*q,.93f);
+                float m=x/.0232f;
+                float line=.064f+.00224f*m*m-.0003f*Bell(Mathf.Abs(m)-.31f,.29f)+.00021f*m;
+                float y=line;
+                if(layer==0)y+=v*arc*(.0031f+.00155f*Bell(a-.30f,.21f));
+                if(layer==1)y-=(1-v)*arc*.0052f;
+                if(layer==2)y+=(v-.50f)*(.00076f*arc+.000035f);
+                float f=layer==0?1-v:v;
+                float bulge=layer==2?.00101f:.00093f*f*f*(3-2*f)
+                    +(layer==0?.00032f:.00053f)*Mathf.Pow(Mathf.Sin(v*Mathf.PI),2);
+                return new Vector3(x,y,SkinDepth(x,y)+.00038f+arc*bulge+(layer==2?.00051f:0));
             }
-            Grid(Red,72,32,(u,v,b)=>Wool(u,v,0));
-            Grid(Red,72,10,(u,v,b)=>{
-                float a=(2*u-1)*Mathf.PI;
-                float band=.31f-.18f*Mathf.Sin(a)+.052f*Mathf.Cos(3*a);
-                return Wool(u,band+.24f*v,.010f*Mathf.Sin(Mathf.PI*v)-.003f);
-            });
-            Grid(Hem,72,2,(u,v,b)=>Wool(u,.938f+.012f*v,.00115f));
-            Grid(Red,72,5,(u,v,b)=>{
-                Vector3 p=Wool(u,1,.002f*Mathf.Sin(Mathf.PI*v)-.013f*v*v);
-                p.y+=.004f*Mathf.Sin(Mathf.PI*v);
-                return p;
-            });
-            Grid(Hem,72,3,(u,v,b)=>{
-                Vector3 p=Wool(u,1,-.013f-.013f*v);
-                p.y-=.012f*v;
-                return p;
-            });
+            Grid(UpperLip,40,6,(u,v,b)=>Mouth(u,v,0));
+            Grid(LowerLip,40,7,(u,v,b)=>Mouth(u,v,1));
+            Grid(LipLine,40,2,(u,v,b)=>Mouth(u,v,2));
+            for(int side=-1;side<=1;side+=2)
+            {
+                int s=side;
+                Grid(Crease,16,3,(u,v,b)=>{
+                    float q=2*u-1,x=s*.0072f+q*.0024f;
+                    float y=.087f+.00036f*s*q+(.00113f*v-.00018f)*(1-q*q)+.00049f*(1-q*q);
+                    return new Vector3(x,y,SkinDepth(x,y)+.00064f);
+                });
+            }
             openFace=open.ToArray();
             facePoints=(Vector3[])openFace.Clone();
             shutFace=shut.ToArray();
-            portrait=new Mesh {name="Portrait and scarf"};
+            portrait=new Mesh {name="Portrait"};
             portrait.MarkDynamic();
             portrait.vertices=facePoints;
             portrait.uv=coords.ToArray();
@@ -981,7 +1138,7 @@ namespace Signa.Visual
         }
 
         // Short uneven layers grow from a part just off the crown. Each lock has a
-        // raised spine and a tapered tip, with longer sideburns and a broken nape.
+        // raised spine and a tapered tip, swept back into the low tie.
         static Mesh Hair()
         {
             var vertices=new System.Collections.Generic.List<Vector3>();
@@ -992,17 +1149,22 @@ namespace Signa.Visual
                 float side=Mathf.Cos(a), front=Mathf.Sin(a);
                 float bang=Mathf.SmoothStep(0,1,(front-.50f)/.36f);
                 float part=Bell(side+.22f,.23f);
-                float length=Mathf.Lerp(2.30f-.17f*front,1.202f+.15f*side-.202f*part,bang)
+                float length=Mathf.Lerp(1.89f-.48f*front,1.202f+.15f*side-.202f*part,bang)
                     +.028f*Mathf.Sin(7*a);
                 float angle=t*Mathf.Lerp(1.61f,length,Mathf.SmoothStep(0,1,t*1.67f));
                 float az=a-(.64f+.04f*bang*side)*(1-t)+.044f*Mathf.Sin(3*a)*t+.054f*Mathf.Sin(t*3.8f);
                 float radius=Mathf.Sin(angle);
                 float crown=-.024f*(1-t)*(1-t);
-                float fullness=Bell(angle-1.74f,.54f)*(.009f+.005f*side)+.004f*Mathf.Sin(5*a+3*t);
+                float fullness=Bell(angle-1.74f,.54f)*(-.004f+.003f*side)+.003f*Mathf.Sin(5*a+3*t);
                 float groove=.003f*Bell(side+.26f,.13f)*Mathf.Max(0,front)*Bell(angle-.38f,.5f)*Mathf.SmoothStep(0,1,t*8);
-                return new Vector3(crown+(.14f+lift+fullness)*radius*Mathf.Cos(az),
+                Vector3 p=new Vector3(crown+(.14f+lift+fullness)*radius*Mathf.Cos(az),
                     (.165f+lift)*Mathf.Cos(angle)+.008f*side*radius-groove-.0015f*Mathf.Sin(6*a)*radius,
                     -.012f+(.141f+.053f*Mathf.Max(0,Mathf.Sin(az))+lift)*radius*Mathf.Sin(az)-.012f*t);
+                float comb=Mathf.SmoothStep(0,1,(t-.43f)/.63f)*Mathf.SmoothStep(0,1,(.49f-front)/.65f);
+                p.x*=1-.63f*comb;
+                p.z=Mathf.Lerp(p.z,-.137f+.021f*side*side-.5f*lift,comb);
+                p.y=Mathf.Lerp(p.y,-.076f+.009f*side+.003f*Mathf.Sin(9*a),comb*.87f);
+                return p;
             }
             void Quad(int i,int j,int step)
             {
@@ -1058,7 +1220,7 @@ namespace Signa.Visual
         }
 
         // The empty hood lies flat against the shoulder blades. Its lower edge
-        // hangs in the centre and the top is gathered into the scarf.
+        // hangs in the centre and the top frames the nape.
         // The folded opening curves down to meet the placket on both sides.
         static Mesh HoodRoll()
         {
@@ -1135,9 +1297,10 @@ namespace Signa.Visual
                 float u=.395f+.605f*r/m,a=j*Mathf.PI*2/n;
                 float x=Mathf.Sin(a), z=-Mathf.Cos(a);
                 float cap=Mathf.SmoothStep(0,1,(u-.79f)/.21f);
-                float y=.087f+.519f*u-.019f*cap*x*x;
+                float opening=cap*cap*Mathf.Pow(Mathf.Max(0,z),8);
+                float y=.087f+.519f*u-.019f*cap*x*x-.034f*opening;
                 float w=.105f+.057f*Mathf.SmoothStep(0,1,(u-.423f)/.339f)-.027f*cap;
-                float d=.099f+.028f*Bell(u-.715f,.19f)-.027f*cap;
+                float d=.099f+.028f*Bell(u-.715f,.19f)-.027f*cap-.012f*opening;
                 float pleat=Mathf.Sin(21*u+4*Mathf.Abs(x)+.25f*Mathf.Sin(8*a));
                 float fold=.0055f*pleat*(1-u)+.0025f*Mathf.Cos(12*a+2*u);
                 float welt=.004f*Mathf.Exp(-1500*(u-.67f)*(u-.67f));
@@ -1285,7 +1448,7 @@ namespace Signa.Visual
                 Vector3 knee=Vector3.Lerp(knees[0],knees[1],side);
                 float pitch=Mathf.Lerp(hemPitch[0],hemPitch[1],side);
                 float flare=Mathf.Lerp(hemFlare[0],hemFlare[1],side);
-                float gust=Mathf.Sin(5*clock+3*a-2*side);
+                float gust=.82f*Mathf.Sin(5*clock+3*a-2*side)+.18f*Mathf.Sin(2.75f*clock+a);
                 float fold=Mathf.Cos(9*a+(.24f+.55f*speed)*gust);
                 float rib=Mathf.Pow(Mathf.Max(0,Mathf.Cos(8*a)),8);
                 Vector3 belt=hip+body.localRotation*new Vector3(.108f*x,.307f,.105f*z);
@@ -1295,7 +1458,7 @@ namespace Signa.Visual
                 float width=.218f+.0019f*flare+.044f*impact;
                 float depth=.162f+.056f*impact;
                 float trail=.0021f*pitch+.049f*speed+.047f*hang+.029f*gust*speed;
-                Vector3 end=new(hip.x*.36f+x*width,hemY,
+                Vector3 end=new(hip.x*.36f+x*width+.006f*Mathf.Sin(2.75f*clock-.32f),hemY,
                     hip.z+z*depth+Mathf.Lerp(.54f,.06f,back)*(knee.z-hip.z)-trail*back);
                 Vector3 clearance=Support(x,z,new Vector3(-.088f,0,0),knees[0]-hip);
                 Vector3 other=Support(x,z,new Vector3(.088f,0,0),knees[1]-hip);
@@ -1325,47 +1488,6 @@ namespace Signa.Visual
             coat.vertices=skirt;
             coat.RecalculateNormals();
             coat.RecalculateBounds();
-        }
-
-        void BuildScarf()
-        {
-            ribbon=Node(root,"Scarf");
-            silk=new Mesh { name="Double sided scarf" };
-            silk.MarkDynamic();
-            silk.vertices=strip;
-            var uv=new Vector2[strip.Length];
-            for(int i=0;i<=N;i++)
-            {
-                for(int j=0;j<8;j++)
-                    uv[i*8+j]=new((j%4)/3f,i/(float)N);
-            }
-            silk.uv=uv;
-            silk.subMeshCount=3;
-            var fabric=new System.Collections.Generic.List<int>();
-            var stitch=new System.Collections.Generic.List<int>();
-            var lining=new System.Collections.Generic.List<int>();
-            // The back is the side most visible from the game camera.
-            for(int i=0;i<N;i++)
-            for(int lane=0;lane<3;lane++)
-            {
-                if(lane==1 && i>=N/2) continue;
-                int k=i*8+lane;
-                lining.AddRange(new[]{k,k+8,k+1,k+1,k+8,k+9});
-                (lane==0?stitch:fabric).AddRange(new[]{k+4,k+5,k+12,k+5,k+13,k+12});
-                if(lane==0 || (lane==2 && i>=N/2))
-                    stitch.AddRange(new[]{k,k+4,k+8,k+8,k+4,k+12});
-                if(lane==2 || (lane==0 && i>=N/2))
-                    stitch.AddRange(new[]{k+1,k+9,k+5,k+5,k+9,k+13});
-                if(i==N-1||lane==1 && i==N/2-1)
-                    stitch.AddRange(new[]{k+8,k+12,k+9,k+9,k+12,k+13});
-            }
-            silk.SetTriangles(fabric,0);
-            silk.SetTriangles(stitch,1);
-            silk.SetTriangles(lining,2);
-            ribbon.gameObject.AddComponent<MeshFilter>().sharedMesh=silk;
-            var renderer=ribbon.gameObject.AddComponent<MeshRenderer>();
-            renderer.sharedMaterials=new[]{cloth[Red],cloth[Hem],cloth[Wine]};
-            renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         void LateUpdate()
@@ -1407,7 +1529,6 @@ namespace Signa.Visual
             ClearRelease();
             airborne=tracked=onFloor=fixedStep[0]=fixedStep[1]=false;
             visualY=slope=run=0;
-            flow=Vector3.zero;
             landingTime=1;
             load=airTime=clothKick=0;
             for(int i=0;i<2;i++) hemPitch[i]=hemFlare[i]=0;
@@ -1498,7 +1619,7 @@ namespace Signa.Visual
             releaseAge=tension=recoil=balance=brace=bank=lowerBoots=0;
             fromCable=planted=regrip=firstFlight=marketRide=false;
             launchKick=snatch=loadPull=beltLift=marketLoad=0;
-            dip=bootLag=drive=scarfLift=scarfDrop=sweep=windup=tuckLeft=catchFold=0;
+            dip=bootLag=drive=sweep=windup=tuckLeft=catchFold=0;
         }
 
         void ReleasePose(float dt,bool grounded,float vertical)
@@ -1546,8 +1667,6 @@ namespace Signa.Visual
                     *Mathf.SmoothStep(0,1,(new Vector2(gap.x,gap.z).magnitude-.48f)/.83f);
                 // Roll the left shoulder under the moving guide as it passes the collar.
                 tuckLeft=Pulse(t-.395f,.20f,.40f);
-                scarfLift=Pulse(t-.404f,.39f,.588f);
-                scarfDrop=Pulse(t-.79f,.299f,.495f);
             }
             else if(receiving && game.DroneAnchor)
             {
@@ -1562,8 +1681,6 @@ namespace Signa.Visual
                 bootLag=.81f*Pulse(t-.32f,.35f,.68f);
                 sweep=.74f*Pulse(t-.27f,.24f,.45f);
                 drive=.87f*Pulse(t-.592f,.294f,.619f);
-                scarfLift=.71f*Pulse(t-.28f,.335f,.54f);
-                scarfDrop=.72f*Pulse(t-.628f,.294f,.586f);
             }
             else
             {
@@ -1574,8 +1691,6 @@ namespace Signa.Visual
                 dip*=fade;
                 bootLag*=fade;
                 drive*=fade;
-                scarfLift*=fade;
-                scarfDrop*=fade;
             }
         }
 
@@ -1881,7 +1996,7 @@ namespace Signa.Visual
             bag.localPosition=new(0,.386f+.55f*beltLift+.009f*gait*gait-.018f*clothKick,-.153f);
             bag.localRotation=Quaternion.Euler(3*launchKick-2*loadPull-4*hang-5*recoil,0,.65f*shift+2*sway+3*bank);
             Drape();
-            Wave(dt);
+            CatchWind(dt);
         }
 
         static float Pulse(float t,float peak,float end)
@@ -1897,82 +2012,18 @@ namespace Signa.Visual
             t.localScale=new(width,(b-a).magnitude+.054f,width);
         }
 
-        void Wave(float dt)
+        void CatchWind(float dt)
         {
-            Vector3 p=body.TransformPoint(new Vector3(-.117f-.006f*catchFold,.62f+.008f*catchFold,-.133f-.008f*catchFold));
-            // Filter wind in world space. A turn changes the knot first and then the free end.
-            Vector3 air=root.TransformDirection(Vector3.back)*(speed+.64f*run);
-            flow=Vector3.Lerp(flow,air,resetCloth?1:1-Mathf.Exp(-dt*8));
-            float wind=Mathf.Clamp01(.62f*flow.magnitude+.63f*hang+.7f*fall);
-            float bounce=.087f*stride*Mathf.Sin(phase*2)+.18f*recoil-.09f*balance;
-            float flutter=.075f+.082f*speed+.1f*hang+.061f*run;
-            for(int i=0;i<=N;i++)
-            {
-                float u=i/(float)N;
-                float delay=.20f*u*u+.044f*u;
-                float pulse=clock-delay;
-                // Air catches the long tail last. Keep the free ends streaming
-                // across the screen through the low point.
-                float gust=(.51f*scarfLift-.32f*scarfDrop)*(.42f+.58f*u);
-                float snap=opening ? Pulse(shotAge-.016f-.133f*u,.061f,.155f) : 0;
-                gust+=.22f*snap-.19f*loadPull*(1-u);
-                float trailing=Mathf.Sin(6.6f*pulse-9.4f*u);
-                float wave=Mathf.Sin(5*pulse-6*u)+run*.24f*Mathf.Sin(phase*2-7*u);
-                Vector3 goal=root.TransformDirection(new Vector3(
-                    -.67f+.19f*u+flutter*wave*scarfMotion+.28f*turn-.19f*hang,
-                    -.176f+.316f*wind+bounce+gust+u*(.26f*Mathf.Sin(3*pulse-5*u)+.13f*trailing)
-                    +.42f*impact-.48f*clothKick-.059f*hang+
-                    flutter*Mathf.Cos(7*pulse-8*u)*scarfMotion,
-                    -.39f-.41f*wind-.22f*snap))+.36f*flow;
-                // World-space direction lags the turn, with a faster response at the knot.
-                Vector3 dir=Vector3.Lerp(directions[i],goal,resetCloth?1:1-Mathf.Exp(-dt/(.03f+.145f*u*u)));
-                Vector3 local=root.InverseTransformDirection(dir);
-                float free=Mathf.SmoothStep(0,1,(u-.22f)/.78f);
-                local.z=Mathf.Min(local.z,-.31f+.35f*free);
-                local.x=Mathf.Min(local.x,-.23f+.42f*free);
-                local.x-=marketLoad*(.18f+.28f*u);
-                local.y-=.14f*marketLoad*u;
-                if(local.sqrMagnitude<.065f) local.z=-.26f;
-                // Guide the knot behind the left cable before the free end catches the wind.
-                float guide=1-Mathf.SmoothStep(0,1,(u-.12f)/.19f);
-                local=Vector3.Lerp(local,new Vector3(-.27f-.72f*catchFold,.14f+.07f*wave+.32f*catchFold,-1),guide);
-                directions[i]=root.TransformDirection(local);
-                if(i>0) p+=directions[i].normalized*(1.31f/N);
-                float split=Mathf.SmoothStep(0,1,(u-.5f)*2);
-                Vector3 edge=Vector3.Cross(local,new Vector3(.43f,.19f*wave,-1)).normalized;
-                // The knot rolls onto its edge as the hooks pass. Keep the split tips broad.
-                float fold=catchFold*(1-Mathf.SmoothStep(0,1,(u-.16f)/.31f));
-                float width=.75f*(.066f-.014f*u+.004f*wave-.041f*Mathf.SmoothStep(0,1,(u-.74f)/.26f))*(1-.65f*fold)*Mathf.SmoothStep(.54f,1,7*u);
-                Vector3 centre=root.InverseTransformPoint(p);
-                path[i]=centre;
-                // Sample the shorter fork along the same curved path. Shortening
-                // along the instantaneous tangent made the tip snap on tight turns.
-                float lag=split*(.155f+.022f*hang)*N;
-                float index=i-lag;
-                int start=Mathf.Max(0,Mathf.FloorToInt(index));
-                Vector3 shortEnd=Vector3.Lerp(path[start],path[Mathf.Min(i,start+1)],index-start);
-                float curl=(.038f+.029f*trailing+.022f*wave)*hang;
-                Vector3 stream=split*new Vector3(.04f*wave,
-                    .101f+.059f*Mathf.Sin(7*pulse-5*u)+curl-.049f*hang,.042f);
-                Vector3 normal=Vector3.Cross(local.normalized,edge);
-                Vector3 pleat=normal*(.013f+.004f*wave)*(1-split)*(1-fold);
-                Vector3 halfLayer=normal*(.0052f-.0028f*u)*(1-.44f*fold);
-                Vector3 tip=local.normalized*(.017f*Mathf.SmoothStep(0,1,(u-.94f)/.06f));
-                int k=i*8;
-                strip[k]=shortEnd-edge*width+stream+tip;
-                strip[k+1]=shortEnd-edge*(width*.25f)+stream+pleat;
-                strip[k+2]=centre-edge*(width*.2f)-stream*.44f+pleat;
-                strip[k+3]=centre+edge*width-stream*.44f+tip;
-                for(int lane=0;lane<4;lane++)
-                {
-                    strip[k+lane+4]=strip[k+lane]-halfLayer;
-                    strip[k+lane]+=halfLayer;
-                }
-            }
+            float lift=Mathf.Clamp01(.31f*speed+.29f*run+.88f*hang+.48f*fall);
+            float wind=Mathf.Sin(2.75f*clock)+.35f*Mathf.Sin(5.1f*clock);
+            float pitch=-3+lift*43+2.5f*wind+5*drive-8*clothKick+
+                stride*(4+4*run)*Mathf.Sin(phase*2-1.25f)+9*launchKick-6*loadPull;
+            float side=3.4f*wind+21*turn+7*stride*Mathf.Sin(phase-.83f)+5*bank;
+            float mix=resetCloth?1:1-Mathf.Exp(-dt*10.6f);
+            tailPitch=Mathf.Lerp(tailPitch,pitch,mix);
+            tailYaw=Mathf.Lerp(tailYaw,side,mix);
+            ponytail.localRotation=Quaternion.Euler(tailPitch,tailYaw,-.47f*tailYaw);
             resetCloth=false;
-            silk.vertices=strip;
-            silk.RecalculateNormals();
-            silk.RecalculateBounds();
         }
 
         void OnDisable() { resetCloth=true; tracked=opening=false; aim=tug=follow=0; ClearRelease(); if(root) root.gameObject.SetActive(false); }
@@ -1988,14 +2039,16 @@ namespace Signa.Visual
             if(shoe) Destroy(shoe);
             if(tread) Destroy(tread);
             if(hair) Destroy(hair);
+            if(neck) Destroy(neck);
+            if(collar) Destroy(collar);
+            if(lining) Destroy(lining);
+            if(tiedHair) Destroy(tiedHair);
             if(portrait) Destroy(portrait);
             if(jacket) Destroy(jacket);
             if(hoodRoll) Destroy(hoodRoll);
             if(hood) Destroy(hood);
-            if(wrap) Destroy(wrap);
             if(round) Destroy(round);
             if(roll) Destroy(roll);
-            if(silk) Destroy(silk);
             if(pocket) Destroy(pocket);
             if(sleeve) Destroy(sleeve);
             foreach(var m in trouser) if(m) Destroy(m);
@@ -2008,6 +2061,7 @@ namespace Signa.Visual
             if(hoodMap) Destroy(hoodMap);
             if(panels) Destroy(panels);
             if(skinMap) Destroy(skinMap);
+            if(lipMap) Destroy(lipMap);
             if(eyeMap) Destroy(eyeMap);
             if(sleeveMap) Destroy(sleeveMap);
             if(sleeveCloth) Destroy(sleeveCloth);

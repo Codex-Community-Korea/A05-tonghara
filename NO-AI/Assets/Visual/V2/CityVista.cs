@@ -187,7 +187,7 @@ namespace Signa.Visual
         }
 
         // Material regions share one shader. All properties are scoped to the individual renderer.
-        internal enum Part { Other, Arcade, Pavement, Exchange, Flats, Crowd, Pier, Grove, Gate }
+        internal enum Part { Other, Arcade, Pavement, Exchange, Flats, Crowd, Pier, Grove, Gate, Rail }
         internal Part part;
         void Flush(string name,Action<string,VistaGeometry> emit,Part region=Part.Other)
         {

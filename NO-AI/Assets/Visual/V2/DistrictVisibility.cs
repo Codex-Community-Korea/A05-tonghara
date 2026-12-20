@@ -9,7 +9,7 @@ namespace Signa.Visual
         // both swings, a fall through y=-6, the closing insert and the junction reflection.
         // Testing the most favourable corner proves a face is behind its own plane
         // for every point inside. No view-dependent mesh rebuilding or angle cutoff.
-        internal static readonly V EyeMin=new V(-23,-14,-14);
+        internal static readonly V EyeMin=new V(-35,-14,-14);
         internal static readonly V EyeMax=new V(57,27,72);
 
         static bool AlwaysBehind(V a,V b,V c,V low,V high)
@@ -25,7 +25,7 @@ namespace Signa.Visual
         {
             // Only fixed hard-edged quads created by Face. Never touch deforming
             // citizens, other artists' roofs, route objects or transparent meshes.
-            if(part==Part.Other || part==Part.Crowd || walkCycle.Count!=0 ||
+            if(part==Part.Other || part==Part.Rail || part==Part.Crowd || walkCycle.Count!=0 ||
                points.Count%4!=0 || index.Count!=points.Count/4*6)return;
             V offset=seam-new V(-3,0,29.42f);
             V low=offset+EyeMin,high=offset+EyeMax;

@@ -240,7 +240,7 @@ namespace Signa
                 route.CurrentStage is (GrayboxRoute.Stage.DistrictRelays or GrayboxRoute.Stage.Notebook or GrayboxRoute.Stage.FinalCrossing) &&
                 FeetPosition.y < CityLayout.Records.y-1.72f && FeetPosition.x > CityLayout.Records.x-6.5f &&
                 FeetPosition.x < CityLayout.Records.x+7f && FeetPosition.z > CityLayout.Records.z-5f &&
-                FeetPosition.z < CityLayout.Records.z+12f && (!sky || !sky.Flying);
+                FeetPosition.z < CityLayout.Records.z+12f+CityLayout.Gallery && (!sky || !sky.Flying);
             if (retry || player.transform.position.y < -6 || fellFromRecords)
             {
                 Retry();
@@ -309,6 +309,15 @@ namespace Signa
                 trip += dt;
                 Velocity = droneVelocity;
                 DroneAnchor.position = droneStart + Velocity * trip;
+                if (route && route.CurrentStage==GrayboxRoute.Stage.SecondCrossing)
+                {
+                    // Leave room to react to the warning. The pilot feathers the
+                    // throttle just before the roof. Release inherits dP/dt.
+                    float u = Mathf.Max(0,trip-1.37f);
+                    const float drag = .96f;
+                    DroneAnchor.position -= droneVelocity * (.5f*drag*u*u);
+                    Velocity *= 1-drag*u;
+                }
                 if (isTraining) handoff.Preview(primaryAnchor.position, trip);
                 Vector3 pull = DroneAnchor.position - Hand.position;
                 if (isTraining)
