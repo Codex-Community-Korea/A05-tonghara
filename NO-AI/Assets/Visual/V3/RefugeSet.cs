@@ -36,7 +36,9 @@ namespace Signa.Visual
             if(!courtyardRoot || masked.Count!=0)return;
             if(shelter){
                 foreach(Transform child in shelter.parent){
-                    if(child.name!="Log end west" && child.name!="Log end east")continue;
+                    // The replacement shell has an open east casement and a pitched roof.
+                    if(child.name is not ("Log end west" or "Log end east" or "Log bench" or
+                        "Shelter roof" or "Shelter east"))continue;
                     if(!child.TryGetComponent<Renderer>(out var end) || end.forceRenderingOff)continue;
                     end.forceRenderingOff=true;
                     masked.Add(end);
@@ -139,7 +141,7 @@ namespace Signa.Visual
             paint.SetFloat("_Clock",Time.time);
             // The warm change is visual only. G2 continues to own broadcast and dismissal.
             float receive=shot==Shot.Opening && (!route || route.RadioVisible)
-                ? Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(1.64f,1.78f,elapsed)) : 0;
+                ? 1f : 0f;
             paint.SetFloat("_Receive",receive);
             paint.SetFloat("_Wave",wave);
             paint.SetFloat("_Locked",shot==Shot.Locked && final?1:0);

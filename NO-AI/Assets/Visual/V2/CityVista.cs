@@ -89,7 +89,14 @@ namespace Signa.Visual
             if (data.points.Count > 65535) mesh.indexFormat = IndexFormat.UInt32;
             mesh.SetVertices(data.points);
             mesh.SetColors(data.paint);
+            if (data.walkCycle.Count != 0) mesh.SetUVs(0,data.walkCycle);
             mesh.SetTriangles(data.index, 0);
+            if (data.walkCycle.Count != 0)
+            {
+                Bounds b = mesh.bounds;
+                b.Expand(new V(.4f,.45f,6f));
+                mesh.bounds = b;
+            }
             mesh.RecalculateNormals();
             mesh.UploadMeshData(true);
             var part = new GameObject(label);

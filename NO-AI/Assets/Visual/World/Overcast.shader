@@ -50,9 +50,9 @@ Shader "Signa/Overcast"
                     float3 r = p - _WorldSpaceCameraPos;
                     float2 uv = p.xz*float2(.082,.128) + p.y*.17;
                     float bank = haze(uv + float2(_Time.y*.018,0));
-                    float alpha = (.051+.073*bank)*fade*smoothstep(1,5,-r.y);
+                    float alpha = (.041+.064*bank)*fade*smoothstep(1,5,-r.y);
                     alpha *= 1-smoothstep(42,92,length(r));
-                    float shaft = exp2(-.008*(p.x-3)*(p.x-3));
+                    float shaft = pow(saturate(dot(normalize(r),normalize(float3(.26,-.33,1)))),6);
                     float3 fog = _Mist.rgb + (.032+.09*shaft)*float3(1,.98,.92);
                     return float4(fog,alpha);
                 }
@@ -66,7 +66,7 @@ Shader "Signa/Overcast"
                 sky = lerp(sky,float3(.65,.74,.78),smoothstep(.06,.69,-d.y));
                 // Broad off-axis opening. The ring owns its own bright core.
                 float mu = saturate(dot(d,normalize(float3(.29,.135,1))));
-                float light = (.115*pow(mu,12)+.145*pow(mu,74))*(.75+.40*n);
+                float light = (.087*pow(mu,12)+.105*pow(mu,74))*(.75+.40*n);
                 return float4(saturate(sky + light*float3(1,.88,.66)),1);
             }
             ENDCG

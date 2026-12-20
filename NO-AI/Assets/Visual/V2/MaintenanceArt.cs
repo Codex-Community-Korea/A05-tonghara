@@ -7,7 +7,7 @@ namespace Signa.Visual
 {
     // V1 installs one instance on WorldArt. All route objects are created by G2 in Awake.
     [DisallowMultipleComponent]
-    public sealed class MaintenanceArt : MonoBehaviour
+    public sealed partial class MaintenanceArt : MonoBehaviour
     {
         sealed class Part
         {
@@ -36,6 +36,7 @@ namespace Signa.Visual
             if (forestLayout && TryGetComponent(out CityVista vista))
                 vista.BindForest(forest,shader);
             metal = new Material(shader) { name = "Service | cast metal" };
+            if (forestLayout) DressMarket(forest);
             foreach (Transform obj in service)
             {
                 Bind(obj);
@@ -129,6 +130,7 @@ namespace Signa.Visual
 
         void Display(bool show)
         {
+            ShowMarket(show);
             foreach (Part p in parts)
             {
                 if (p.source) p.source.forceRenderingOff=show;
@@ -151,6 +153,7 @@ namespace Signa.Visual
             }
             foreach (var plate in plates) if (plate) Destroy(plate.gameObject);
             foreach (var mesh in plateMeshes) if (mesh) Destroy(mesh);
+            ReleaseMarket();
             if (metal) Destroy(metal);
         }
     }

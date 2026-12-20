@@ -31,12 +31,15 @@ namespace Signa.Visual
                 }
             }
             foreach(int s in sides){
-                Box(s*1.986f,3.5f,-20.74f,.05f,3,3.44f,0x1a211e);
-                for(int i=0;i<16;i++)
-                    Box(s*1.948f,3.5f,-22.18f+i*.204f,.047f,2.88f,.192f,Shade(0x635544,R(.64f,1.04f)));
+                // The east wall is built around the sliding window at WindowAnchor.
+                if(s<0){
+                    Box(s*1.986f,3.5f,-20.74f,.05f,3,3.44f,0x1a211e);
+                    for(int i=0;i<16;i++)
+                        Box(s*1.948f,3.5f,-22.18f+i*.204f,.047f,2.88f,.192f,Shade(0x635544,R(.64f,1.04f)));
+                }
                 Box(s*1.9f,2.14f,-20.73f,.12f,.28f,3.49f,0x31281e);
                 Box(s*1.79f,3.49f,-19.24f,.42f,3,.11f,0x574431);
-                Box(s*1.56f,3.48f,-19.24f,.104f,2.96f,.17f,0x362b21);
+                if(s<0)Box(s*1.56f,3.48f,-19.24f,.104f,2.96f,.17f,0x362b21);
                 Plant(new(s*1.61f,2.014f,-19.413f),.59f,23);
                 if(s>0){
                     Plant(new(1.53f,2.015f,-19.96f),.465f,23);
@@ -54,10 +57,6 @@ namespace Signa.Visual
             }
             Box(0,4.79f,-19.23f,3.95f,.38f,.26f,0x403328);
             Box(0,4.57f,-19.27f,3.35f,.054f,.14f,0x68543f);
-            Box(-1.436f,2.762f,-19.598f,1.002f,.116f,.64f,0x5e4936);
-            Box(-1.798f,2.35f,-19.6f,.143f,.74f,.538f,0x392f24);
-            Radio();
-            b.pivot=new(-1.366f,2.82f,-19.635f);
         }
 
         void Tree(V root,float height,int s)
@@ -201,25 +200,25 @@ namespace Signa.Visual
         {
             const string key="WindowAnchor";
             Anchored("Sunroom",key);
-            // Looking into the recess, local +Z runs into the east wall.
-            Box(0,0,.002f,3.23f,1.67f,.02f,Ink);
-            Face(new(-1.53f,-.74f,-.013f),new(1.53f,-.74f,-.013f),
-                 new(1.53f,.76f,-.013f),new(-1.53f,.76f,-.013f),0xfff2bf,0x90bed0);
-            Disc(new(-.61f,.31f,-.016f),.302f,.302f,0xfff8d2,48);
-            for(int j=0;j<3;j++){
-                for(int i=0;i<23;i++){
-                    float x=R(-1.29f,1.29f);
-                    Disc(new(x,R(-.38f,.012f)-j*.13f,-.021f-.006f*j),.224f,R(.21f,.41f),
-                        Shade(j==0?0x8aac8bu:j==1?0x659066u:0x38634eu,R(.9f,1.12f)));
+            // Open masonry-free reveal. Local +Z points through the east wall.
+            // The bottom rail is narrow enough to clear the returning lock camera.
+            for(int j=0;j<31;j++){
+                float x=-2.50f+.216f*j;
+                float w=.212f;
+                uint stain=Shade(0x44382f,R(.65f,1.09f));
+                if(Abs(x)>1.61f){
+                    Timber(new(x,.018f,.128f),Y*2.996f,X*w,Z*.165f,stain);
+                } else {
+                    Timber(new(x,-1.112f,.128f),Y*.697f,X*w,Z*.165f,stain);
+                    Timber(new(x,1.157f,.128f),Y*.746f,X*w,Z*.165f,stain);
                 }
             }
             foreach(int s in sides){
-                Box(s*1.56f,0,-.071f,.102f,1.66f,.141f,Frame);
-                Box(0,s*.78f,-.071f,3.19f,.092f,.133f,Frame);
-                Box(s*1.49f,0,-.11f,.018f,1.47f,.051f,Sun);
+                Timber(new(s*1.578f,0,-.035f),Y*1.683f,X*.157f,Z*.21f,0x57412b);
+                Timber(new(0,s*.786f,-.044f),X*3.31f,Y*.111f,Z*.226f,0x574232);
+                Box(s*1.49f,0,-.11f,.018f,1.47f,.051f,0xb78a54);
             }
-            Box(0,-.797f,-.266f,3.34f,.138f,.846f,Oak);
-            Box(0,-.732f,-.266f,3.36f,.028f,.86f,0xd09a5d);
+            Timber(new(0,-.803f,-.127f),X*3.37f,Y*.075f,Z*.18f,0x906541);
             for(int k=0;k<3;k++){
                 float x=.69f+k*.217f;
                 V p=new(x,.834f,-.198f);
@@ -230,18 +229,7 @@ namespace Signa.Visual
                     p=next;
                 }
             }
-            Pot(new(1.19f,-.718f,-.415f),.318f);
-            Pot(new(-1.32f,-.718f,-.369f),.233f);
-            for(int i=0;i<61;i++)Meadow(new(R(-1.51f,1.51f),-.72f,-.056f),R(.245f,.471f),6);
-            for(int j=0;j<3;j++) Box(.857f,-.69f+.059f*j,-.39f,.326f,.055f,.24f,j==1?Oak:Slate);
-            // A second receiver repeats the start room's signature.
-            var receiver=parts["Receiver"];
-            for(int i=0;i<receiver.vertices.Count;i++){
-                b.vertices.Add(receiver.vertices[i]+new V(-.69f,-.718f,-.426f));
-                b.colors.Add(receiver.colors[i]);
-            }
-            int start=b.vertices.Count-receiver.vertices.Count;
-            foreach(int index in receiver.indices)b.indices.Add(start+index);
+            EastGarden();
             foreach(int s in sides){
                 Anchored(s<0?"West":"East",key);
                 Box(s*.041f,0,-.14f,.074f,1.51f,.08f,Ink);

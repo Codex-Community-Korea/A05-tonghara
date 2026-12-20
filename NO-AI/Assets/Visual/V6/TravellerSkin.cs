@@ -28,6 +28,19 @@ namespace Signa.Visual
         readonly Vector3[] strip = new Vector3[(N+1)*8];
         float phase, speed, fall, stride, clock, impact;
         bool airborne;
+        bool tracked, onFloor, firstFlight;
+        float dip, bootLag, drive, scarfLift, scarfDrop;
+        float floorY, visualY, slope;
+        Vector3 lastFeet, floorNormal, flow;
+        readonly Vector3[] anchors=new Vector3[2];
+        readonly bool[] fixedStep=new bool[2];
+        GrayboxRoute route;
+        const float TautAt=.12f; // V5 CablePair.Impact, relative to the first rendered link frame.
+        bool opening, firstSample;
+        float shotAge, sightYaw, elevation, aim, tug, follow, legHang;
+        float releaseAge, tension, recoil, balance, brace, bank, lowerBoots;
+        readonly Vector3[] contactFeet=new Vector3[2];
+        bool fromCable, planted, regrip;
         float landingTime=1, load, airTime, clothKick;
         readonly float[] hemPitch=new float[2], hemFlare=new float[2];
 
@@ -57,7 +70,9 @@ namespace Signa.Visual
             pocket=Lathe(true,true);
             root = Node(game.Hand.parent, "Traveller");
             body = Node(root, "Coat");
+            route=game.GetComponent<GrayboxRoute>();
             game.Retried+=ResetPose;
+            game.StateChanged+=LinkChanged;
             hair=Hair();
             shoe=Footwear(false);
             tread=Footwear(true);
@@ -450,14 +465,214 @@ namespace Signa.Visual
             Pose(Time.deltaTime);
         }
 
+        // Read only solid walkable surfaces. The controller, including its skin, is never adjusted.
+        readonly RaycastHit[] floorHits=new RaycastHit[12];
+        bool FloorAt(Vector3 sample,out float y,out Vector3 normal)
+        {
+            float nearest=float.PositiveInfinity;
+            y=sample.y;
+            normal=Vector3.up;
+            int count=Physics.RaycastNonAlloc(sample+Vector3.up*.48f,Vector3.down,floorHits,.98f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++)
+            {
+                RaycastHit hit=floorHits[i];
+                if(hit.normal.y<.71f || hit.distance>=nearest ||
+                    hit.collider.transform.IsChildOf(game.Hand.parent)) continue;
+                nearest=hit.distance;
+                y=hit.point.y;
+                normal=hit.normal;
+            }
+            return count>0 && nearest<1;
+        }
+
         void ResetPose()
         {
             phase=speed=fall=jump=hang=stride=impact=yaw=turn=0;
-            airborne=false;
+            opening=false;
+            shotAge=aim=tug=follow=legHang=0;
+            ClearRelease();
+            airborne=tracked=onFloor=fixedStep[0]=fixedStep[1]=false;
+            visualY=slope=0;
+            flow=Vector3.zero;
             landingTime=1;
             load=airTime=clothKick=0;
             for(int i=0;i<2;i++) hemPitch[i]=hemFlare[i]=0;
             resetCloth=true;
+        }
+
+        void LinkChanged(State next)
+        {
+            firstFlight=false;
+            if(next==State.Released)
+            {
+                // Capture load before G1 clears progress on contact. A loose hook gives no kick.
+                float age=opening?shotAge:game.Progress*game.HoldSeconds;
+                tension=age>=TautAt-.00001f?Mathf.Clamp01(hang+.24f*tug):0;
+                releaseAge=0;
+                fromCable=true;
+            }
+            else tension=0;
+            opening=false;
+            if(next==State.Linked)
+            {
+                regrip=fromCable;
+                fromCable=false;
+            }
+            if(next!=State.Linked || !isActiveAndEnabled || !game.Hand || !game.DroneAnchor) return;
+            if(route && route.isActiveAndEnabled && route.CurrentStage!=GrayboxRoute.Stage.FirstCrossing) return;
+
+            // At this event G1 has already selected the receiver but hasn't moved the player.
+            // Reading the same vector in LateUpdate would often give a zero-length shot.
+            Vector3 toDrone=game.DroneAnchor.position-game.Hand.position;
+            float distance=new Vector2(toDrone.x,toDrone.z).magnitude;
+            sightYaw=distance>.025f ? Mathf.Atan2(toDrone.x,toDrone.z)*Mathf.Rad2Deg : yaw;
+            elevation=Mathf.Clamp(Mathf.Atan2(toDrone.y,distance)*Mathf.Rad2Deg,-10,34);
+            firstFlight=!regrip && !game.HasTransferred;
+            opening=firstSample=true;
+            shotAge=aim=tug=follow=0;
+        }
+
+        void LinkPose(float dt,bool held,float blend)
+        {
+            // Visual only. Use the same zero-based sample order as the two hook meshes.
+            float chest=held?1:0, legs=chest;
+            if(opening && game.State==State.Linked)
+            {
+                shotAge=firstSample?0:game.Progress*game.HoldSeconds;
+                firstSample=false;
+                float since=shotAge-TautAt;
+                aim=Mathf.SmoothStep(.10f,1,shotAge/(regrip?.104f:.072f))*Mathf.SmoothStep(1,0,since/.115f);
+                tug=since<=0?0:Pulse(since,.061f,.232f);
+                follow=since<=.064f?0:Pulse(since-.064f,.096f,.30f);
+                chest=since>=-.00001f?1:0;
+                legs=since>=.064f?1:0;
+                if(shotAge>.50f) opening=false;
+            }
+            else
+            {
+                // Release before impact cancels the pull; let the arm return without a snap.
+                float decay=Mathf.Exp(-25*dt);
+                aim*=decay;
+                tug*=decay;
+                follow*=decay;
+            }
+            hang=Mathf.Lerp(hang,chest,blend);
+            legHang=Mathf.Lerp(legHang,legs,blend);
+        }
+
+        void ClearRelease()
+        {
+            releaseAge=tension=recoil=balance=brace=bank=lowerBoots=0;
+            fromCable=planted=regrip=firstFlight=false;
+            dip=bootLag=drive=scarfLift=scarfDrop=0;
+        }
+
+        void ReleasePose(float dt,bool grounded,float vertical)
+        {
+            if(game.State==State.Released && !grounded && tension>0)
+            {
+                // Shoulders tip during cable retraction. Hands open out a beat later.
+                releaseAge=Mathf.Min(1,releaseAge+dt);
+                lowerBoots=tension*Mathf.SmoothStep(0,1,releaseAge/.135f);
+                recoil=tension*Pulse(releaseAge,.112f,.33f);
+                float spread=Pulse(Mathf.Max(0,releaseAge-.048f),.19f,.61f);
+                balance=tension*spread;
+                bank=.75f*recoil-balance;
+                // Lower the boots with descent; the controller alone reports ground contact.
+                float descent=Mathf.SmoothStep(0,1,(-vertical-2.2f)/4.1f);
+                brace=Mathf.Lerp(brace,tension*descent,1-Mathf.Exp(-19*dt));
+                return;
+            }
+            // Hand off to landing compression or a new aim without playing stale keys.
+            float decay=Mathf.Exp(-(grounded?18:32)*dt);
+            recoil*=decay;
+            balance*=decay;
+            bank*=decay;
+            lowerBoots*=decay;
+            brace*=decay;
+        }
+
+        // Secondary motion only. G1 owns the trajectory and the time of each successful link.
+        void SwingPose(float dt,bool grounded)
+        {
+            if(firstFlight && game.State==State.Linked)
+            {
+                float t=game.Progress*game.HoldSeconds;
+                dip=Pulse(t-.12f,.57f,1.10f);
+                bootLag=Pulse(t-.25f,.55f,1f);
+                drive=Pulse(t-.70f,.31f,.55f);
+                scarfLift=Pulse(t-.31f,.44f,.66f);
+                scarfDrop=Pulse(t-.81f,.26f,.44f);
+            }
+            else
+            {
+                float fade=grounded?0:Mathf.Exp(-(opening?32:13)*dt);
+                dip*=fade;
+                bootLag*=fade;
+                drive*=fade;
+                scarfLift*=fade;
+                scarfDrop*=fade;
+            }
+        }
+
+        void SampleStride(bool grounded,float dt,ref Vector3 v)
+        {
+            Vector3 here=game.FeetPosition;
+            Vector3 delta=here-lastFeet;
+            delta.y=0;
+            if(grounded && tracked && !airborne && dt>.00001f && delta.sqrMagnitude<.49f)
+            {
+                // Intended speed can remain four m/s against a retaining wall.
+                Vector3 actual=Vector3.ClampMagnitude(delta/dt,4);
+                v.x=actual.x;
+                v.z=actual.z;
+            }
+            lastFeet=here;
+            tracked=true;
+            float incline=0, offset=0;
+            onFloor=grounded && FloorAt(here,out floorY,out floorNormal);
+            if(onFloor)
+            {
+                offset=Mathf.Clamp(floorY-here.y+.004f,-.23f,.10f);
+                incline=Mathf.Clamp01((1-floorNormal.y)/.17f);
+            }
+            else floorNormal=Vector3.up;
+            float response=1-Mathf.Exp(-dt*22);
+            slope=Mathf.Lerp(slope,incline,response);
+            visualY=onFloor?offset:Mathf.Lerp(visualY,0,response);
+            root.localPosition=Vector3.up*visualY;
+        }
+
+        void FitBoot(int i,float support,ref Vector3 foot,out Vector3 normal)
+        {
+            normal=Vector3.up;
+            if(!onFloor){fixedStep[i]=false;return;}
+            // Keep a planted ankle in the same world location during the load-bearing arc.
+            if(support>.94f)
+            {
+                if(!fixedStep[i]) anchors[i]=root.TransformPoint(foot);
+                Vector3 local=root.InverseTransformPoint(anchors[i]);
+                Vector2 error=new Vector2(local.x-foot.x,local.z-foot.z);
+                if(error.sqrMagnitude<.0064f)
+                {
+                    foot.x=local.x;
+                    foot.z=local.z;
+                }
+                else anchors[i]=root.TransformPoint(foot);
+                fixedStep[i]=true;
+            }
+            else fixedStep[i]=false;
+
+            Vector3 sample=root.TransformPoint(new Vector3(foot.x,0,foot.z));
+            if(!FloorAt(sample,out float y,out Vector3 n) || Mathf.Abs(y-floorY)>.30f)
+            {
+                n=floorNormal;
+                y=floorY-Vector3.Dot(n,sample-game.FeetPosition-Vector3.up*visualY)/n.y;
+            }
+            normal=root.InverseTransformDirection(n);
+            // Compensate for the distance between ankle pivot and tread along the surface normal.
+            foot.y+=y-floorY+.093f*(1/normal.y-1);
         }
 
         void Pose(float dt)
@@ -466,42 +681,75 @@ namespace Signa.Visual
             bool held=game.State is State.Linked or State.FinalLinked or State.Recalled;
             bool grounded=!held && game.IsGrounded;
             float blend=1-Mathf.Exp(-13*dt);
+            SampleStride(grounded,dt,ref v);
             float planar=new Vector2(v.x,v.z).magnitude;
+            LinkPose(dt,held,blend);
+            ReleasePose(dt,grounded,v.y);
+            SwingPose(dt,grounded);
+            // On a hand-off the receiver may already be travelling away from its catch point.
+            float steer=opening?Mathf.SmoothStep(0,1,(shotAge-TautAt)/.11f):1;
             float previous=yaw;
             if(planar>.08f)
-                yaw=Mathf.MoveTowardsAngle(yaw,Mathf.Atan2(v.x,v.z)*Mathf.Rad2Deg,540*dt);
+            {
+                float heading=Mathf.Atan2(v.x,v.z)*Mathf.Rad2Deg;
+                // Keep the shoulders between the two guides as the receiver turns across the route.
+                if(held && game.DroneAnchor)
+                {
+                    Vector3 forward=game.DroneAnchor.forward;
+                    float dockYaw=Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg;
+                    heading+=Mathf.DeltaAngle(heading,dockYaw)*.76f*Mathf.Clamp01(2*hang);
+                }
+                yaw=Mathf.MoveTowardsAngle(yaw,heading,540*dt*steer);
+            }
             turn=Mathf.Lerp(turn,Mathf.DeltaAngle(previous,yaw)/Mathf.Max(.01f,540*dt),blend);
             root.rotation=Quaternion.Euler(0,yaw,0);
             // The controller may report one ungrounded frame on spawn or retry.
-            if(airborne && grounded && airTime>.065f)
+            bool justLanded=airborne && grounded && airTime>.065f;
+            if(justLanded)
             {
+                planted=fromCable;
+                if(planted)
+                {
+                    for(int i=0;i<2;i++) contactFeet[i]=boots[i].localPosition;
+                }
                 landingTime=0;
                 load=Mathf.Clamp01(.26f+.77f*fall+.22f*hang);
             }
+            if(grounded) fromCable=false;
+            else planted=false;
             airborne=!grounded;
             airTime=grounded?0:airTime+dt;
             if(!grounded) load=0;
-            landingTime=Mathf.Min(1,landingTime+dt);
+            if(!justLanded || !planted) landingTime=Mathf.Min(1,landingTime+dt);
+            if(landingTime>=.38f) planted=false;
             impact=load*Pulse(landingTime,.105f,.51f);
             clothKick=load*Pulse(landingTime,.185f,.64f);
             clock+=dt;
             speed=Mathf.Lerp(speed,Mathf.Clamp01(planar/4),blend);
-            hang=Mathf.Lerp(hang,held?1:0,blend);
             jump=Mathf.Lerp(jump,!grounded&&!held?Mathf.Clamp01(v.y/5):0,blend);
             fall=Mathf.Lerp(fall,!grounded&&!held?Mathf.Clamp01(-v.y/6):0,blend);
-            stride=Mathf.Lerp(stride,grounded?Mathf.Clamp01(planar/4):0,blend);
+            // On the contact frame Velocity can still contain the drone's forward speed.
+            stride=justLanded && planted?0:Mathf.Lerp(stride,grounded?Mathf.Clamp01(planar/(4-1.4f*slope)):0,blend);
             // Let both boots take weight before resuming the alternating step.
             float walk=stride*(1-load*(1-Mathf.SmoothStep(0,1,landingTime/.36f)));
-            phase=Mathf.Repeat(phase+dt*walk*(4*Mathf.PI),Mathf.PI*2);
+            float stepScale=1-.32f*slope;
+            float travelled=grounded && !justLanded?planar*dt:0;
+            phase=Mathf.Repeat(phase+travelled*Mathf.PI/stepScale,Mathf.PI*2);
+            float uphill=-root.InverseTransformDirection(floorNormal).z;
             float gait=Mathf.Sin(phase)*walk;
             float shift=-Mathf.Cos(phase)*walk;
             float sway=Mathf.Sin(clock*3.7f)*hang;
-            float lean=8*walk-13*hang+31*impact-6*fall;
-            body.localPosition=new(.048f*shift+.019f*sway,.865f-.045f*gait*gait-.217f*impact+
-                .005f*Mathf.Sin(2*clock)+.022f*hang,-.084f*impact+.067f*hang);
-            body.localRotation=Quaternion.Euler(lean,-13*gait+4*sway,
-                -7*turn-5*shift+4*sway);
-            head.localRotation=Quaternion.Euler(-7*walk+7*hang-17*impact,15*turn,2*shift);
+            float bearing=Mathf.Clamp(Mathf.DeltaAngle(yaw,sightYaw),-72,72);
+            float duck=regrip && opening ? Pulse(shotAge-.051f,.035f,.13f):0;
+            float twist=-13*gait+4*sway+aim*(.44f*bearing-8)+6*bank;
+            float lean=8*walk-13*hang+31*impact-6*fall+7*aim-10*tug+21*recoil+9*brace+13*uphill*walk+6*dip-9*drive;
+            body.localPosition=new(.048f*shift+.019f*sway+.018f*bank,.865f-.045f*gait*gait-.217f*impact+
+                .005f*Mathf.Sin(2*clock)+.022f*hang+.031f*tug-.03f*brace-.109f*slope-.118f*dip,
+                -.084f*impact+.067f*hang+.054f*tug+.043f*recoil+.04f*dip+.063f*drive);
+            body.localRotation=Quaternion.Euler(lean,twist,
+                -7*turn-5*shift+4*sway-5*bank-10*duck);
+            head.localRotation=Quaternion.Euler(-7*walk+7*hang-17*impact-aim*(7+.55f*elevation)+4*tug-13*recoil-4*dip+6*drive,
+                15*turn+aim*(bearing-twist),2*shift+3*bank);
             for(int i=0;i<2;i++)
             {
                 int s=2*i-1;
@@ -511,13 +759,26 @@ namespace Signa.Visual
                 float recovery=Mathf.Clamp01((cycle-.30f)/.70f);
                 float step=cycle<.30f ? .30f-2*cycle : Mathf.SmoothStep(-.30f,.30f,recovery);
                 float kneeLift=Mathf.Sin(recovery*Mathf.PI)*walk;
-                float trail=hang*(.5f+.34f*s+.16f*s*sway);
+                float trail=legHang*(.5f+.34f*s+.16f*s*sway);
                 Vector3 hip=body.localPosition+new Vector3(.103f*s,0,0);
-                float stance=.102f+.014f*hang+.068f*fall+.115f*impact;
-                float airLift=grounded?0:.18f*jump+.052f*hang+.14f*trail+.061f*fall;
+                float stance=.102f+.014f*legHang+.068f*fall+.115f*impact+.019f*balance;
+                float airLift=grounded?0:.18f*jump+.052f*legHang+.14f*trail+.061f*fall*(1-brace)
+                    +.042f*follow+.051f*recoil+(.029f-.018f*s)*balance;
                 Vector3 foot=new(stance*s+.045f*sway,
-                    .093f+.19f*kneeLift+airLift,
-                    step*walk-.081f*hang-.228f*trail+.154f*s*jump+.12f*s*fall+.076f*s*impact);
+                    .093f+.19f*kneeLift+airLift*(1-.79f*lowerBoots),
+                    step*walk*stepScale-.081f*legHang-.228f*trail-.072f*follow+.154f*s*jump+.12f*s*fall+.076f*s*impact
+                    -.103f*recoil+.044f*s*balance-.04f*s*brace);
+                // The tuck trails the belt. Sweep the ankles through after the low point.
+                foot.y-=(.087f+.027f*s)*bootLag;
+                foot.y+=(.079f-.024f*s)*drive*drive;
+                foot.z=Mathf.Lerp(foot.z-.046f*bootLag,.301f-.063f*s,drive);
+                if(planted)
+                {
+                    float plant=(1-Mathf.SmoothStep(0,1,(landingTime-.135f)/.245f))*(1-walk);
+                    foot.x=Mathf.Lerp(foot.x,contactFeet[i].x,plant);
+                    foot.z=Mathf.Lerp(foot.z,contactFeet[i].z,plant);
+                }
+                FitBoot(i,cycle<.30f?walk:0,ref foot,out Vector3 normal);
                 foot=hip+Vector3.ClampMagnitude(foot-hip,.809f);
                 Vector3 axis=foot-hip;
                 Vector3 bend=Vector3.ProjectOnPlane(new Vector3(.36f*s*impact,0,1),axis).normalized;
@@ -525,24 +786,35 @@ namespace Signa.Visual
                 Span(legs[i],hip,knee,.144f);
                 Span(shins[i],knee,foot,.133f);
                 boots[i].localPosition=foot;
-                boots[i].localRotation=Quaternion.Euler((41-49*recovery)*kneeLift+(grounded?0:19*hang+18*trail+15*jump),s*(5+13*impact),0);
+                boots[i].localRotation=Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.Euler((41-49*recovery)*kneeLift+
+                    (grounded?0:(19*legHang+18*trail+15*jump+9*follow+12*recoil)*(1-.8f*lowerBoots)+8*bootLag-38*drive),s*(5+13*impact),0);
 
                 // Panels trail the thigh, fan out under load, then settle after the torso.
                 float drag=1-Mathf.Exp(-dt*12);
                 float ripple=Mathf.Sin(clock*7+s)*(.9f+4*speed+4*hang);
-                float pitch=7*speed-24*swing+17*hang+8*trail+10*fall-lean*.78f+14*clothKick+ripple;
-                float flare=4+5*kneeLift+13*hang+9*fall+21*clothKick;
+                float pitch=7*speed-24*swing+17*hang+8*trail+10*fall-lean*.78f+14*clothKick+ripple+17*recoil+10*bootLag-19*drive;
+                float flare=4+5*kneeLift+13*hang+9*fall+21*clothKick+(6+3*s)*balance;
                 hemPitch[i]=Mathf.Lerp(hemPitch[i],pitch,drag);
                 hemFlare[i]=Mathf.Lerp(hemFlare[i],flare,drag);
                 knees[i]=knee;
 
                 // Solve in chest space. Neither shoulder follows a world-space cable target.
-                Vector3 shoulder=new(.188f*s,.494f+.026f*hang,0);
-                float spread=6+5*kneeLift+22*hang+40*fall+22*jump+54*impact;
-                float angle=36*swing-(36+17*s)*hang+8*s*sway-38*impact;
-                Quaternion arm=Quaternion.Euler(angle,0,s*spread);
+                float reach=aim*(i==1?1:.38f);
+                float clear=opening?Pulse(shotAge,.058f,.17f):0;
+                float tuck=regrip && i==0?clear:0;
+                float draw=Mathf.Clamp01(1.55f*dip+drive);
+                Vector3 shoulder=new((.188f-.025f*draw)*s-.031f*tuck,.494f+.026f*hang+.019f*reach+.013f*tug-.027f*tuck,
+                    .052f*reach+.062f*clear+.05f*draw);
+                float spread=6+5*kneeLift+22*hang+40*fall+22*jump+54*impact
+                    +12*recoil+(27+8*s)*balance-10*brace+4*draw;
+                float angle=36*swing-(36+17*s)*hang+8*s*sway-38*impact
+                    +12*recoil-(6+19*s)*balance-24*brace-4*draw;
+                float forward=Mathf.Clamp(bearing-twist,-48,48)*reach;
+                float raised=Mathf.Lerp(angle,-82-elevation-lean,reach);
+                Quaternion arm=Quaternion.Euler(raised,forward,s*Mathf.Lerp(spread,4,reach));
                 Vector3 elbow=shoulder+arm*Vector3.down*.298f;
-                Quaternion forearm=Quaternion.Euler(angle-15-29*walk-34*hang-12*impact,0,s*spread*.76f);
+                float bent=Mathf.Lerp(angle-15-29*walk-34*hang-12*impact,-100-elevation-lean,reach);
+                Quaternion forearm=Quaternion.Euler(bent,forward,s*Mathf.Lerp(spread*.76f,2,reach));
                 Vector3 wrist=elbow+forearm*Vector3.down*.258f;
                 Span(upper[i],shoulder,elbow,.131f);
                 Span(lower[i],elbow,wrist,.111f);
@@ -550,7 +822,7 @@ namespace Signa.Visual
                 hands[i].localRotation=forearm*Quaternion.Euler(180,s*(57-26*hang),s*4);
             }
             bag.localPosition=new(0,.299f+.009f*gait*gait-.018f*clothKick,-.202f);
-            bag.localRotation=Quaternion.Euler(-4*hang,0,3*shift+2*sway);
+            bag.localRotation=Quaternion.Euler(-4*hang-5*recoil,0,3*shift+2*sway+3*bank);
             Drape();
             Wave(dt);
         }
@@ -570,31 +842,42 @@ namespace Signa.Visual
 
         void Wave(float dt)
         {
-            Vector3 p=body.TransformPoint(new Vector3(-.181f,.63f,-.163f));
-            float wind=Mathf.Clamp01(.62f*speed+.63f*hang+.7f*fall);
-            float bounce=.087f*stride*Mathf.Sin(phase*2);
+            Vector3 p=body.TransformPoint(new Vector3(-.151f,.63f,-.17f));
+            // Filter wind in world space. A turn changes the knot first and then the free end.
+            Vector3 air=root.TransformDirection(Vector3.back)*speed;
+            flow=Vector3.Lerp(flow,air,resetCloth?1:1-Mathf.Exp(-dt*8));
+            float wind=Mathf.Clamp01(.62f*flow.magnitude+.63f*hang+.7f*fall);
+            float bounce=.087f*stride*Mathf.Sin(phase*2)+.18f*recoil-.09f*balance;
             float flutter=.075f+.082f*speed+.1f*hang;
             for(int i=0;i<=N;i++)
             {
                 float u=i/(float)N;
-                float wave=Mathf.Sin(5*clock-8*u);
+                float delay=.185f*u*u+.04f*u;
+                float pulse=clock-delay;
+                float gust=(.47f*scarfLift-.43f*scarfDrop)*(.27f+.73f*u);
+                float wave=Mathf.Sin(5*pulse-6*u);
                 Vector3 goal=root.TransformDirection(new Vector3(
                     -.67f+.19f*u+flutter*wave*scarfMotion+.28f*turn-.19f*hang,
-                    -.56f+.63f*wind+bounce+.25f*u*Mathf.Sin(3*clock-6*u)+.42f*impact-.48f*clothKick+
-                    flutter*Mathf.Cos(7*clock-10*u)*scarfMotion,
-                    -.39f-.87f*wind));
+                    -.48f+.62f*wind+bounce+gust+.3f*u*Mathf.Sin(3*pulse-5*u)+.42f*impact-.48f*clothKick+
+                    flutter*Mathf.Cos(7*pulse-8*u)*scarfMotion,
+                    -.39f-.41f*wind))+.36f*flow;
                 // World-space direction lags the turn, with a faster response at the knot.
-                Vector3 dir=Vector3.Lerp(directions[i],goal,resetCloth?1:1-Mathf.Exp(-dt*(24-19*u)));
+                Vector3 dir=Vector3.Lerp(directions[i],goal,resetCloth?1:1-Mathf.Exp(-dt/(.03f+.145f*u*u)));
                 Vector3 local=root.InverseTransformDirection(dir);
-                local.z=Mathf.Min(local.z,-.29f);
-                local.x=Mathf.Min(local.x,-.12f);
+                float free=Mathf.SmoothStep(0,1,(u-.22f)/.78f);
+                local.z=Mathf.Min(local.z,-.31f+.35f*free);
+                local.x=Mathf.Min(local.x,-.23f+.42f*free);
+                if(local.sqrMagnitude<.065f) local.z=-.26f;
+                // Guide the knot behind the left cable before the free end catches the wind.
+                float guide=1-Mathf.SmoothStep(0,1,(u-.12f)/.19f);
+                local=Vector3.Lerp(local,new Vector3(-.27f,.14f+.07f*wave,-1),guide);
                 directions[i]=root.TransformDirection(local);
                 if(i>0) p+=directions[i].normalized*(1.31f/N);
                 float split=Mathf.SmoothStep(0,1,(u-.5f)*2);
-                Vector3 edge=Vector3.Cross(local,new Vector3(1,.56f*wave,-.22f)).normalized;
+                Vector3 edge=Vector3.Cross(local,new Vector3(.43f,.19f*wave,-1)).normalized;
                 float width=.073f-.029f*u+.008f*wave;
                 Vector3 centre=root.InverseTransformPoint(p);
-                Vector3 stream=split*new Vector3(.045f*wave,.092f+.073f*Mathf.Sin(7*clock-7*u),.033f);
+                Vector3 stream=split*new Vector3(.045f*wave,.092f+.073f*Mathf.Sin(7*pulse-5*u),.033f);
                 int k=i*8;
                 strip[k]=strip[k+4]=centre-edge*width+stream;
                 strip[k+1]=strip[k+5]=centre-edge*(width*.34f)+stream;
@@ -607,11 +890,15 @@ namespace Signa.Visual
             silk.RecalculateBounds();
         }
 
-        void OnDisable() { if(root) root.gameObject.SetActive(false); }
+        void OnDisable() { resetCloth=true; tracked=opening=false; aim=tug=follow=0; ClearRelease(); if(root) root.gameObject.SetActive(false); }
         void OnEnable() { if(root) root.gameObject.SetActive(true); }
         void OnDestroy()
         {
-            if(game) game.Retried-=ResetPose;
+            if(game)
+            {
+                game.StateChanged-=LinkChanged;
+                game.Retried-=ResetPose;
+            }
             if(root) Destroy(root.gameObject);
             if(shoe) Destroy(shoe);
             if(tread) Destroy(tread);

@@ -224,7 +224,7 @@ namespace Signa.Visual
         internal readonly int[] triangles = new int[2*(Steps+Parts)*Sides*6];
         readonly Vector3[,] path = new Vector3[2,Steps+1];
         readonly Vector3[] outward = new Vector3[2], bent = new Vector3[Steps+1];
-        readonly float[] paid = new float[2];
+        readonly float[] paid = new float[2], tension = new float[2];
         readonly Vector3[] lateral = new Vector3[2];
         readonly Vector2[] circle = new Vector2[Sides];
         static readonly Color Rubber = new Color(.045f,.061f,.073f);
@@ -276,6 +276,13 @@ namespace Signa.Visual
             var guard = (side*.064f+back*.10f+Vector3.up*.107f)*(1-clearance);
             lead += guard;
             high += guard;
+            // Long runs pull straight beyond the belt guide. Both physical
+            // sockets stay fixed to their live transforms, including on transfer.
+            float span = (b-a).magnitude;
+            float taut = Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.94f,3.15f,span))*(1-slack);
+            tension[i] = taut;
+            lead = Vector3.Lerp(lead,Vector3.Lerp(a,b,.32f)+side*.041f+back*.052f,taut);
+            high = Vector3.Lerp(high,Vector3.Lerp(a,b,.68f),taut);
             var bow = (side*.079f + back*.062f + Vector3.down*.03f)*slack
                 + (side + back*.46f)*settle;
             for (int s=0;s<=Steps;s++)
@@ -395,9 +402,12 @@ namespace Signa.Visual
                         light=Mathf.Lerp(light,echo,Mathf.Clamp01(wave*2));
                     light=Mathf.Max(light,flash*Band(t,1,transfer?.24f:.16f));
                 }
+                // A pair of small ferrules grows farther apart with the real span.
+                // Keep them still and dim compared with the moving warning pulse.
+                float mark = tension[i]*(Band(t,.328125f,.028f)+Band(t,.671875f,.028f));
                 float collar=Band(t,.96875f,.03f);
                 float sleeve=Mathf.Max(collar,Band(t,.03125f,.03f));
-                float radius=(.017f+.009f*sleeve+.017f*light+.029f*flash*collar)
+                float radius=(.017f+.003f*tension[i]+.006f*mark+.009f*sleeve+.017f*light+.029f*flash*collar)
                     *Mathf.Clamp01((1-reel)*5);
                 for (int n=0;n<Sides;n++)
                 {
@@ -406,6 +416,7 @@ namespace Signa.Visual
                     vertices[v]=center+radial*radius;
                     Color baseColor=Rubber*(1+.45f*radial.y+.35f*radial.x);
                     baseColor = Color.Lerp(baseColor,new Color(.29f,.345f,.37f),sleeve*.88f);
+                    baseColor = Color.Lerp(baseColor,new Color(.85f,.59f,.29f),mark*.72f);
                     var color=Color.Lerp(baseColor,Amber,light*1.85f);
                     colors[v]=Color.Lerp(color,Core,(light-.78f)*4);
                     colors[v].a=1;

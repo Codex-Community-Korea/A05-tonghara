@@ -9,7 +9,7 @@ Shader "Signa/V8/AlleySoil" {
    #pragma target 3.0
    #pragma multi_compile_fog
    #include "UnityCG.cginc"
-   struct data { float4 pos:SV_POSITION; float3 tint:COLOR; UNITY_FOG_COORDS(0) float3 world:TEXCOORD1; float3 normal:TEXCOORD2; float3 eye:TEXCOORD3; };
+   struct data { float4 pos:SV_POSITION; float3 tint:COLOR; UNITY_FOG_COORDS(0) float3 world:TEXCOORD1; float3 normal:TEXCOORD2; float3 eye:TEXCOORD3; float3 actual:TEXCOORD4; };
    data vert(appdata_full i) {
      data o;
      o.pos=UnityObjectToClipPos(i.vertex);
@@ -17,6 +17,7 @@ Shader "Signa/V8/AlleySoil" {
      // Remapped forest mesh keeps the authored mud/asphalt coordinates in UV1.
      o.world=i.texcoord1.z < -4 ? i.texcoord1.xyz : p;
      o.eye=_WorldSpaceCameraPos.xyz-p;
+     o.actual=p;
      o.normal=UnityObjectToWorldNormal(i.normal);
      o.tint=i.color.rgb;
      UNITY_TRANSFER_FOG(o,o.pos);
@@ -37,7 +38,7 @@ Shader "Signa/V8/AlleySoil" {
      float3 p=i.world, n=i.normal;
      float3 c=i.tint*(float3(.55,.63,.68)+.44*saturate(dot(n,float3(.4,.75,-.55)))+.08*n.y);
      if(abs(p.y-2.027)<.002 && n.y>.9) {
-       float2 q=p.xz;
+       float2 q=i.actual.xz;
        float warp=noise2(q*1.65)+.38*noise2(q*7.6)-.69;
        float grit=noise2(q*42);
        float road=smoothstep(-12,-7.6,p.z+warp*2.4+abs(p.x)*.35);
@@ -53,7 +54,10 @@ Shader "Signa/V8/AlleySoil" {
        float shine=pow(saturate(1-v.y),2)*smoothstep(.55,1,abs(v.z));
        c=lerp(c,c*.61+float3(.38,.48,.53)*shine,wet);
        c*=1-road*(.54*cut+.32*seam);
-       c*=.79+.21*smoothstep(-15,-8,p.z);
+       float edge=1-smoothstep(.04,.48,min(abs(i.actual.x+4.475),abs(i.actual.x+1.525))+.16*warp);
+       float soil=edge*smoothstep(7.95,8.6,i.actual.z)*(1-smoothstep(14.1,15.8,i.actual.z));
+       c=lerp(c,float3(.224,.201,.149)*(.72+grit*.44),soil);
+       c*=.8+.21*smoothstep(8,16,i.actual.z);
      }
      #ifndef UNITY_COLORSPACE_GAMMA
      c=GammaToLinearSpace(c);

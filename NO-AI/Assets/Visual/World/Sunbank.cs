@@ -29,15 +29,28 @@ namespace Signa.Visual
             if (!anchor || (!passage && !shelter)) return;
             if (shelter) InstallForestPath(world,shelter,anchor);
             if (!shader || !shader.isSupported) return;
-            mesh = new Garden().Build(shelter!=null);
+            var garden=new Garden();
+            var replaced=new List<Transform>();
+            Transform street=shelter ? shelter.parent : null;
+            if (street){
+                foreach(Transform item in street){
+                    if(garden.Dress(item.name,item.localPosition,item.localScale)) replaced.Add(item);
+                }
+                var corner=street.Find("CrossroadsArtAnchor");
+                if(corner) garden.Crossing(corner.localPosition);
+                garden.Understory();
+                mesh=garden.Finish();
+            } else mesh=garden.Build();
             paint = new Material(shader);
             cover = new GameObject("Sunlit crossing");
             cover.transform.SetParent(world,false);
-            cover.transform.SetPositionAndRotation(anchor.position,anchor.rotation);
+            var origin=street ? street : anchor;
+            cover.transform.SetPositionAndRotation(origin.position,origin.rotation);
             cover.AddComponent<MeshFilter>().sharedMesh=mesh;
             var surface = cover.AddComponent<MeshRenderer>();
             surface.sharedMaterial=paint;
             surface.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            foreach(var item in replaced) Mask(item);
             Mask(passage);
             foreach (string name in Proxies) Mask(court.Find(name));
         }
@@ -128,7 +141,12 @@ namespace Signa.Visual
                 for(int k=1;k<=count;k++){
                     float t=6.2831853f*k/count;
                     V next=u*Mathf.Cos(t)+v*Mathf.Sin(t);
-                    Quad(a+last*r,a+next*r,b+next*tip,b+last*tip,color);
+                    int n=xyz.Count;
+                    byte start=(byte)(r<.045f?34:0), end=(byte)(tip<.022f?62:0);
+                    Point(a+last*r,color,start); Point(a+next*r,color,start);
+                    Point(b+next*tip,color,end); Point(b+last*tip,color,end);
+                    faces.Add(n);faces.Add(n+1);faces.Add(n+2);
+                    faces.Add(n);faces.Add(n+2);faces.Add(n+3);
                     last=next;
                 }
             }
@@ -252,22 +270,237 @@ namespace Signa.Visual
                     }
                 }
             }
-            public Mesh Build(bool forest=false)
+            // The forest builder works in the Forest and Market Street root's space.
+            // Keep wall limits and the crossing corner attached to the live proxies.
+            static readonly V Up=V.up;
+            void Facet(V a,V b,V c,int tint,byte wa=0,byte wb=0,byte wc=0)
             {
-                Border(-1,forest); Border(1,forest);
-                if(forest){
-                    // The original overhanging limb was on a higher floor and
-                    // its old world-space fade is not active on this map.
-                    for(int i=0;i<xyz.Count;i++){
-                        V p=xyz[i];
-                        if(p.z< -2.6f) xyz[i]=p+V.up*Mathf.Clamp01(p.y*.5f)*.86f;
+                int i=xyz.Count;
+                Point(a,tint,wa);Point(b,tint,wb);Point(c,tint,wc);
+                faces.Add(i);faces.Add(i+1);faces.Add(i+2);
+            }
+
+            // The lip, arris and core have different albedos. Staggered joints let
+            // soil show through, and caps are interrupted by occasional fallen stones.
+            void Slab(V centre,V along,V front,float width,float height,float depth,bool green)
+            {
+                V u=along*width*.5f, v=Up*height*.5f;
+                V a=centre-u-v, b=centre+u-v, c=centre+u+v, d=centre-u+v;
+                V A=centre-u*R(.73f,.96f)-v*R(.62f,.9f)+front*depth;
+                V B=centre+u*R(.76f,.98f)-v*R(.63f,.94f)+front*depth;
+                V C=centre+u*R(.7f,.95f)+v*R(.65f,.92f)+front*depth*R(.81f,1.12f);
+                V D=centre-u*R(.66f,.97f)+v*R(.62f,.93f)+front*depth;
+                int face=green?0x616747:R(0,1)<.45f?0x65655b:0x73736a;
+                Quad(a,b,B,A,0x353637);Quad(b,c,C,B,0x454842);
+                Quad(c,d,D,C,green?0x829053:0x77796c);Quad(d,a,A,D,0x494d49);
+                Quad(A,B,C,D,face);
+                if(green){
+                    V e=V.Lerp(A,D,R(.22f,.7f)),f=V.Lerp(B,C,R(.5f,.87f));
+                    Quad(e+front*.006f,f+front*.006f,C+front*.006f,D+front*.006f,0x606e40);
+                    Facet(e+front*.007f,V.Lerp(e,f,.51f)+front*.007f,
+                        V.Lerp(A,B,.27f)+front*.008f,0x52603c);
+                }
+            }
+            void Grass(V p,float size,int count)
+            {
+                for(int i=0;i<count;i++){
+                    float a=i*2.4f+R(-.28f,.28f);
+                    V dir=new V(Mathf.Cos(a),0,Mathf.Sin(a));
+                    V root=p+dir*R(.012f,.085f);
+                    V tip=root+(Up*R(.44f,1.15f)+dir*R(.15f,.63f))*size;
+                    V w=V.Cross(Up,dir)*R(.009f,.021f);
+                    V mid=V.Lerp(root,tip,.55f)+Up*.11f*size;
+                    Facet(root-w,root+w,mid+w*.67f,0x3c5034,0,0,65);
+                    Facet(root-w,mid+w*.67f,mid-w*.67f,0x495b3c,0,65,65);
+                    Facet(mid-w*.67f,mid+w*.67f,tip,i%5==0?0xb6a36a:0x879158,65,65,204);
+                }
+            }
+            void Fern(V p,V outwards,float size)
+            {
+                V along=V.Cross(Up,outwards);
+                for(int j=0;j<5;j++){
+                    float angle=(j-2f)*.6f+R(-.15f,.15f);
+                    V d=outwards*Mathf.Cos(angle)+along*Mathf.Sin(angle);
+                    V cross=V.Cross(Up,d);
+                    float len=size*R(.6f,1.15f);
+                    V old=p;
+                    for(int i=1;i<=9;i++){
+                        float t=i/9f;
+                        V mid=p+(d*(t*.82f)+Up*(t*(1.52f-t*1.34f)))*len;
+                        byte w=(byte)(t*145);
+                        Facet(old-cross*.007f,old+cross*.007f,mid+cross*.006f,0x8b9156,(byte)(w-16),(byte)(w-16),w);
+                        Facet(old-cross*.007f,mid+cross*.006f,mid-cross*.006f,0x8b9156,(byte)(w-16),w,w);
+                        for(int sign=-1;sign<=1;sign+=2){
+                            V end=mid+(cross*(sign*(.18f-.14f*t))+d*.098f+Up*(.09f-.14f*t))*len;
+                            V side=(d+Up*(1.52f-2.68f*t))*(len*.037f);
+                            Facet(mid-side,mid+side,end,j%3==0?0x829853:0x55753e,w,w,(byte)(w+14));
+                        }
+                        old=mid;
                     }
                 }
+            }
+            void Vine(V p,V along,V face)
+            {
+                int count=(int)R(5,14);
+                for(int i=0;i<count;i++){
+                    V next=p-Up*.098f+along*R(-.039f,.033f);
+                    Quad(p-along*.006f,p+along*.006f,next+along*.006f,next-along*.006f,0x544733);
+                    Leaf(p,along*(i%2==0?.126f:-.132f)-Up*.153f+face*.043f,.053f,i%3==0?0x7f8a49:0x435b37);
+                    p=next;
+                }
+            }
+            void Bank(V centre,V size,V front,bool rich)
+            {
+                V along=V.Cross(Up,front);
+                float depth=Mathf.Abs(V.Dot(size,front)),length=Mathf.Abs(V.Dot(size,along));
+                V start=centre-along*length*.5f;
+                V baseEdge=start+front*(depth*.5f-.048f)-Up*size.y*.5f;
+                if(front.z>=0 || length<6)Bar(start,start+along*length,depth*.84f,size.y,0x3a392e);
+                int rows=Mathf.Max(3,Mathf.RoundToInt(size.y/.36f));
+                float course=size.y/rows;
+                // Break up the square returns at each exposed end.
+                if(front.z>=0 || length<6){
+                    for(int k=0;k<rows;k++){
+                        V off=Up*((k+.5f)*course-size.y*.5f);
+                        Slab(start+off+along*.027f,front,-along,depth*.94f,course-.017f,.041f,k%3==0);
+                        Slab(start+off+along*(length-.027f),front,along,depth*.94f,course-.017f,.041f,k%3==1);
+                    }
+                }
+                for(int j=0;j<rows;j++){
+                    float u=0;
+                    while(u<length-.001f){
+                        float next=Mathf.Min(length,u+R(.51f,1.06f));
+                        if(length-next<.31f) next=length;
+                        V p=baseEdge+along*((u+next)*.5f)+Up*((j+.5f)*course);
+                        bool moss=j==rows-1 || R(0,1)<(rich?.52f:.31f);
+                        Slab(p,along,front,next-u-.012f,course-.013f,R(.068f,.124f),moss);
+                        if(rich && j>0 && j<rows-1 && (j+Mathf.RoundToInt(u*3))%4==0){
+                            V cleft=p+Up*(course*.45f)+front*.105f;
+                            Fern(cleft,front,R(.20f,.355f));
+                            Grass(cleft,R(.11f,.25f),5);
+                        }
+                        if(j==rows-1){
+                            V crown=p+Up*(course*.46f)-front*.067f;
+                            Grass(crown,R(.17f,.51f),rich?9:5);
+                            if(rich && R(0,1)<.48f) Fern(crown,front,R(.32f,.52f));
+                            if(R(0,1)<(rich?.72f:.25f)) Vine(crown+front*.221f,along,front);
+                        }
+                        u=next;
+                    }
+                }
+                // Eroded skirts conceal the line where masonry meets grade.
+                V last=baseEdge+Up*.16f;
+                for(float u=.25f;u<length+.25f;u+=.25f){
+                    V p=baseEdge+along*Mathf.Min(u,length);
+                    V next=p+Up*R(.115f,.24f);
+                    Quad(last,next,p+front*.335f+Up*.016f,last-Up*last.y+front*.335f+Up*.016f,0x564b38);
+                    last=next;
+                    if(u>=length)break;
+                    if(!rich && length<3)continue;
+                    Grass(p+Up*.102f+front*.19f,R(.15f,.45f),rich?8:4);
+                    if(rich && R(0,1)<.19f) Fern(p+Up*.127f+front*.144f,front,R(.24f,.41f));
+                    if(R(0,1)<.45f)Slab(p+Up*.085f+front*.158f,along,front,R(.18f,.35f),.16f,.083f,false);
+                }
+            }
+
+            // One replacement for every real trunk, including the outer forest.
+            void Woodland(V basePoint,float height)
+            {
+                V knee=basePoint+Up*height*.63f+new V(R(-.27f,.27f),0,R(-.28f,.28f));
+                Limb(basePoint,knee,.23f,.117f,Bark);
+                for(int i=0;i<6;i++){
+                    float a=i*2.4f;
+                    V d=new V(Mathf.Sin(a),0,Mathf.Cos(a));
+                    V tip=knee+Up*(height*R(.24f,.48f))+d*R(.64f,1.39f);
+                    Limb(knee,tip,.088f,.017f,Bark);
+                    for(int k=0;k<7;k++){
+                        V q=tip+new V(R(-.36f,.36f),R(-.32f,.39f),R(-.39f,.39f));
+                        V e=V.Cross(d,Up)*R(.27f,.59f);
+                        Facet(q-e,q+e,q+d*.53f+Up*R(.07f,.48f),k%2==0?0x384f39:0x516347,50,60,151);
+                        Facet(q-e,q+e,q-d*.44f-Up*.23f,0x2b4233,50,60,131);
+                    }
+                }
+            }
+            void StreetVerge(float sign,V corner)
+            {
+                V edge=corner+new V(sign*3.47f,0,3.02f);
+                V a=edge-V.right*sign*.49f;
+                Bar(edge-Up*.37f,edge+V.forward*6.83f-Up*.37f,1.05f,.72f,0x414541);
+                for(int pier=0;pier<3;pier++){
+                    V foundation=edge+V.forward*(.35f+pier*3.04f);
+                    Bar(foundation-Up*.54f,foundation-Up*34,.62f,.64f,0x434b4b);
+                }
+                Bar(edge-Up*.056f,edge+V.forward*6.83f-Up*.056f,1.11f,.265f,0x4d4538);
+                for(int i=0;i<10;i++)
+                    Slab(a+V.forward*(i*.68f+.34f)+Up*.086f,V.forward,-sign*V.right,.67f,.17f,.071f,i%4==0);
+                for(int j=0;j<2;j++){
+                    V p=edge+V.forward*(.58f+4.56f*j+(sign>0?.63f:0));
+                    Tree(p,R(4.25f,5.63f),(int)sign,true);
+                    for(int k=0;k<5;k++){
+                        float t=1.2566f*k;
+                        Limb(p+Up*.375f,p+new V(Mathf.Sin(t)*.414f,.071f,Mathf.Cos(t)*.39f),.082f,.031f,Bark);
+                    }
+                }
+                for(int i=0;i<57;i++){
+                    V p=edge+V.forward*R(.15f,6.68f)+V.right*R(-.33f,.33f)+Up*.069f;
+                    Grass(p,R(.16f,.63f),7);
+                }
+            }
+            internal void Crossing(V p)
+            {
+                StreetVerge(-1,p); StreetVerge(1,p);
+            }
+            internal bool Dress(string id,V position,V size)
+            {
+                V front;
+                switch(id){
+                    case "Forest retaining wall west":
+                    case "Trail bend west edge":
+                    case "Clearing west brush edge": front=V.right;break;
+                    case "Forest retaining wall east":
+                    case "Forest bend boundary":
+                    case "Clearing east brush edge": front=V.left;break;
+                    case "Trail face at bend":
+                    case "Clearing north brush edge":front=V.back;break;
+                    case "South street retaining wall":
+                    case "South west curb wall":front=V.forward;break;
+                    case "Forest trunk": Woodland(new V(position.x,-.04f,position.z),size.y/.9f);return true;
+                    case "Forest canopy": return true;
+                    default:return false;
+                }
+                bool rich=id.StartsWith("Forest") || id.StartsWith("Trail");
+                Bank(position,size,front,rich);
+                if(id.StartsWith("South ")){
+                    // Both faces of the cross-street curb can be seen from the bend.
+                    Bank(position,size,-front,false);
+                }
+                return true;
+            }
+            internal void Understory()
+            {
+                // Extend the earth down into the valley under the outlying trunks.
+                Bar(new V(-7.2f,-2.44f,-.6f),new V(-7.2f,-2.44f,15.91f),5.12f,4.8f,0x3a392e);
+                Bar(new V(6.08f,-2.44f,-.7f),new V(6.08f,-2.44f,15.93f),9.08f,4.8f,0x3a392e);
+                Bar(new V(.16f,-2.44f,8.39f),new V(.16f,-2.44f,15.93f),3.03f,4.8f,0x3a392e);
+                for(int j=0;j<82;j++){
+                    float z=R(8.64f,15.33f);
+                    float x=j%2==0?R(-6.82f,-4.98f):R(-.98f,3.81f);
+                    Grass(new V(x,-.048f,z),R(.23f,.73f),8);
+                }
+            }
+
+            public Mesh Build()
+            {
+                Border(-1,false); Border(1,false);
                 Avenue();
-                for(int j=0;!forest && j<20;j++){
+                for(int j=0;j<20;j++){
                     float z=.1125f+j*.225f;
                     Bar(new V(-1.59f,-.026f,z),new V(1.59f,-.026f,z),.221f,.078f,Slate);
                 }
+                return Finish();
+            }
+            public Mesh Finish()
+            {
                 var result=new Mesh {name="Rain crossing"};
                 if(xyz.Count>65534) result.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
                 result.SetVertices(xyz);

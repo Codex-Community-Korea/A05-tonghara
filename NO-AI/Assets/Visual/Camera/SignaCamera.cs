@@ -25,7 +25,7 @@ namespace Signa.Visual
         int lastPanFrame = -1;
         float returnTime, startFov;
         Vector3 landing, previousFeet, previousIdeal, startOffset;
-        Vector3 departureDirection;
+        Vector3 departureDirection, suspension;
         float crossingSeconds;
         Quaternion startRotation;
 
@@ -43,7 +43,7 @@ namespace Signa.Visual
             look.Reset(0f, DefaultPitch);
             clearance.Reset();
             linked = automatic = havePose = false;
-            departureDirection = Vector3.zero;
+            departureDirection = suspension = Vector3.zero;
             crossingSeconds = 0f;
             checkedWindow = false;
             windowAnchor = refugeStage = null;
@@ -57,8 +57,12 @@ namespace Signa.Visual
             if (!isActiveAndEnabled) return look.Yaw;
             bool takeover = automatic || returnTime > 0f;
             Vector3 angles = transform.eulerAngles;
+            // The very first mouse delta inherits the displayed cabin pitch.
+            // No automatic yaw: WASD and the horizontal sight line stay aligned.
+            bool framedWalk = lastPanFrame < 0 && havePose && route && route.isActiveAndEnabled &&
+                route.CurrentStage <= GrayboxRoute.Stage.Intersection;
             bool moved = look.Read(takeover ? angles.y : look.Yaw,
-                takeover ? Mathf.DeltaAngle(0f, angles.x) : look.Pitch);
+                takeover || framedWalk ? Mathf.DeltaAngle(0f, angles.x) : look.Pitch);
             if (moved) lastPanFrame = Time.frameCount;
             if (moved && takeover)
             {
@@ -147,6 +151,9 @@ namespace Signa.Visual
             if (flying && !linked)
             {
                 Vector3 travel = Vector3.ProjectOnPlane(velocity, Vector3.up);
+                // Swing starts with almost no horizontal player speed. Use the outgoing
+                // drone axis for the facing test and for the entire transfer arc.
+                if (training && !game.HasTransferred) travel = CityLayout.FirstVelocity;
                 // The eastbound leg is 63 degrees from the default view after retry.
                 // Keep the original facing check as soon as the player has looked around.
                 bool defaultEastbound = lastPanFrame < 0 && route && route.isActiveAndEnabled &&
@@ -158,6 +165,7 @@ namespace Signa.Visual
                 {
                     returnTime = 0f;
                     departureDirection = travel;
+                    suspension = Vector3.zero;
                     crossingSeconds = seconds;
                     landing = FindLanding(feet, velocity);
                     startOffset = havePose ? previousIdeal - feet :
@@ -176,6 +184,7 @@ namespace Signa.Visual
             Vector3 ideal;
             Quaternion rotation;
             float fov;
+            float trail = 0f;
             if (automatic)
             {
                 // The receiver resets progress, turns across the roof, then stops.
@@ -187,7 +196,12 @@ namespace Signa.Visual
                     seconds = crossingSeconds;
                     velocity = departureDirection;
                 }
-                FlightFraming.Evaluate(seconds, feet, velocity, landing, out var eye, out var target, out var shotFov);
+                // Use the live physical separation, never a timed stand-in for player motion.
+                // Fade the old load on release rather than tracking the incoming receiver.
+                Vector3 gap = game.State == Link.Linked && !game.HasTransferred && game.DroneAnchor
+                    ? game.DroneAnchor.position - game.Hand.position : Vector3.zero;
+                suspension = FlightFraming.FollowLoad(suspension, gap, dt);
+                FlightFraming.Evaluate(seconds, feet, velocity, landing, out var eye, out var target, out var shotFov, suspension);
                 float t = Mathf.SmoothStep(0f, 1f, seconds / .205f);
                 ideal = Vector3.Lerp(feet + startOffset, eye, t);
                 fov = Mathf.Lerp(startFov, shotFov, t);
@@ -200,14 +214,31 @@ namespace Signa.Visual
                 float t = Mathf.SmoothStep(0f, 1f, 1f - returnTime / EaseOutSeconds);
                 rotation = returnTime > 0f ? Quaternion.Slerp(startRotation, manual, t) : manual;
                 var followOffset = new Vector3(Shoulder, 0f, -Arm);
+                float walkingFov = FollowFov;
+                if (returnTime <= 0f && route && route.isActiveAndEnabled &&
+                    route.CurrentStage <= GrayboxRoute.Stage.Intersection && game.State == Link.Ready)
+                {
+                    var frame = ShelterWalk.Evaluate(feet - CityLayout.Spawn, look.Yaw, lens.aspect);
+                    trail = frame.weight;
+                    if (trail > 0f)
+                    {
+                        float pitch = Mathf.Lerp(DefaultPitch, frame.pitch, trail);
+                        if (lastPanFrame < 0) rotation = Quaternion.Euler(pitch, look.Yaw, 0f);
+                        // Express the low eye in orbit space, retaining full manual pitch and yaw.
+                        var low = new Vector3(frame.shoulder, frame.height - PivotHeight, -frame.distance);
+                        var local = Quaternion.Euler(-frame.pitch, 0f, 0f) * low;
+                        followOffset = Vector3.Lerp(followOffset, local, trail);
+                        walkingFov = Mathf.Lerp(FollowFov, frame.fov, trail);
+                    }
+                }
                 ideal = pivot + rotation * followOffset;
                 if (returnTime > 0f)
                     ideal = Vector3.Lerp(feet + rotation * startOffset, ideal, t);
-                fov = Mathf.Lerp(startFov, FollowFov, t);
+                fov = Mathf.Lerp(startFov, walkingFov, t);
                 returnTime = Mathf.Max(0f, returnTime - dt);
             }
             previousIdeal = ideal;
-            transform.SetPositionAndRotation(clearance.Resolve(pivot, ideal, game.Hand.parent, dt), rotation);
+            transform.SetPositionAndRotation(clearance.Resolve(pivot, ideal, game.Hand.parent, dt, trail), rotation);
             lens.fieldOfView = fov;
             havePose = true;
             previousFeet = feet;
@@ -219,5 +250,39 @@ namespace Signa.Visual
         }
 
         void OnDisable() => look.Release();
+    }
+
+    // All dimensions relative to the forest spawn. Reversible on foot and independent
+    // of the opening transmission, so standing still never triggers a timed camera move.
+    internal struct ShelterWalk
+    {
+        internal float weight, shoulder, height, distance, pitch, fov;
+
+        static float Ease(float a, float b, float v) =>
+            Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(a,b,v));
+
+        internal static ShelterWalk Evaluate(Vector3 path, float yaw, float aspect)
+        {
+            float z = path.z;
+            float open = Ease(.08f,4.75f,z);
+            float bend = Ease(5.3f,10.2f,z);
+            float street = Ease(12.4f,18.6f,z);
+            float face = 1f - Ease(8f,65f,Mathf.Abs(Mathf.DeltaAngle(0f,yaw)));
+            float close = (1f-open)*(1f-Ease(.35f,2.4f,Mathf.Abs(path.x)));
+            // Before reaching the jamb the eye stays below the eaves. Moving left
+            // round the log end shortens the boom before the wall can cut across it.
+            float corner = Ease(.65f,2.3f,-path.x)*(1f-Ease(5.7f,8.5f,z))*Ease(3.4f,5.4f,z);
+            float left = Ease(2f,4.85f,z)*(1f-Ease(5.1f,7.5f,z))*face;
+            float narrow = 1f - Ease(1.27f,1.66f,aspect);
+            return new ShelterWalk
+            {
+                weight = 1f-street,
+                shoulder = .17f + .42f*close - .53f*left + .36f*corner,
+                distance = 2.96f - .72f*close + .29f*bend - .92f*corner,
+                height = 1.84f + .46f*bend - .13f*corner,
+                pitch = 16.5f - 4.2f*close - 1.8f*bend,
+                fov = 55f - (20f-3f*narrow)*close + 7f*bend + 4f*corner
+            };
+        }
     }
 }

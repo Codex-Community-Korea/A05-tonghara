@@ -45,6 +45,46 @@ namespace Signa
         bool needsRelease;
         bool finalArmed;
 
+        Vector3 launchOffset;
+
+        // The winch pays out after the parapet, then reels the harness back in
+        // before the receiver's approach. Position and release velocity share
+        // one time base, independent of render frame rate.
+        Vector3 SwingOffset(float t, out Vector3 tangent)
+        {
+            const float lip = .405f, bottom = .765f, recover = 1.285f;
+            Vector3 along = droneVelocity.normalized;
+            Vector3 trail = -1.36f * along;
+            if (t < lip)
+            {
+                // Catch up continuously from any eligible point in the launch circle.
+                float u = t / lip;
+                Vector3 start = new Vector3(launchOffset.x, 0, launchOffset.z);
+                Vector3 delta = trail - start;
+                float rise = Mathf.Min(t / .28f, 1f);
+                tangent = delta * (6f*u*(1f-u)/lip) - droneVelocity * ((1f-u)*(1f-3f*u))
+                    - Vector3.up * (launchOffset.y * 6f*rise*(1f-rise)/.28f);
+                return start + delta*(u*u*(3f-2f*u)) - droneVelocity*(t*(1f-u)*(1f-u))
+                    + Vector3.up * (launchOffset.y*(1f-rise)*(1f-rise)*(1f+2f*rise));
+            }
+            if (t >= recover) { tangent = Vector3.zero; return Vector3.zero; }
+            // Drive past the suspension point, then settle into the handoff.
+            const float apex = 1.035f;
+            float span = t < apex ? apex-lip : recover-apex;
+            float phase = (t - (t < apex ? lip : apex))/span;
+            float startX = t < apex ? -1.36f : .55f;
+            float travel = t < apex ? 1.91f : -.55f;
+            float x = startX + travel*phase*phase*(3f-2f*phase);
+            float vx = travel*6f*phase*(1f-phase)/span;
+            float duration = t < bottom ? bottom-lip : recover-bottom;
+            float a = Mathf.PI * (t < bottom ? t-lip : recover-t) / duration;
+            const float halfDrop = .80f;
+            float y = halfDrop*(Mathf.Cos(a)-1f);
+            float vy = (t < bottom ? -1f : 1f)*halfDrop*Mathf.PI*Mathf.Sin(a)/duration;
+            tangent = along*vx + Vector3.up*vy;
+            return along*x + Vector3.up*y;
+        }
+
         void Awake()
         {
             TryGetComponent(out route);
@@ -181,6 +221,7 @@ namespace Signa
             if (State == LinkState.Ready && canLink && held && !needsRelease && IsInLinkRange)
             {
                 trip = 0;
+                launchOffset = Hand.position - droneStart;
                 linkedSeconds = 0;
                 SetState(LinkState.Linked);
             }
@@ -214,6 +255,11 @@ namespace Signa
                     if (isTraining) handoff.Preview(primaryAnchor.position);
                 }
                 Vector3 pull = DroneAnchor.position - Hand.position;
+                if (isTraining && DroneAnchor == primaryAnchor)
+                {
+                    pull += SwingOffset(trip, out Vector3 tangent);
+                    Velocity += tangent;
+                }
                 player.Move(DroneAnchor == primaryAnchor ? pull : Vector3.ClampMagnitude(pull, 14f * dt));
                 bool exposedCrossing = isTraining || (route && route.isActiveAndEnabled &&
                     route.CurrentStage == GrayboxRoute.Stage.SecondCrossing);

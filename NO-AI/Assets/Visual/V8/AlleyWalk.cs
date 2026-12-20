@@ -167,6 +167,7 @@ namespace Signa.Visual
                 Stone(new V(x,2.028f,z),r,r*.7f,Rand(.003f,.011f),i%3==0?0x969282:0x4d4c46,false);
             }
             roadEnd=points.Count;
+            if(forest) return; // Forest banks use the current obstacle transforms.
             foreach(int s in new[]{-1,1}){
                 Ruin(s);
                 if(s<0 && !forest) ReturnWall(s);
@@ -213,7 +214,10 @@ namespace Signa.Visual
                 // The outside rows spread across the turn without covering the street.
                 float left=Mathf.Lerp(-3.75f,gate.x-1.61f,bend);
                 float right=Mathf.Lerp(3.75f,gate.x+1.62f,Mathf.InverseLerp(5.16f,7.95f,z));
-                x=Mathf.Abs(p.x)>5f ? (p.x<0 ? left : right) : center+u*.93f;
+                float margin=Mathf.SmoothStep(0,1,Mathf.InverseLerp(7.8f,8.56f,z));
+                left=Mathf.Lerp(left,gate.x-1.614f,margin);
+                right=Mathf.Lerp(right,gate.x+1.613f,margin);
+                x=Mathf.Abs(p.x)>5f ? (p.x<0 ? left : right) : Mathf.Clamp(center+u*.93f,left+.012f,right-.012f);
             } else {
                 // Keep masonry and tall vegetation outside the playable bend.
                 float side=p.x<0 ? -1f : 1f;

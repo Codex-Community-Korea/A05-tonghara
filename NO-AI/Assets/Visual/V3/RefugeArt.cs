@@ -114,28 +114,6 @@ namespace Signa.Visual
             Rod(p+Y*size,p+Y*(size*1.02f),.5f*size,0x392f25,14);
             Plant(p+Y*size,1.68f*size,23);
         }
-        void Radio()
-        {
-            Group("Receiver");
-            Box(0,.168f,0,.59f,.336f,.236f,Ink);
-            Box(0,.17f,-.119f,.554f,.296f,.019f,0x99704b);
-            Box(0,.172f,-.136f,.535f,.279f,.02f,0x394749);
-            for(int i=0;i<14;i++)
-                Box(-.125f,.061f+i*.017f,-.15f,.241f,.01f,.016f,Ink);
-            Box(.121f,.244f,-.155f,.224f,.074f,.018f,0xf8bb62|Lamp);
-            for(int i=0;i<18;i++)Box(.022f+.0116f*i,.264f,-.167f,.004f,i%4==0?.03f:.016f,.005f,Ink);
-            Box(.146f,.244f,-.17f,.007f,.063f,.004f,Red);
-            for(int i=0;i<2;i++){
-                V dial=new(.068f+.106f*i,.12f,-.15f);
-                Rod(dial,dial-Z*.032f,.05f,Ink,20);
-                Rod(dial-Z*.032f,dial-Z*.04f,.039f,Edge,20);
-                Box(dial.X,.139f,-.193f,.006f,.027f,.004f,Ink);
-            }
-            Rod(new(-.24f,.314f,0),new(-.41f,.957f,.032f),.012f,Edge,8,.44f);
-            Disc(new(-.41f,.957f,.032f),.015f,.015f,Ink);
-            for(int i=0;i<4;i++) Box(.06f+.047f*i,.344f,0,.037f,.022f,.071f,i==3?Red:Edge);
-            Disc(new(-.24f,.292f,-.168f),.014f,.014f,Red|Lamp);
-        }
         static readonly Dictionary<char,string> font=new()
         {
             ['E']="111111101001101001", ['X']="110011001100110011",

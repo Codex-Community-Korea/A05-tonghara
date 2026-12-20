@@ -19,6 +19,7 @@ Shader "Signa/VistaV2"
                 float4 vertex : POSITION;
                 float3 normal : NORMAL;
                 float4 color : COLOR;
+                float4 gait : TEXCOORD0;
             };
             struct Pixel
             {
@@ -27,12 +28,35 @@ Shader "Signa/VistaV2"
                 half3 normal : TEXCOORD1;
                 half4 paint : COLOR;
                 UNITY_FOG_COORDS(2)
+                float visibility : TEXCOORD3;
             };
             Pixel vert(Vertex v)
             {
                 Pixel o;
-                o.pos = UnityObjectToClipPos(v.vertex);
                 o.ws = mul(unity_ObjectToWorld,v.vertex).xyz;
+                o.visibility = 1;
+                // Only the procession mesh has UV0. Its shared 60 m cycle avoids overtaking.
+                if (v.gait.y > .8)
+                {
+                    float t = _Time.y * .76;
+                    float z = frac((v.gait.x+t)/60)*60;
+                    float bone = v.gait.z;
+                    float height = (o.ws.y-v.gait.w)/v.gait.y;
+                    float phase = t*4.8 + v.gait.x*2.17 + v.gait.y*9;
+                    float stepZ = sin(phase)*sign(bone);
+                    float lift = max(0,cos(phase)*sign(bone));
+                    o.ws.z += z-v.gait.x;
+                    if (abs(bone)<2.5)
+                    {
+                        float leg = saturate((.87-height)*1.36);
+                        float arm = saturate((1.37-height)*1.93);
+                        o.ws.z += v.gait.y*stepZ*(abs(bone)<1.5 ? .202*leg : -.144*arm);
+                        o.ws.y += v.gait.y*(.028*abs(sin(phase))*(1-leg)+.082*lift*leg);
+                        o.ws.x += .022*cos(phase)*saturate(height*1.3);
+                    }
+                    o.visibility = smoothstep(0,3,z)*(1-smoothstep(48,60,z));
+                }
+                o.pos = UnityWorldToClipPos(o.ws);
                 o.normal = UnityObjectToWorldNormal(v.normal);
                 o.paint = v.color;
                 UNITY_TRANSFER_FOG(o,o.pos);
@@ -55,8 +79,11 @@ Shader "Signa/VistaV2"
             }
 
             float4 _RingOrigin;
+            float4 _RingBasis;
             half4 frag(Pixel i) : SV_Target
             {
+                if (i.visibility < 1)
+                    clip(i.visibility - frac(dot(floor(i.pos.xy),float2(.7548777,.5698403))) - .001);
                 float3 n = normalize(i.normal);
                 float3 v = normalize(_WorldSpaceCameraPos.xyz-i.ws);
                 float3 l = normalize(UnityWorldSpaceLightDir(i.ws));
@@ -85,6 +112,9 @@ Shader "Signa/VistaV2"
                 UNITY_APPLY_FOG(i.fogCoord,rgb);
                 // Limit the lens to the metal itself. Leave sky exposure to CityLight.
                 float3 delta = i.ws-_RingOrigin.xyz;
+                if (_RingBasis.w > .5)
+                    delta = float3(dot(delta.xz,_RingBasis.xy*float2(1,-1)),delta.y,
+                                   dot(delta.xz,_RingBasis.yx))*_RingBasis.z;
                 float r2 = dot(delta.xy,delta.xy);
                 float ringMask = (1-smoothstep(4,5,abs(delta.z)))*(1-smoothstep(645,720,r2));
                 // Retain a fine axial silhouette when the shared fog reaches its far limit.
@@ -92,6 +122,15 @@ Shader "Signa/VistaV2"
                 float lens = exp2(-r2*.71);
                 float halo = exp2(-r2*.057);
                 rgb += ringMask*(float3(.42,.35,.21)*lens + float3(.099,.081,.047)*halo+.044*lamp);
+                // A grazing glint on the western rim reads through the entrance gap.
+                if (_RingBasis.w > .5 && ringMask > 0)
+                {
+                    float radius = sqrt(r2);
+                    float west = smoothstep(12,23,-delta.x);
+                    float edge = exp2(-abs(radius-23.95)*6);
+                    float rail = exp2(-abs(radius-16.64)*2.6);
+                    rgb += west*ringMask*(edge*.61+rail*.35)*float3(1,.90,.67);
+                }
                 return half4(rgb,1);
             }
             ENDCG

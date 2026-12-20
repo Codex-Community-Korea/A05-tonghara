@@ -37,7 +37,7 @@ namespace Signa.Visual
         void DerelictCabin()
         {
             Group("Split cedar");
-            // Crumbling interior window above the old field radio.
+            // Broken shutter to the left of the passage.
             V sill=new(-1.421f,2.848f,-19.364f);
             Timber(sill,X*1.074f,Y*.074f,Z*.124f,Drift);
             Timber(sill+Y*1.388f,X*1.129f-Y*.057f,Y*.111f,Z*.136f,Bark);
@@ -50,12 +50,10 @@ namespace Signa.Visual
                 V p=sill+new V(.42f,.14f+.313f*k,-.072f);
                 Disc(p,.013f,.013f,0x292620,7);
             }
-            Timber(new(-1.429f,2.698f,-19.913f),X*.968f,Y*.082f,Z*.042f,Bark,true);
-            Timber(new(-1.315f,2.403f,-19.809f),new(.69f,.579f,0),new(-.087f,.083f,0),Z*.081f,0x463423);
             for(int i=0;i<6;i++)
                 Timber(new(-1.67f,2.074f+i*.188f,-19.312f),X*.51f+Y*R(-.032f,.043f),Y*.173f,Z*.048f,Shade(Bark,R(.76f,1.22f)),i<3);
             // A single door leaf hanging from its upper hinge, set back from the walking axis.
-            V hingeTop=new(1.573f,4.45f,-19.217f);
+            V hingeTop=new(1.783f,4.45f,-19.217f);
             V down=new(-.116f,-.992f,.026f),swing=V.Normalize(new V(.163f,.049f,.988f));
             V face=V.Normalize(V.Cross(down,swing));
             V Door(float u,float v,float n=0)=>hingeTop+swing*u+down*v+face*n;
@@ -74,7 +72,7 @@ namespace Signa.Visual
                 }
                 Timber(Door(.559f,.958f,.064f*sign),swing*.92f-down*1.298f,
                     swing*.111f+down*.073f,face*.043f,0x8b6b45);
-                Box(1.535f,sign<0?4.21f:2.744f,-19.327f,.175f,.173f,.069f,Rust);
+                Box(1.79f,sign<0?4.21f:2.744f,-19.327f,.175f,.173f,.069f,Rust);
                 V plate=Door(.97f,1.306f,.052f*sign);
                 Block(plate,swing*.118f,down*.247f,face*.028f,0x362e23);
                 Rod(plate,plate+face*sign*.092f,.031f,Rust,9);
@@ -102,13 +100,29 @@ namespace Signa.Visual
                     Rod(new(x,2.011f,z),new(x,2.015f,z),.013f,0x302a23,6);
             }
             foreach(int s in sides){
-                Timber(new(s*1.799f,3.62f,-20.78f),Z*3.19f,Y*.139f,X*.085f,0x52412f);
+                if(s<0)Timber(new(s*1.799f,3.62f,-20.78f),Z*3.19f,Y*.139f,X*.085f,0x52412f);
                 Timber(new(s*1.87f,3.185f,-21.896f),Z*.526f+Y*.269f,Y*.118f,X*.051f,Bark,true);
+                // Long overlapping shakes cover the former gray ceiling panel.
+                for(int j=0;j<13;j++){
+                    float x=.088f+.171f*j;
+                    Block(new(s*x,5.83f-.355f*x,-20.723f),X*.175f-Y*(s*.0621f),Y*.083f,
+                        Z*3.36f,Shade(0x4e3d31,R(.68f,1.06f)));
+                }
                 for(int j=0;j<5;j++){
                     float z=-19.56f-.53f*j;
-                    Timber(new(s*1.246f,4.95f,z),X*(2.61f*s)-Y*.895f,Y*.149f,Z*.143f,Bark);
+                    Timber(new(s*1.246f,5.285f,z),X*(2.61f*s)-Y*.895f,Y*.149f,Z*.143f,Bark);
                     if(j==1 || j==4)continue;
-                    Timber(new(s*1.288f,5.059f,z),X*(2.722f*s)-Y*.945f,Y*.089f,Z*.506f,0x40362c);
+                    Timber(new(s*1.288f,5.401f,z),X*(2.722f*s)-Y*.945f,Y*.089f,Z*.506f,0x40362c);
+                }
+            }
+            // Close both triangles between the eaves and the pitched roof. The
+            // lower edge stays above the beam so it never drops into the doorway.
+            for(int j=-15;j<=15;j++){
+                float x=j*.127f;
+                float top=5.86f-.354f*Abs(x);
+                foreach(float z in new[]{-22.24f,-19.18f}){
+                    float bottom=z< -22 ? 4.95f : 4.65f;
+                    Box(x,(top+bottom)*.5f,z,.128f,top-bottom,.078f,Shade(Bark,R(.59f,.94f)));
                 }
             }
             Exterior();
@@ -120,6 +134,12 @@ namespace Signa.Visual
             foreach(int s in sides){
                 for(int k=0;k<17;k++){
                     float x=1.714f+k*.252f;
+                    if(s>0 && k<12){
+                        // A genuine opening behind the transceiver, with splintered ends.
+                        Timber(new(x,2.43f,-18.604f),Y*.844f,X*.239f,Z*.094f,Shade(Bark,R(.69f,1.17f)));
+                        Timber(new(x,4.767f,-18.604f),-Y*.45f,X*.239f,Z*.094f,Drift,k==10);
+                        continue;
+                    }
                     float h=2.96f;
                     bool broken=k==1 || k==2 || k==9 || k==13;
                     if(broken)h=R(1.05f,2.11f);
@@ -129,8 +149,8 @@ namespace Signa.Visual
                 }
                 Timber(new(s*1.581f,3.42f,-18.51f),Y*2.891f-X*s*.048f,X*.154f,Z*.177f,0x48382c);
                 Timber(new(s*3.671f,2.21f,-18.506f),X*4.18f,Y*.255f,Z*.111f,0x36362b);
-                Timber(new(s*2.372f,3.24f,-18.486f),X*1.5f+Y*.43f*s,Y*.151f,Z*.076f,Drift,true);
-                Timber(new(s*3.33f,3.46f,-18.483f),X*1.217f-Y*.566f*s,Y*.117f,Z*.074f,Bark,true);
+                if(s<0)Timber(new(s*2.372f,3.24f,-18.486f),X*1.5f+Y*.43f*s,Y*.151f,Z*.076f,Drift,true);
+                if(s<0)Timber(new(s*3.33f,3.46f,-18.483f),X*1.217f-Y*.566f*s,Y*.117f,Z*.074f,Bark,true);
                 Timber(new(s*4.38f,4.78f,-18.499f),X*2.957f,Y*.193f,Z*.139f,Bark);
                 for(int j=0;j<10;j++){
                     V p=new(s*R(1.69f,4.56f),4.976f,-18.239f);

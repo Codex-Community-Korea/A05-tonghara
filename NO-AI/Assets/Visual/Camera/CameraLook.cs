@@ -6,7 +6,7 @@ namespace Signa.Visual
     internal sealed class CameraLook
     {
         // Both legacy mouse axes already scale pixel deltas by 0.1.
-        const float DegreesPerUnit = 3f;
+        internal const float Horizontal = 1.68f, Vertical = 1.45f;
         const float MinPitch = -60f, MaxPitch = 65f;
         bool autoCapture = !Application.isEditor;
         bool captured;
@@ -59,7 +59,7 @@ namespace Signa.Visual
 
             // Work from the actual displayed angle even midway through a flight.
             // Mouse deltas are per frame, so no extra deltaTime scaling is needed.
-            Reset(takeoverYaw + delta.x * DegreesPerUnit, takeoverPitch - delta.y * DegreesPerUnit);
+            Reset(takeoverYaw + delta.x * Horizontal, takeoverPitch - delta.y * Vertical);
             return true;
         }
 

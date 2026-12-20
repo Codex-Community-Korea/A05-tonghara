@@ -26,7 +26,8 @@ Shader "Hidden/Signa/Refuge"
 
                 float k=floor(color.a*255+.5);
                 if(k>=5 && k<=15){
-                    float strength=.13+.87*abs(sin(_Clock*6.2+k*.22))*(.76+.24*cos(k*2.3+_Clock*8));
+                    float envelope=.38+.62*abs((k-10)*.2);
+                    float strength=.17+envelope*(.42+.41*abs(sin(_Clock*6.2+k*.22)))*(.8+.2*cos(k*2.3+_Clock*8));
                     vertex.y=.259+(vertex.y-.259)*strength;
                 }
                 float3 p=mul(unity_ObjectToWorld,vertex).xyz;
@@ -37,6 +38,11 @@ Shader "Hidden/Signa/Refuge"
                 if(k==1){
                     p.x+=.036*sway*saturate((height-2)*2.4);
                     p.z+=.016*cos(_Clock*1.34+p.x*2.1);
+                }
+                if(k==3){
+                    // Correlated bending keeps the petals and tips attached.
+                    float flex=smoothstep(.17,1.95,p.y);
+                    p.xz+=flex*float2(.044*sway,.036*sin(1.29*_Clock+p.x+p.z*2));
                 }
                 if(k==17){
                     float h=saturate((height-2.03)*.76);
@@ -101,15 +107,28 @@ Shader "Hidden/Signa/Refuge"
                     float floorMask=1-smoothstep(.032,.135,dy);
                     float beam=(1-smoothstep(.67,1.27,abs(p.x+.27*(p.z+19))))*floorMask;
                     float shaft=beam*smoothstep(-22.12,-19.29,p.z);
-                    float timber=sin(167*p.x+7*sin(4.7*p.z)+4*sin(p.x*36));
-                    float3 shadeColor=c*float3(.48,.56,.63)+float3(.022,.046,.051);
+                    // Saw lines bend around knots. The rail grain runs across the floor grain.
+                    float u=lerp(p.x,p.z+20,sill);
+                    float v=lerp(p.z+20,p.x,sill);
+                    float2 knot=frac(float2(u*4,v*1.38))-.5;
+                    float ring=dot(knot,knot*float2(1.9,1));
+                    float warp=exp(-ring*17);
+                    float phase=207*u+2.8*sin(32*u+v*2.5)+4*warp+.76*sin(9*v+u*16);
+                    float timber=sin(phase)+.44*sin(phase*2.76)+warp*(sin(ring*210)-1.65);
+                    float seams=abs(frac((p.x+2)*4)-.5)*2;
+                    float board=1-.28*smoothstep(.88,1,seams);
+                    float strip=1-smoothstep(.018,.05,abs(p.x-.93-.22*(p.z+20)));
+                    float light=smoothstep(-21.67,-19.41,p.z)*(.38+.62*sun)*(1-.81*strip);
+                    float3 shadeColor=c*float3(.49,.52,.56)+float3(.012,.024,.029);
                     shadeColor+=float3(.117,.095,.051)*shaft*(.61+.39*sun);
-                    shadeColor+=timber*.009*floorMask;
-                    float contact=exp(-length((p.xz-float2(1.18,-19.88))*float2(7,12)));
-                    contact+=exp(-length((p.xz-float2(1.77,-19.86))*float2(6,9)));
-                    contact+=exp(-length((p.xz-float2(1.45,-19.84))*float2(7,9)));
+                    shadeColor+=floorMask*(timber*.012+float3(.139,.096,.042)*light);
+                    shadeColor*=lerp(1,board*(.61+.39*shaft),floorMask);
+                    float contact=exp(-length((p.xz-float2(.974,-19.87))*float2(7,12)));
+                    contact+=exp(-length((p.xz-float2(1.656,-19.85))*float2(6,9)));
+                    contact+=exp(-length((p.xz-float2(1.23,-19.82))*float2(7,9)));
                     float3 honey=c*float3(.98,.91,.76)*(1-.78*saturate(contact));
-                    honey+=.009*sin(390*p.z+sin(23*p.x));
+                    honey*=.83+.17*sun;
+                    honey+=timber*.023+.009*sin(390*p.z+sin(23*p.x));
                     shadeColor=lerp(shadeColor,honey,sill);
                     c=lerp(c,shadeColor,room);
                     if(i.kind>16.5 && i.kind<17.5){
@@ -126,6 +145,12 @@ Shader "Hidden/Signa/Refuge"
                     float muted=dot(c,float3(.25,.61,.14));
                     c=lerp(c,muted*float3(.72,.88,.85),.44);
                 }
+                if(abs(i.kind-3)<.4){
+                    float edgeLight=smoothstep(.81,1.94,p.y);
+                    c=i.color*lerp(float3(.43,.58,.56),float3(1.22,1.2,.96),edgeLight);
+                    c+=float3(.12,.117,.035)*edgeLight*(.25+.75*sun);
+                    c=lerp(c,float3(.62,.76,.73),.41*smoothstep(5,8,p.x));
+                }
                 float wave=_Wave*46-(26-p.z);
                 if(p.z<0){
                     c+=float3(1,.49,.12)*exp(-wave*wave*.35);
@@ -134,12 +159,13 @@ Shader "Hidden/Signa/Refuge"
                 }
                 if(abs(i.kind-2)<.4)c=i.color*(.82+.44*pow(abs(cos(_Clock*3.927)),6));
                 if(_Locked>.5 && p.x>5.17 && abs(p.y-3.8)<.18 && abs(p.z+15)<.35)c=i.color;
-                if(i.kind>=5 && i.kind<15.5)c=lerp(float3(.79,.90,.92),float3(1,.61,.18),_Receive);
-                if(i.kind>15.5 && i.kind<16.5)c=lerp(float3(.8,.93,.95),float3(1,.79,.37),_Receive);
-                float3 d=p-float3(1.125,3.21,-19.968);
+                if(i.kind>=5 && i.kind<15.5)c=lerp(float3(.79,.90,.92),float3(1.13,.515,.106),_Receive);
+                if(i.kind>15.5 && i.kind<16.5)c=lerp(float3(.8,.93,.95),float3(1.19,.701,.215),_Receive);
+                float3 d=p-float3(.921,3.206,-19.968);
                 if(i.kind<5 && p.z < -19.48){
                     float glow=exp(-dot(d,d)*372)+.18*exp(-dot(d,d)*54);
-                    c+=_Receive*float3(.76,.254,.045)*glow;
+                    float3 panel=(p-float3(.974,3.104,-19.972))*float3(8,22,18);
+                    c+=_Receive*float3(.71,.221,.033)*(.68*glow+.32*exp(-dot(panel,panel)));
                 }
                 #ifndef UNITY_COLORSPACE_GAMMA
                     c=GammaToLinearSpace(c);

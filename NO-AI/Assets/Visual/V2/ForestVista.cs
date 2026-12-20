@@ -31,6 +31,7 @@ namespace Signa.Visual
             V ground = new V(training.x, 0, anchors[1].position.z - 39f);
             surface = new Material(shader) { name="Vista | Forest" };
             surface.SetVector("_RingOrigin",ring);
+            surface.SetVector("_RingBasis",VistaGeometry.RingBasis);
             district = new GameObject("Forest | Vista");
             district.transform.SetParent(transform,false);
             var geo = new VistaGeometry();
@@ -39,16 +40,33 @@ namespace Signa.Visual
                 // Fit the R6 street under the new route and move each lift bank as a unit
                 // outside the market and the eastbound filming path. Keep all original faces.
                 V shift = label=="01 | Far ring" ? ring-VistaGeometry.focus : ground;
+                // Point the low notch in the skyline down the new avenue, behind the trees.
+                if (label=="Skyline") shift+=new V(-16,0,20);
                 if (label=="Lower avenue") shift.y-=15f;
                 bool banks = label=="Elevator banks";
                 for (int j=0;j<mesh.points.Count;j++)
                 {
                     V v = mesh.points[j];
                     if (banks) v.x += v.x<0 ? -12f : 42f;
+                    if (label=="01 | Far ring") v=VistaGeometry.ForestArc(v);
                     mesh.points[j]=transform.InverseTransformPoint(v+shift);
                 }
                 Install(label,mesh);
             });
+            Transform north = forest.Find("North street arm");
+            Transform closure = forest.Find("North closed road barriers");
+            if (north && closure)
+            {
+                V seam = north.TransformPoint(new V(0,.5f,.5f));
+                geo.Avenue(seam, north.lossyScale.x, north.lossyScale.z, closure.position.z, (label,mesh) =>
+                {
+                    for (int j=0;j<mesh.points.Count;j++)
+                        mesh.points[j]=transform.InverseTransformPoint(mesh.points[j]);
+                    Install(label,mesh);
+                });
+                // Retain the solid boundary and the authored road barricade on its near side.
+                Cover(closure);
+            }
             foreach (Transform piece in forest)
                 if (piece.name=="Ring landmark segment" || piece.name=="District skyline mass" ||
                     piece.name=="West ring support" || piece.name=="East ring support") Cover(piece);
@@ -78,7 +96,11 @@ namespace Signa.Visual
         {
             for (int j=0;j<points.Count;j++) points[j]=CityLayout.DistrictDirection(points[j]);
             for (int j=0;j<index.Count;j+=3)
-                (index[j+1],index[j+2])=(index[j+2],index[j+1]);
+            {
+                int temp=index[j+1];
+                index[j+1]=index[j+2];
+                index[j+2]=temp;
+            }
         }
 
         internal void ForestRoof(int type,V centre,V size,Transform sign,Transform owner)

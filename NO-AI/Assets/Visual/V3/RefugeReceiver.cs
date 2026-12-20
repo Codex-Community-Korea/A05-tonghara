@@ -5,16 +5,18 @@ namespace Signa.Visual
 {
     internal sealed partial class RefugeArt
     {
-        // The original receiver mesh was already copied into the ending's Sunroom.
-        // Keep that shot intact. The upright field unit belongs to the entry only.
+        // One cabinet under the front opening. Keep the centre of the doorway clear.
         void RadioWindow()
         {
-            parts.Remove("Receiver");
             Group("Sill");
-            // Two sections of the same worn sill leave the walk-through opening clear.
-            Timber(new(1.432f,2.766f,-19.752f),X*1.046f,Y*.104f,Z*.63f,0x725639);
-            Timber(new(1.432f,2.829f,-19.752f),X*1.065f,Y*.03f,Z*.645f,0x9d7950);
-            Timber(new(1.436f,2.693f,-19.956f),X*1.035f,Y*.047f,Z*.054f,0x453325);
+            Timber(new(1.36f,2.766f,-19.752f),X*1.126f,Y*.104f,Z*.63f,0x725639);
+            for(int j=0;j<3;j++){
+                float z=-19.969f+j*.217f;
+                Timber(new(1.36f,2.829f,z),X*1.127f,Z*.214f,Y*.03f,Shade(0x9e7648,R(.93f,1.07f)));
+            }
+            Timber(new(1.36f,2.693f,-19.956f),X*1.107f,Y*.047f,Z*.054f,0x453325);
+            Timber(new(.892f,2.354f,-19.925f),Y*.704f,X*.074f,Z*.087f,0x443422);
+            Timber(new(1.31f,2.412f,-19.629f),X*.935f,Y*.563f,Z*.06f,0x2f2b21);
             Timber(new(1.758f,2.375f,-19.793f),Y*.712f,X*.14f,Z*.32f,0x372d22);
             Timber(new(1.47f,2.42f,-19.874f),new(-.59f,.564f,0),new(.071f,.078f,0),Z*.087f,Bark);
             Timber(new(1.489f,3.645f,-19.465f),Y*1.64f+X*.033f,X*.073f,Z*.092f,0x443c31);
@@ -27,7 +29,7 @@ namespace Signa.Visual
             Rod(new(1.467f,3.025f,-19.587f),new(1.467f,3.345f,-19.587f),.015f,0x292d27,9);
             // Paper edges and faded cloth covers.
             for(int i=0;i<3;i++){
-                V mid=new(1.444f+i*.009f,2.867f+i*.044f,-19.824f+i*.023f);
+                V mid=new(1.23f+i*.009f,2.867f+i*.044f,-19.824f+i*.023f);
                 float angle=i*.113f-.18f;
                 V u=new V(Cos(angle),0,Sin(angle))*.245f;
                 V v=new V(-Sin(angle),0,Cos(angle))*.25f;
@@ -37,9 +39,9 @@ namespace Signa.Visual
                 Block(mid-Y*.019f,u*1.04f,Y*.007f,v*1.02f,c);
                 Block(mid-X*.504f*u.X-Z*.504f*u.Z,X*.011f,Y*.042f,v,c);
             }
-            WildPot(new(1.783f,2.846f,-19.848f),.224f,.544f);
-            WildPot(new(1.636f,2.846f,-19.558f),.17f,.655f);
-            WildPot(new(-1.465f,2.821f,-19.701f),.223f,.511f);
+            WildPot(new(1.656f,2.846f,-19.848f),.224f,.544f);
+            WildPot(new(1.52f,2.846f,-19.558f),.17f,.655f);
+
 
             // The broken threshold stays clear. Vertical and horizontal rails continue
             // the silhouette of the original sash without joining across the floor.
@@ -47,10 +49,26 @@ namespace Signa.Visual
             Box(1.381f,3.732f,-19.428f,.063f,1.758f,.074f,0x40362d);
             Box(1.43f,2.659f,-19.804f,1.04f,.052f,.454f,0x302b23);
             // Tarnished brass lip catches a thin band of skylight.
-            Box(1.429f,2.819f,-20.078f,1.052f,.009f,.008f,0xc2985c);
+            Box(1.36f,2.819f,-20.078f,1.128f,.009f,.008f,0xc2985c);
+            // Mortises, a split end and a pair of tarnished dowel heads in the fascia.
+            foreach(float x in new[]{.892f,1.754f}){
+                Box(x,2.755f,-20.069f,.068f,.045f,.012f,0x483628);
+                Disc(new(x,2.755f,-20.078f),.008f,.013f,0x958263,8);
+            }
+            Face(new(.799f,2.74f,-20.069f),new(.799f,2.752f,-20.069f),
+                 new(1.07f,2.756f,-20.069f),new(.918f,2.751f,-20.069f),0x332418);
             Understory();
-            Group("Receiver",new(1.178f,2.849f,-19.871f));
+            Group("Receiver",new(.974f,2.845f,-19.871f));
             Box(0,.208f,0,.237f,.414f,.14f,0x162222);
+            // Rubber bumpers, exposed side push-to-talk switch and a chipped metal rim.
+            foreach(int side in sides){
+                Box(.11f*side,.027f,0,.026f,.054f,.154f,0x121a1c);
+                Box(.11f*side,.388f,0,.026f,.053f,.154f,0x222b2a);
+                Box(.11f*side,.409f,-.061f,.018f,.004f,.027f,0xb0ae8b);
+                Box(.097f*side,.336f,-.095f,.006f,.014f,.003f,0x887e63);
+            }
+            Box(-.121f,.277f,.001f,.018f,.119f,.072f,0x0d1211);
+            for(int k=0;k<5;k++)Box(-.132f,.24f+.018f*k,.001f,.007f,.006f,.056f,0x645849);
             Box(0,.204f,-.072f,.214f,.39f,.018f,0x303934);
             Box(0,.212f,-.084f,.203f,.371f,.012f,0x182326);
             Box(0,.259f,-.092f,.192f,.111f,.009f,0x0b1315);
@@ -61,14 +79,86 @@ namespace Signa.Visual
                 Disc(new(s*.085f,.037f,-.1f),.005f,.005f,Edge,7);
             }
             Rod(new(.066f,.414f,0),new(.066f,.49f,0),.024f,0x384541,9,.83f);
-            Rod(new(.066f,.49f,0),new(.066f,.925f,0),.009f,0x111718,8,.64f);
+            Rod(new(.066f,.49f,0),new(.066f,.925f,0),.011f,0x111718,8,.73f);
             Rod(new(-.063f,.409f,0),new(-.063f,.436f,0),.026f,0x172323,9);
             Box(-.053f,.361f,-.097f,.063f,.024f,.014f,0xffce73u|(16u<<24));
             for(int i=0;i<11;i++)
-                Box((i-5)*.0156f,.259f,-.101f,.0098f,.084f,.006f,0xffac41u|((uint)(5+i)<<24));
+                Box((i-5)*.0156f,.259f,-.101f,.011f,.09f,.006f,0xffac41u|((uint)(5+i)<<24));
             Box(.002f,.399f,-.081f,.211f,.004f,.008f,0x67716a);
             Box(-.102f,.232f,-.089f,.003f,.325f,.005f,0x637476);
             Box(-.053f,.36f,-.094f,.083f,.043f,.007f,0x53391c);
+        }
+
+        // A bank beyond each opening, measured in the east sash's local space.
+        // Grow the two groups together so the flowers keep their stems in the wind.
+        const uint Willow=3u<<24;
+        void EastGarden()
+        {
+            Anchored("Wild bank","WindowAnchor");
+            // The ground falls away beyond the raised verge outside the side window.
+            Face(new(-3.3f,-1.47f,.43f),new(4.8f,-1.47f,.43f),
+                 new(5.5f,-1.05f,3.3f),new(-3.3f,-1.05f,3.3f),0x22332a,0x597048);
+            Face(new(-3.3f,-1.05f,3.3f),new(5.5f,-1.05f,3.3f),
+                 new(8,-1.59f,6.4f),new(-4,-1.59f,6.4f),0x597048,0x314c42);
+            for(int j=0;j<204;j++){
+                bool front=j<82;
+                float r=R(0,1);
+                V foot=front ? new V(-2.74f-r*1.35f,-1.46f,R(-1.89f,.073f))
+                             : new V(R(-2.03f,2.45f),-1.45f+.35f*r,.56f+2.42f*r);
+                float h=front ? 1.26f+.65f*r+.176f*Sin(foot.Z*6) :
+                    .93f+.55f*r+.24f*Sin(foot.X*3.6f);
+                for(int i=0;i<6;i++){
+                    float a=R(0,PI*2);
+                    V lean=new(Cos(a),0,Sin(a));
+                    V tip=foot+Y*(h*R(.55f,1.08f))+lean*R(.12f,.41f);
+                    V mid=V.Lerp(foot,tip,.59f)+Y*.118f-lean*.064f;
+                    V w=V.Cross(lean,Y)*R(.014f,.035f);
+                    uint col=Shade(i%3==0?0x7d9540u:0x456839u,R(.69f,1.18f))|Willow;
+                    Face(foot-w,foot+w,mid+w,mid-w,0x192d24|Willow,col);
+                    Face(mid-w,mid+w,tip,tip,col,Shade(col,1.36f));
+                }
+                if(j%7!=0)continue;
+                V blossom=foot+Y*(h+R(.07f,.32f))+X*R(-.16f,.16f);
+                V bend=V.Lerp(foot,blossom,.72f)+Z*.072f;
+                Rod(foot,bend,.008f,0x42562c|Willow,4,.79f);
+                Rod(bend,blossom,.0064f,0x6b8437|Willow,4,.66f);
+                for(int n=0;n<4;n++){
+                    float u=n*2.4f;
+                    Blade(V.Lerp(bend,blossom,n*.206f),new V(Cos(u),.68f,Sin(u))*.183f,
+                        .038f,0x749347|Willow);
+                }
+                for(int n=0;n<6;n++){
+                    float u=n*PI/3;
+                    Blade(blossom,new V(Cos(u),.28f+.26f*Sin(u),Sin(u))*.081f,
+                        .022f,0xfffad6|Willow);
+                }
+                Rod(blossom,blossom+Y*.024f,.016f,0xe4ae45|Willow,5);
+            }
+            // Off-centre branches leave a strip of sky and keep the lock legible.
+            for(int j=0;j<3;j++){
+                V root=new(j==0?-1.41f:j==1?1.83f:-.85f,-1.39f,1.47f+j*1.53f);
+                V fork=root+new V(.15f,1.87f,-.28f);
+                V crown=fork+new V(-.32f,1.94f,.17f);
+                Rod(root,fork,.143f,0x41382d,8,.72f);
+                Rod(fork,crown,.101f,0x51463a,7,.41f);
+                for(int k=0;k<7;k++){
+                    V from=V.Lerp(fork,crown,k*.137f);
+                    V tip=from+new V((k%2==0?1:-1)*R(.71f,1.63f),R(.16f,.52f),R(-.68f,.89f));
+                    V elbow=V.Lerp(from,tip,.45f)+Y*.131f;
+                    Rod(from,elbow,.044f,0x46372b,6,.56f);
+                    Rod(elbow,tip,.025f,0x4b4432,5,.12f);
+                    for(int i=0;i<6;i++){
+                        V p=V.Lerp(elbow,tip,i*.164f);
+                        V end=p+new V(R(-.26f,.21f),R(-.33f,.17f),R(-.32f,.35f));
+                        Rod(p,end,.009f,0x54482e|Willow,4,.12f);
+                        for(int n=0;n<7;n++){
+                            float a=2.4f*n;
+                            Blade(V.Lerp(p,end,n/7f),new V(Cos(a),R(-.73f,.39f),Sin(a))*.193f,
+                                R(.041f,.084f),Shade(j==2?0x668471u:0x638049u,R(.68f,1.32f))|Willow);
+                        }
+                    }
+                }
+            }
         }
 
         const uint Reed=17u<<24, TwigLeaf=18u<<24, Limb=19u<<24;
