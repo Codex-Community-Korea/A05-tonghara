@@ -19,7 +19,7 @@ public static class G2Smoke
 
     public static void BuildWindows()
     {
-        string location = Path.Combine("Build", "SignaCourtyard", "SIGNA.exe");
+        string location = Path.Combine("Build", "SignaRooftops", "SIGNA-Rooftops.exe");
         Directory.CreateDirectory(Path.GetDirectoryName(location));
         BuildReport report = BuildPipeline.BuildPlayer(
             new[] { "Assets/Scenes/Main.unity" }, location,
@@ -49,6 +49,13 @@ public static class G2Smoke
     {
         var route = UnityEngine.Object.FindAnyObjectByType<GrayboxRoute>();
         var crossing = route.GetComponent<DroneCrossing>();
+        Transform rooftops = route.transform.Find("Graybox Rooftops");
+        Collider[] visualColliders = rooftops.GetComponentsInChildren<Collider>(true);
+        Require(visualColliders.Length > 0 && Array.TrueForAll(visualColliders, collider => !collider.enabled),
+            "building bodies, roof edges, stop lines and street have no collision");
+        Require(rooftops.Find("Training Building/TrainingRoofArtAnchor") &&
+            rooftops.Find("Relay Building/RelayRoofArtAnchor") &&
+            rooftops.Find("Records Building/RecordsRoofArtAnchor"), "V1 roof anchors exist");
         const float dt = .01f;
 
         void Step(bool held = false, Vector2 move = default, bool interact = false, bool retry = false)
@@ -101,9 +108,17 @@ public static class G2Smoke
         WalkTo(new Vector2(0, -7));
         Require(route.CurrentStage == GrayboxRoute.Stage.Approach && crossing.IsGrounded && !route.CanLink,
             "signed exit leads to a protected approach with links disabled");
-        WalkTo(new Vector2(0, -2));
+        for (int i = 0; i < 132; i++) Step(held: true, move: Vector2.up);
         Require(route.CurrentStage == GrayboxRoute.Stage.FirstCrossing && crossing.IsGrounded &&
-            route.CanLink, "reach the separate practice platform on foot");
+            crossing.IsInLinkRange && crossing.State == DroneCrossing.LinkState.Ready &&
+            crossing.MustReleaseLinkKey, "W with premature E reaches the stop line without auto-linking");
+        Step();
+        Step(held: true);
+        Require(crossing.State == DroneCrossing.LinkState.Linked, "fresh E connects at the stop line");
+        Step(held: true, retry: true);
+        for (int i = 0; i < 472; i++) Step(held: true, move: Vector2.up);
+        Require(crossing.IsInLinkRange && crossing.State == DroneCrossing.LinkState.Ready &&
+            crossing.MustReleaseLinkKey, "holding E through R and the walk back requires release");
 
         foreach (int holdSteps in new[] { 130, 150, 180 })
         {
@@ -123,8 +138,11 @@ public static class G2Smoke
         WalkTo(new Vector2(0, 12));
         Step(interact: true);
         Require(route.CurrentStage == GrayboxRoute.Stage.SecondCrossing, "F activates relay checkpoint");
-        Step(retry: true);
+        Step(held: true, retry: true);
         Require(crossing.FeetPosition == new Vector3(0, .08f, 11), "R returns to active relay");
+        Step(held: true);
+        Require(crossing.IsInLinkRange && crossing.State == DroneCrossing.LinkState.Ready &&
+            crossing.MustReleaseLinkKey, "relay retry does not link while E remains held");
         Step();
         Hold(20);
         Release(170);

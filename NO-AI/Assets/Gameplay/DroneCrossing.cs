@@ -7,6 +7,7 @@ namespace Signa
     {
         public enum LinkState { Ready, Linked, Released, Recalled, FinalLinked }
         public const float WarningProgress = .75f;
+        public const float LinkReach = 2.2f;
 
         [SerializeField, Min(.01f)] float holdSeconds = 2f;
         [SerializeField] GameObject worldArt;
@@ -19,6 +20,9 @@ namespace Signa
         public Vector3 Velocity { get; private set; }
         public bool IsGrounded => player.isGrounded;
         public Vector3 FeetPosition => player.transform.position;
+        public float LinkDistance => Vector3.Distance(DroneAnchor.position, Hand.position);
+        public bool IsInLinkRange => LinkDistance <= LinkReach;
+        public bool MustReleaseLinkKey => needsRelease;
         public event Action<LinkState> StateChanged;
         public event Action Retried;
 
@@ -119,6 +123,8 @@ namespace Signa
             Progress = 0;
             trip = 0;
             needsRelease = true;
+            viewYaw = 0;
+            viewPitch = 8f;
             SetState(LinkState.Ready);
             Retried?.Invoke();
         }
@@ -138,11 +144,10 @@ namespace Signa
                 needsRelease = false;
 
             bool canLink = !route || !route.isActiveAndEnabled || route.CanLink;
-            if (!canLink && held)
+            if (State == LinkState.Ready && held && (!canLink || !IsInLinkRange))
                 needsRelease = true;
 
-            if (State == LinkState.Ready && canLink && held && !needsRelease &&
-                Vector3.Distance(DroneAnchor.position, Hand.position) <= 2.2f)
+            if (State == LinkState.Ready && canLink && held && !needsRelease && IsInLinkRange)
             {
                 trip = 0;
                 linkedSeconds = 0;
@@ -213,7 +218,10 @@ namespace Signa
                 LinkState.Linked => Progress >= WarningProgress ? "Release E now" : $"Release E before {HoldSeconds:F2} seconds",
                 LinkState.Recalled => "Recalled. Press R to retry",
                 LinkState.FinalLinked => "Final link complete. Press R to retry",
-                _ => "WASD move   Space jump   Hold E to link   R retry"
+                LinkState.Ready when !IsInLinkRange => $"Walk to the stop line   |   Drone {LinkDistance:F1} m / {LinkReach:F1} m",
+                LinkState.Ready when MustReleaseLinkKey => "Release E, then hold it again to connect",
+                LinkState.Ready => "IN RANGE   |   Hold E to connect   |   R retry",
+                _ => "Airborne   |   R retry"
             };
             GUI.Label(new Rect(20, 20, 440, 28), prompt);
             GUI.Label(new Rect(20, 48, 240, 28), $"{Progress * HoldSeconds:F2} / {HoldSeconds:F2} s");
