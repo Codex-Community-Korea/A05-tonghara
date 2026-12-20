@@ -10,6 +10,7 @@ namespace Signa.Visual
         [SerializeField] Vector3 fallbackPort = new Vector3(.24f, 1.6f, .42f);
         DroneCrossing game;
         GrayboxRoute route;
+        Transform portAnchor;
         readonly Transform[] straps = new Transform[2], ports = new Transform[2];
         readonly CablePair cables = new CablePair();
         MeshRenderer display;
@@ -71,7 +72,11 @@ namespace Signa.Visual
             age = 0;
             retry = 0;
             if (next == State.Linked || next == State.Ready) sampled = false;
-            if (next == State.Ready) display.enabled = false;
+            if (next == State.Ready)
+            {
+                portAnchor = ports[0] = ports[1] = null;
+                display.enabled = false;
+            }
         }
 
         static Transform FindSocket(Transform root, string label)
@@ -89,12 +94,21 @@ namespace Signa.Visual
 
         void Resolve(Transform body)
         {
+            // The first drone stays alive when the player catches the receiver.
+            // Rebind both ends before the lookup throttle or any cable sampling.
+            if (portAnchor != game.DroneAnchor)
+            {
+                portAnchor = game.DroneAnchor;
+                ports[0] = ports[1] = null;
+                retry = 0;
+                sampled = false;
+            }
             if (retry-- > 0) return;
             retry = 20;
             if (!straps[0]) straps[0] = FindSocket(body,"HarnessL");
             if (!straps[1]) straps[1] = FindSocket(body,"HarnessR");
-            if (!ports[0]) ports[0] = FindSocket(game.DroneAnchor,"CablePortL");
-            if (!ports[1]) ports[1] = FindSocket(game.DroneAnchor,"CablePortR");
+            if (!ports[0]) ports[0] = FindSocket(portAnchor,"CablePortL");
+            if (!ports[1]) ports[1] = FindSocket(portAnchor,"CablePortR");
         }
 
         void LateUpdate()

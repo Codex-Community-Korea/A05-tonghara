@@ -80,7 +80,8 @@ namespace Signa.Visual
             }
             else if(type==1)
             {
-                V q=p-X*(w-.12f);
+                // Fit the cabinet between the west stair opening and the north rail.
+                V q=p-X*(w-.12f)+Z*1.03f;
                 Box(q+Y*.35f,.46f,.7f,.93f,Joint);
                 for(int j=-1;j<=1;j++)
                 {

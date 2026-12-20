@@ -25,6 +25,8 @@ namespace Signa.Visual
         int lastPanFrame = -1;
         float returnTime, startFov;
         Vector3 landing, previousFeet, previousIdeal, startOffset;
+        Vector3 departureDirection;
+        float crossingSeconds;
         Quaternion startRotation;
 
         public void Initialize(DroneCrossing source)
@@ -41,6 +43,8 @@ namespace Signa.Visual
             look.Reset(0f, DefaultPitch);
             clearance.Reset();
             linked = automatic = havePose = false;
+            departureDirection = Vector3.zero;
+            crossingSeconds = 0f;
             checkedWindow = false;
             windowAnchor = refugeStage = null;
             lastPanFrame = -1;
@@ -130,7 +134,13 @@ namespace Signa.Visual
             var feet = game.FeetPosition;
             var pivot = feet + Vector3.up * PivotHeight;
             var velocity = game.Velocity;
-            bool flying = game.State == Link.Linked;
+            bool training = route && route.isActiveAndEnabled &&
+                route.CurrentStage == GrayboxRoute.Stage.FirstCrossing;
+            // Keep one shot across the free fall. Retain the link flag even if
+            // mouse input cancelled framing, so the catch cannot take control back.
+            bool betweenDrones = linked && training && !game.HasTransferred &&
+                game.State == Link.Released && !game.IsGrounded;
+            bool flying = game.State == Link.Linked || betweenDrones;
             float seconds = game.Progress * game.HoldSeconds;
             float dt = Time.deltaTime;
             var manual = Quaternion.Euler(look.Pitch, look.Yaw, 0f);
@@ -143,6 +153,8 @@ namespace Signa.Visual
                 if (automatic)
                 {
                     returnTime = 0f;
+                    departureDirection = travel;
+                    crossingSeconds = seconds;
                     landing = FindLanding(feet, velocity);
                     startOffset = havePose ? previousIdeal - feet :
                         Vector3.up * PivotHeight + manual * new Vector3(Shoulder, 0f, -Arm);
@@ -162,6 +174,15 @@ namespace Signa.Visual
             float fov;
             if (automatic)
             {
+                // The receiver resets progress, turns across the roof, then stops.
+                // Preserve the outbound axis and timeline through all three changes.
+                if (training)
+                {
+                    crossingSeconds = betweenDrones || game.HasTransferred
+                        ? crossingSeconds + dt : seconds;
+                    seconds = crossingSeconds;
+                    velocity = departureDirection;
+                }
                 FlightFraming.Evaluate(seconds, feet, velocity, landing, out var eye, out var target, out var shotFov);
                 float t = Mathf.SmoothStep(0f, 1f, seconds / .205f);
                 ideal = Vector3.Lerp(feet + startOffset, eye, t);

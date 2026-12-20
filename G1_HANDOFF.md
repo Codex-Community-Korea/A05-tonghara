@@ -1,5 +1,7 @@
 # SIG:NA G1 전달 기록
 
+> 초기 프로토타입 개발 기록이다. 현재 CITY 0.6 조작과 진행은 [README](README.md)와 [도시 데모 안내](CITY_DEMO.md)를 따른다.
+
 2026-12-20 · 원준 G1 · gameplay/wonjun
 
 Unity 6000.7.1f1에서 NO-AI를 열고 Assets/Scenes/Main.unity를 재생한다.
