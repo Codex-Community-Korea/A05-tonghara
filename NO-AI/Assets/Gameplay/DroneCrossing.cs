@@ -23,6 +23,7 @@ namespace Signa
         public float LinkDistance => Vector3.Distance(DroneAnchor.position, Hand.position);
         public bool IsInLinkRange => LinkDistance <= LinkReach;
         public bool MustReleaseLinkKey => needsRelease;
+        public float StandingHandHeight => Hand.localPosition.y + player.skinWidth;
         public event Action<LinkState> StateChanged;
         public event Action Retried;
 
@@ -68,6 +69,12 @@ namespace Signa
             sun.transform.rotation = Quaternion.Euler(45, -35, 0);
             Retry();
             Physics.SyncTransforms();
+            if (route && route.enabled)
+            {
+                var outline = new GameObject("Link Range Outline");
+                outline.transform.SetParent(transform, false);
+                outline.AddComponent<LinkRangeOutline>().Initialize(this, route);
+            }
         }
 
         void LateUpdate()
