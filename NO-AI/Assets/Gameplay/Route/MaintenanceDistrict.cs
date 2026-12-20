@@ -4,7 +4,13 @@ namespace Signa
 {
     sealed class MaintenanceDistrict
     {
+        public enum Preparation { None, Tools, Power }
+
         public static readonly Vector3 LatchPosition = new(0, .45f, 15.8f);
+        public static readonly Vector3 FirstRelayPosition = new(-5.05f, .45f, 19.35f);
+        public static readonly Vector3 FirstRelayCheckpoint = new(-5.45f, .08f, 19.25f);
+        static readonly Vector3 ToolStation = new(-5.7f, -.56f, 11.7f);
+        static readonly Vector3 PowerStation = new(5.55f, 1.23f, 12.65f);
         public static readonly Vector3[] FilmingCheckpoints =
         {
             new(4.5f, -1.42f, 23.8f),
@@ -16,6 +22,9 @@ namespace Signa
         readonly Transform root;
         readonly GameObject[] terminals;
         readonly GameObject latch;
+        readonly GameObject tools;
+        readonly GameObject power;
+        readonly GameObject shortcut;
         float hold;
         bool holding;
 
@@ -24,6 +33,9 @@ namespace Signa
         public float LatchProgress => Mathf.Clamp01(hold / 1.25f);
         public bool LatchWindow => hold >= .65f && hold <= 1.05f;
         public bool MissedLatch { get; private set; }
+        public bool ToolsReady { get; private set; }
+        public bool PowerReady { get; private set; }
+        public bool Prepared => ToolsReady && PowerReady;
 
         public MaintenanceDistrict(GrayboxRoute route, bool filming)
         {
@@ -40,12 +52,25 @@ namespace Signa
             Steps("East return stairs", new Vector3(5.4f, .8f, 14.8f), Vector3.forward, .8f, 0, 4, 2.2f);
             Level("Maintenance junction", 0, 0, 17.05f, 13.8f, 1.8f);
             Level("Latch shelf", 0, 0, 15.8f, 4.8f, 2f);
-            Block("Latch shelf guard", new Vector3(0, .75f, 14.83f), new Vector3(4.8f, 1.5f, .16f), true, .38f);
+            Level("Relay return bridge", 0, 0, 14.43f, 2.2f, 1.08f);
+            shortcut = Block("Relay shortcut gate", new Vector3(0, .75f, 14.83f), new Vector3(2.2f, 1.5f, .16f), true, .35f);
+            Block("Left latch shelf guard", new Vector3(-1.75f, .75f, 14.83f), new Vector3(1.3f, 1.5f, .16f), true, .38f);
+            Block("Right latch shelf guard", new Vector3(1.75f, .75f, 14.83f), new Vector3(1.3f, 1.5f, .16f), true, .38f);
             Block("Stopped fan", new Vector3(0, 2.2f, 16.55f), new Vector3(2.4f, 1.1f, .35f), false, .28f);
             Block("West alley pipe", new Vector3(-6.9f, -.55f, 11.8f), new Vector3(.28f, .28f, 4.9f), false, .38f);
             Block("East rail", new Vector3(6.9f, 1.28f, 11.9f), new Vector3(.14f, .95f, 5.7f), true, .35f);
+            tools = Block("Tool locker", ToolStation, new Vector3(.95f, .88f, .65f), false, .3f);
+            power = Block("Manual power panel", PowerStation, new Vector3(.7f, .86f, .55f), false, .3f);
+            route.MakeSign("TOOLS", ToolStation + new Vector3(0, .62f, -.35f), root);
+            route.MakeSign("POWER", PowerStation + new Vector3(0, .62f, -.3f), root);
             latch = Block("Manual latch", LatchPosition, new Vector3(.65f, .9f, .55f), false, .34f);
             route.MakeSign("SERVICE  /  FAN", new Vector3(0, 2.25f, 16.32f), root);
+            Level("Relay alcove floor", -5.35f, 0, 19.1f, 3.25f, 2.75f);
+            Block("Relay alcove screen", new Vector3(-4.65f, 1.03f, 17.94f), new Vector3(1.92f, 2.06f, .25f), true, .31f);
+            Block("Relay alcove west wall", new Vector3(-6.93f, 1.03f, 19.18f), new Vector3(.18f, 2.06f, 2.5f), true, .37f);
+            Block("Relay alcove east wall", new Vector3(-3.83f, 1.03f, 19.18f), new Vector3(.18f, 2.06f, 2.5f), true, .36f);
+            Block("Relay alcove end wall", new Vector3(-5.35f, 1.03f, 20.38f), new Vector3(3.25f, 2.06f, .18f), true, .36f);
+            route.MakeSign("RELAY", new Vector3(-5.2f, 1.65f, 20.26f), root);
 
             if (!filming) return;
             Level("Records top landing", 9.5f, -1.5f, 23.7f, 1.1f, 2.1f);
@@ -66,7 +91,7 @@ namespace Signa
         public void ReadLatch(bool held, float dt, Vector3 feet, bool grounded)
         {
             NearLatch = grounded && Vector3.Distance(feet, LatchPosition) <= 1.45f;
-            if (Unlocked) return;
+            if (Unlocked || !Prepared) return;
             if (!NearLatch)
             {
                 ResetInput();
@@ -86,6 +111,26 @@ namespace Signa
                 if (Unlocked) latch.transform.localScale = new Vector3(.65f, .4f, .55f);
             }
         }
+
+        public Preparation Prepare(Vector3 feet, bool grounded)
+        {
+            if (!grounded) return Preparation.None;
+            if (Vector3.Distance(feet, ToolStation) <= 1.35f)
+            {
+                ToolsReady = true;
+                tools.transform.localScale = new Vector3(.95f, .38f, .65f);
+                return Preparation.Tools;
+            }
+            if (Vector3.Distance(feet, PowerStation) <= 1.35f)
+            {
+                PowerReady = true;
+                power.transform.localScale = new Vector3(.7f, .58f, .55f);
+                return Preparation.Power;
+            }
+            return Preparation.None;
+        }
+
+        public void OpenShortcut() => shortcut.SetActive(false);
 
         public bool TryActivate(int activeCount, Vector3 feet, bool grounded)
         {

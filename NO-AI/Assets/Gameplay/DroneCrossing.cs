@@ -222,7 +222,9 @@ namespace Signa
                 }
                 Vector3 pull = DroneAnchor.position - Hand.position;
                 player.Move(DroneAnchor == primaryAnchor ? pull : Vector3.ClampMagnitude(pull, 14f * dt));
-                handoff?.Track(isTraining && Progress >= WarningProgress, Hand.position, dt);
+                bool exposedCrossing = isTraining || (route && route.isActiveAndEnabled &&
+                    route.CurrentStage == GrayboxRoute.Stage.SecondCrossing);
+                handoff?.Track(exposedCrossing && Progress >= WarningProgress, Hand.position, dt);
                 return;
             }
 
