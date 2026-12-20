@@ -5,8 +5,8 @@ namespace Signa.Visual
 {
     internal sealed partial class VistaGeometry
     {
-        const int Brick=0x875e4e, Plaster=0x998f81, Linen=0xc0bca6, Petrol=0x325158;
-        const int Occupied=unchecked((int)0x99ebc58d);
+        const int Brick=0x534f4c, Plaster=0x697578, Linen=0xc0bca6, Petrol=0x325158;
+        const int Occupied=unchecked((int)0x68afc4bf);
 
         void Cistern(V foot,float r,int color)
         {
@@ -116,9 +116,9 @@ namespace Signa.Visual
             {
                 for(int j=-8;j<=8;j++)
                 {
-                    float z=81+layer*27+R(-7,8);
+                    float z=97+layer*27+R(-7,8);
                     float x=j*10.7f+R(-3,3),h=R(5,33)+layer*5;
-                    if(j==0 || j==1) h=R(2,13)+layer*3;
+                    if(j==0 || j==1) h=R(-10,5)+layer*3;
                     if(j==-2 && layer==1)h=49;
                     float w=R(6.9f,12);
                     V p=new V(x,h,z);
@@ -155,26 +155,26 @@ namespace Signa.Visual
             DistantBlocks();
             Flush("Skyline",emit);
             Flats(new V(-15.1f,14,11.2f),11,12,Plaster,0,true);
-            Flats(new V(20,21,13.6f),11,12,Brick,1,false);
+            Flats(new V(23,21,13.6f),11,12,Brick,1,false);
             Flush("Courtyard apartments",emit);
-            Flats(new V(-12.2f,5.4f,26),11,10,Brick,2,true);
-            Flats(new V(15.6f,8,34),10,9,Plaster,3,true);
+            Flats(new V(-16.4f,5.4f,26),11,10,Brick,2,true);
+            Flats(new V(21.8f,8,34),10,9,Plaster,3,true);
             Flush("Tenements",emit);
-            Flats(new V(-20,19,42),16,13,Slate,5,false);
-            Flats(new V(-5.25f,.6f,40),10.8f,11,Patina,4,true);
+            Flats(new V(-28,31,42),16,13,Slate,5,false);
+            Flats(new V(-13,-9.8f,44),10.8f,11,Patina,4,true);
             Flush("Low roofs",emit);
-            Flats(new V(-10,12.7f,59),12,14,Plaster,6,false);
-            Flats(new V(12.2f,3.8f,53),12,13,Brick,7,true);
+            Flats(new V(-24,12.7f,59),12,14,Plaster,6,false);
+            Flats(new V(22,-1,51),12,13,Brick,7,true);
             Flush("Market row",emit);
-            Flats(new V(28,26,56),13,14,Zinc,8,false);
-            Flats(new V(-34,29,60),12,16,Brick,9,false);
+            Flats(new V(33,34,56),13,14,Zinc,8,false);
+            Flats(new V(-40,29,60),12,16,Brick,9,false);
             Flush("North ridge",emit);
             // A lane recedes between the two sides of the district.
             Box(new V(2.9f,-39,56),5.3f,.43f,58,Tar);
             for(int j=0;j<16;j++) Box(new V(2.9f,-38.76f,30+j*3),.11f,.052f,1.52f,Putty);
-            Bundle(new V(-7.2f,4.3f,22),new V(-8.1f,8,14));
-            Bundle(new V(-6.7f,2.3f,28),new V(-3.7f,.62f,35));
-            Bundle(new V(10.9f,6,33),new V(8,4.38f,47));
+            Bundle(new V(-12,4.3f,22),new V(-8.1f,8,14));
+            Bundle(new V(-11.4f,2.3f,28),new V(-10,-9.8f,39));
+            Bundle(new V(18,6,33),new V(17,-1,47));
             Flanks();
             Flush("Lane",emit);
         }

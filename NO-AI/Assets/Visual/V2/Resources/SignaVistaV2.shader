@@ -75,12 +75,20 @@ Shader "Signa/VistaV2"
                 float lamp = i.paint.a;
                 float3 rgb = lerp(alloy,i.paint.rgb*(.85+.42*lamp),lamp);
                 // Reduced skylight at street level; keep lamps and V1 fog independent.
-                float depthShade = smoothstep(4,36,-i.ws.y);
+                float depthShade = smoothstep(1,29,-i.ws.y);
                 rgb *= 1-.36*depthShade*(1-lamp);
                 #if defined(FOG_EXP) || defined(FOG_EXP2) || defined(FOG_LINEAR)
-                    rgb = lerp(rgb,unity_FogColor.rgb,.21*depthShade);
+                    rgb = lerp(rgb,unity_FogColor.rgb,.74*depthShade);
                 #endif
                 UNITY_APPLY_FOG(i.fogCoord,rgb);
+                // Backlit metal, a warm central lens and a pale sky behind the aperture.
+                float3 delta = i.ws-float3(3.25,9.1,73);
+                float r2 = dot(delta.xy,delta.xy);
+                float inRing = 1-smoothstep(4.0,5.0,abs(delta.z));
+                rgb += inRing*(float3(.96,.88,.66)*exp2(-r2*.31)
+                      + float3(.24,.22,.18)*exp2(-r2*.037)
+                      + .12*lamp);
+                rgb += smoothstep(7,18,delta.z)*exp2(-r2*.0028)*float3(.18,.15,.11);
                 return half4(rgb,1);
             }
             ENDCG

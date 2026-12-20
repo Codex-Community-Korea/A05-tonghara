@@ -222,6 +222,7 @@ namespace Signa.Visual
             Threshold();
             Window();
             DerelictCabin();
+            RadioWindow();
             Group("Console");
             Box(0,-.614f,1.74f,.94f,.06f,.68f,Iron);
             Box(0,-.74f,1.74f,.88f,.215f,.669f,Ink);

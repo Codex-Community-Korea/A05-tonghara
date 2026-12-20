@@ -56,7 +56,7 @@ namespace Signa.Visual
                 Timber(new(-1.67f,2.074f+i*.188f,-19.312f),X*.51f+Y*R(-.032f,.043f),Y*.173f,Z*.048f,Shade(Bark,R(.76f,1.22f)),i<3);
             // A single door leaf hanging from its upper hinge, set back from the walking axis.
             V hingeTop=new(1.573f,4.45f,-19.217f);
-            V down=new(-.116f,-.992f,.026f),swing=V.Normalize(new V(-.32f,.062f,.945f));
+            V down=new(-.116f,-.992f,.026f),swing=V.Normalize(new V(-.147f,.049f,.988f));
             V face=V.Normalize(V.Cross(down,swing));
             V Door(float u,float v,float n=0)=>hingeTop+swing*u+down*v+face*n;
             for(int k=0;k<7;k++){

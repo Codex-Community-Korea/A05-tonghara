@@ -1,0 +1,112 @@
+using System;
+using V=UnityEngine.Vector3;
+
+namespace Signa.Visual
+{
+    internal sealed partial class VistaGeometry
+    {
+        const int Ice=unchecked((int)0xfff3fffe);
+        static readonly V hub = new V(0,0,0);
+        static readonly V focus = new V(3.25f,9.1f,73);
+        // Annular sectors with open internal seams and closed end plates.
+        void Arc(float ri,float ro,float z,float depth,int color,int count=192,float start=0,float span=Turn)
+        {
+            V o=hub+Z*z, e=Z*depth;
+            for(int i=0;i<count;i++)
+            {
+                V u=Ray(start+span*i/count), v=Ray(start+span*(i+1)/count);
+                V a=o+ri*u,b=o+ro*u,c=o+ro*v,d=o+ri*v;
+                Face(a,d,c,b,color); Face(a+e,b+e,c+e,d+e,color);
+                Face(b,c,c+e,b+e,color); Face(d,a,a+e,d+e,color);
+                if(span<Turn && i==0) Face(a,b,b+e,a+e,color);
+                if(span<Turn && i==count-1) Face(c,d,d+e,c+e,color);
+            }
+        }
+
+        void Gate()
+        {
+            Arc(21.1f,31,-1,6,Joint);
+            Arc(20.7f,22.6f,-2.6f,6,Iron);
+            Arc(21.2f,21.53f,-2.68f,.12f,Ice);
+            Arc(23,24.8f,-2,2,Ink);
+            Arc(24.7f,25.3f,-2.25f,2,Zinc);
+            Arc(30.9f,31.25f,1,1,Stone);
+            Arc(32.2f,32.39f,2,1,Iron);
+            for(int i=0;i<48;i++)
+            {
+                float a=i*Turn/48, t=Turn/48;
+                Arc(25.8f,31.4f,-2.35f,4,i%3==0?Zinc:Iron,5,a+.004f,t-.008f);
+                Arc(25.55f,32.95f,-3.25f,6,Joint,2,a-.012f,.024f);
+                Arc(26.8f,32.96f,-3.4f,.25f,Zinc,2,a-.004f,.008f);
+                Arc(26.4f,30.9f,-2.48f,.3f,Iron,4,a+.032f,.069f);
+                Arc(27.95f,30.38f,-2.56f,.25f,Joint,2,a+.072f,.018f);
+                Arc(30.66f,30.79f,-2.58f,.23f,Zinc,3,a+.041f,.056f);
+                for(int j=0;j<4;j++)
+                {
+                    Arc(23.28f,23.51f,-2.12f,.25f,Ice,1,a+j*t/4,t*.115f);
+                    Arc(26.3f+j*.36f,26.47f+j*.36f,-2.57f,.2f,Joint,2,a+.018f,.027f);
+                }
+                if(i%4==0) Arc(29,29.27f,-2.65f,.3f,Pearl,3,a+.055f,.042f);
+            }
+            Arc(14.55f,15.26f,.6f,1.6f,Joint);
+            Arc(14.49f,14.62f,.45f,.3f,Zinc);
+            for(int i=0;i<72;i++) Arc(15,15.97f,.35f,1.5f,Iron,2,i*Turn/72,.042f);
+            for(int k=-6;k<=6;k++)
+            {
+                float x=k*.72f, h=16.1f-1.34f*Math.Abs(k);
+                Box(hub+new V(x,2,-.85f),.415f,h*2,1.25f,Joint);
+                Box(hub+new V(x-.15f,2,-1.52f),.105f,h*2,.12f,Zinc);
+                float y=(float)Math.Sqrt(21.1f*21.1f-x*x);
+                Box(hub+new V(x,0,-.7f),.062f,2*y,.09f,Iron);
+            }
+            Arc(.01f,2.45f,-2.6f,1.1f,Joint,12);
+            Arc(.01f,1.35f,-2.79f,.32f,Ice,32);
+            Box(hub+new V(0,-10.9f,-2.14f),.15f,20,.18f,Ice);
+            // The gate stays fixed in world space. Preserve the approach and oblique views.
+            for(int i=0;i<points.Count;i++) points[i]=points[i]*.746f+focus;
+        }
+
+        // Only visual infrastructure below the playable routes.
+        void Viaduct(float x,float y,float z,float span,float depth)
+        {
+            V p=new V(x,y,z);
+            Box(p,span,1.05f,depth,Iron);
+            Box(p+Y*.56f,span+.18f,.16f,depth+.27f,Stone);
+            Box(p-Y*.65f,span,.29f,depth*.72f,Joint);
+            Box(p+Y*.79f-Z*(depth*.46f),span,.32f,.13f,Slate);
+            Box(p+Y*.79f+Z*(depth*.46f),span,.32f,.13f,Slate);
+            int count=(int)(span/10);
+            for(int j=0;j<count;j++)
+            {
+                V stem=p+X*(span*((j+.5f)/count-.5f));
+                Box(stem-Y*23,1.25f,45,depth*.51f,Slate);
+                Box(stem-Y*.96f,3.7f,.44f,depth*.81f,Iron);
+                Box(stem-Z*(depth*.5f)-Y*.04f,7,.063f,.09f,Pearl);
+            }
+        }
+
+        void Valley()
+        {
+            Viaduct(2,-4.7f,35.3f,50,2.8f);
+            Viaduct(5,-10.5f,57,56,2.1f);
+            Viaduct(-6,-17.6f,32,39,3.4f);
+            Viaduct(7,-21.4f,48,37,3);
+            for(int s=-1;s<=1;s+=2)
+            {
+                V center=new V(3+s*9,-12.2f,44);
+                Box(center,3.7f,.9f,29,Zinc);
+                Box(center-Y*.6f,2.8f,.49f,29,Joint);
+                for(int k=-1;k<=1;k++)
+                    Box(center+new V(0,-18,11*k),1.35f,35,1.15f,Slate);
+                Bundle(new V(s<0?-20:31,7,55),new V(3.25f+s*22,11,73));
+                Bundle(new V(s<0?-12:19,2,s<0?28:30),new V(2+s*12,-4.1f,35));
+                for(int i=0;i<4;i++)
+                {
+                    V mast=new V(3+s*(5+i*3),-16-i*1.7f,30+i*4);
+                    Box(mast-Y*16,.67f,32,.67f,Joint);
+                    Box(mast,.71f,.31f,.71f,Pearl);
+                }
+            }
+        }
+    }
+}

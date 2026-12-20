@@ -120,6 +120,10 @@ namespace Signa.Visual
                 } else node.SetPositionAndRotation(p,q);
             }
             paint.SetFloat("_Clock",Time.time);
+            // The warm change is visual only. G2 continues to own broadcast and dismissal.
+            float receive=shot==Shot.Opening && (!route || route.RadioVisible)
+                ? Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(1.64f,1.78f,elapsed)) : 0;
+            paint.SetFloat("_Receive",receive);
             paint.SetFloat("_Wave",wave);
             paint.SetFloat("_Locked",shot==Shot.Locked && final?1:0);
             if(!stage.gameObject.activeSelf) stage.gameObject.SetActive(true);

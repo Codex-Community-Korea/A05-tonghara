@@ -152,6 +152,10 @@ namespace Signa.Visual
 
         internal void Build(Action<string,VistaGeometry> emit)
         {
+            Gate();
+            Flush("01 | Far ring",emit);
+            Valley();
+            Flush("Viaducts",emit);
             Neighbourhood(emit);
         }
 
