@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.IO;
+using System.Linq;
 using Signa;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
@@ -9,23 +11,62 @@ using UnityEngine;
 public static class G2Smoke
 {
     const string Pending = "Signa.G2Smoke.Pending";
+    const string Filming = "Signa.G2Smoke.Filming";
+    const string MainScene = "Assets/Scenes/Main.unity";
 
-    public static void Run()
+    public static void Run() => Begin(true);
+    public static void RunPublic() => Begin(false);
+
+    static void Begin(bool filming)
     {
-        EditorSceneManager.OpenScene("Assets/Scenes/Main.unity");
+        EditorSceneManager.OpenScene(MainScene);
+        var route = UnityEngine.Object.FindAnyObjectByType<GrayboxRoute>();
+        Require(route.IsPublicDemo, "Main Inspector defaults to Public");
+        if (filming) SetFilming(route);
         SessionState.SetBool(Pending, true);
+        SessionState.SetBool(Filming, filming);
         EditorApplication.EnterPlaymode();
     }
 
-    public static void BuildWindows()
+    static void SetFilming(GrayboxRoute route)
     {
-        string location = Path.Combine("Build", "SignaRooftops", "SIGNA-Rooftops.exe");
+        var inspector = new SerializedObject(route);
+        inspector.FindProperty("playMode").enumValueIndex = (int)GrayboxRoute.SessionMode.Filming;
+        inspector.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    public static void BuildWindows() => Build(MainScene, "SignaCityDemo", "SIGNA-City-Demo.exe");
+
+    public static void BuildFilmingWindows()
+    {
+        string temporaryScene = AssetDatabase.GenerateUniqueAssetPath("Assets/Scenes/Main-Filming-Build.unity");
+        var scene = EditorSceneManager.OpenScene(MainScene);
+        SetFilming(UnityEngine.Object.FindAnyObjectByType<GrayboxRoute>());
+        if (!EditorSceneManager.SaveScene(scene, temporaryScene, true))
+            throw new IOException("Could not save the temporary filming scene");
+        try
+        {
+            Build(temporaryScene, "SignaCityFilm", "SIGNA-City-Film.exe", exit: false);
+        }
+        finally
+        {
+            EditorSceneManager.OpenScene(MainScene);
+            AssetDatabase.DeleteAsset(temporaryScene);
+        }
+        EditorApplication.Exit(0);
+    }
+
+    static void Build(string scene, string folder, string executable, bool exit = true)
+    {
+        string location = Path.Combine("Build", folder, executable);
         Directory.CreateDirectory(Path.GetDirectoryName(location));
         BuildReport report = BuildPipeline.BuildPlayer(
-            new[] { "Assets/Scenes/Main.unity" }, location,
+            new[] { scene }, location,
             BuildTarget.StandaloneWindows64, BuildOptions.None);
         Debug.Log($"G2 BUILD {report.summary.result} {Path.GetFullPath(location)}");
-        EditorApplication.Exit(report.summary.result == BuildResult.Succeeded ? 0 : 1);
+        if (report.summary.result != BuildResult.Succeeded)
+            throw new InvalidOperationException($"Build failed: {report.summary.result}");
+        if (exit) EditorApplication.Exit(0);
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -33,9 +74,39 @@ public static class G2Smoke
     {
         if (!SessionState.GetBool(Pending, false)) return;
         SessionState.EraseBool(Pending);
+        bool filming = SessionState.GetBool(Filming, false);
+        if (!filming)
+        {
+            UnityEngine.Object.FindAnyObjectByType<GrayboxRoute>().StartCoroutine(VerifyPublicAfterStart());
+            return;
+        }
+        Finish(() => RunRoute(true));
+    }
+
+    static IEnumerator VerifyPublicAfterStart()
+    {
+        yield return null;
+        yield return null;
+        Finish(() =>
+        {
+            var route = UnityEngine.Object.FindAnyObjectByType<GrayboxRoute>();
+            var radio = route.GetComponentInChildren<RouteRadio>();
+            Require(radio.CurrentClip && radio.CurrentClip.name == "Opening" && radio.IsVoicePlaying,
+                "Korean opening voice starts without input");
+            AudioSource[] channels = route.GetComponentsInChildren<AudioSource>();
+            AudioSource ambient = channels.Single(source => source.clip && source.clip.name == "AirWell");
+            AudioSource breath = channels.Single(source => source.clip && source.clip.name == "Breath841");
+            Require(ambient.volume < .1f && breath.mute && !breath.isPlaying,
+                "opening ducks V7 ambience and keeps the notebook breath hidden");
+            RunRoute(false);
+        });
+    }
+
+    static void Finish(Action test)
+    {
         try
         {
-            RunRoute();
+            test();
             EditorApplication.Exit(0);
         }
         catch (Exception error)
@@ -45,10 +116,14 @@ public static class G2Smoke
         }
     }
 
-    static void RunRoute()
+    static void RunRoute(bool filming)
     {
         var route = UnityEngine.Object.FindAnyObjectByType<GrayboxRoute>();
         var crossing = route.GetComponent<DroneCrossing>();
+        Require(route.IsPublicDemo != filming, "requested Inspector mode is active");
+        foreach (string clip in new[] { "Opening", "Maintenance", "Confirmed", "Crossing" })
+            Require(Resources.Load<AudioClip>("SignaRadio/" + clip)?.length > 1,
+                $"Korean radio clip {clip} is included");
         var outline = crossing.GetComponentInChildren<LinkRangeOutline>();
         outline.Refresh();
         Require(!outline.IsVisible, "range outline hidden at the safe spawn");
@@ -61,10 +136,11 @@ public static class G2Smoke
             rooftops.Find("Records Building/RecordsRoofArtAnchor"), "V1 roof anchors exist");
         const float dt = .01f;
 
-        void Step(bool held = false, Vector2 move = default, bool interact = false, bool retry = false)
+        void Step(bool held = false, Vector2 move = default, bool interact = false, bool retry = false,
+            bool replay = false)
         {
             crossing.Tick(move, false, held, retry, dt);
-            route.Advance(interact);
+            route.Advance(interact, held, replay, dt);
         }
 
         void Hold(int steps)
@@ -89,12 +165,31 @@ public static class G2Smoke
             throw new InvalidOperationException($"Walking to {target} timed out at {crossing.FeetPosition}");
         }
 
+        void FallsBackTo(Vector3 checkpoint, Vector2 direction, int relayCount)
+        {
+            bool falling = false;
+            for (int i = 0; i < 280; i++)
+            {
+                Step(move: direction);
+                falling |= crossing.FeetPosition.y < checkpoint.y - .5f;
+                if (falling && crossing.FeetPosition == checkpoint)
+                {
+                    Require(route.RelaysActivated == relayCount, $"fall returns to relay {relayCount} with progress intact");
+                    return;
+                }
+            }
+            throw new InvalidOperationException($"Fall did not recover at relay {relayCount}: {crossing.FeetPosition}");
+        }
+
         Require(!route.CanLink && route.RadioVisible &&
             route.CurrentStage == GrayboxRoute.Stage.StartRoom &&
             crossing.FeetPosition == GrayboxRoute.StartSpawn,
             $"spawn in separate safe start room with a radio prompt ({route.CurrentStage}, {crossing.FeetPosition})");
         Step(interact: true);
         Require(!route.RadioVisible && !route.CanLink, "radio acknowledgement leaves room safe");
+        Step(replay: true);
+        Require(route.GetComponentInChildren<RouteRadio>().CurrentClip.name == "Opening",
+            "T replay starts the same Korean opening clip");
         WalkTo(new Vector2(0, -15));
         Require(route.CurrentStage == GrayboxRoute.Stage.Courtyard && crossing.IsGrounded && !route.CanLink,
             "walk from start room into the enclosed courtyard");
@@ -157,6 +252,37 @@ public static class G2Smoke
         Require(route.CurrentStage == GrayboxRoute.Stage.Relay, "first landing exposes relay");
         WalkTo(new Vector2(0, 12));
         Step(interact: true);
+        Require(route.RelaysActivated == 0 && !route.ServiceLatchOpen, "first relay remains locked before the service latch");
+        WalkTo(new Vector2(0, 10.6f));
+        WalkTo(new Vector2(-5.5f, 10.6f));
+        Require(crossing.FeetPosition.y < -.7f && crossing.IsGrounded, "west stairs lead to the low alley");
+        WalkTo(new Vector2(-5.5f, 17));
+        WalkTo(new Vector2(0, 17));
+        WalkTo(new Vector2(0, 15.8f));
+        Hold(25);
+        Release(1);
+        Require(!route.ServiceLatchOpen && route.RelaysActivated == 0, "early latch release fails");
+        Hold(82);
+        Release(1);
+        Require(route.ServiceLatchOpen, "timed retry immediately opens the service latch");
+        WalkTo(new Vector2(0, 17));
+        WalkTo(new Vector2(5.4f, 17));
+        WalkTo(new Vector2(5.4f, 12));
+        Require(crossing.FeetPosition.y > .65f && crossing.IsGrounded, "east maintenance deck reaches the same junction");
+        WalkTo(new Vector2(5.4f, 10.6f));
+        WalkTo(new Vector2(0, 10.6f));
+        WalkTo(new Vector2(0, 12));
+        Step(interact: true);
+        if (!filming)
+        {
+            Require(route.CurrentStage == GrayboxRoute.Stage.PublicComplete && route.RelaysActivated == 1 &&
+                !route.CanLink && !route.IsFinalAttempt, "public demo ends at the first relay without the reveal");
+            Step(retry: true);
+            Step(interact: true);
+            Require(route.RelaysActivated == 1 && route.CurrentStage == GrayboxRoute.Stage.PublicComplete,
+                "public completion is not repeated on retry or interaction");
+            return;
+        }
         Require(route.CurrentStage == GrayboxRoute.Stage.SecondCrossing, "F activates relay checkpoint");
         Step(held: true, retry: true);
         Require(crossing.FeetPosition == new Vector3(0, .08f, 11), "R returns to active relay");
@@ -173,26 +299,65 @@ public static class G2Smoke
         Require(crossing.State == DroneCrossing.LinkState.Recalled, "second crossing overhold recalls");
         Step(retry: true);
 
-        void ReachNotebook()
+        Step();
+        outline.Refresh();
+        Require(outline.IsVisible && outline.HorizontalRadius > 2, "relay rooftop uses its own link outline");
+        Hold(125);
+        Require(crossing.Velocity.x > 0 && crossing.Velocity.z > 0, "second E link flies diagonally");
+        Release(95);
+        Require(route.CurrentStage == GrayboxRoute.Stage.DistrictRelays, "release lands at records platform");
+        WalkTo(new Vector2(6, 26));
+        Step(interact: true);
+        Require(route.RelaysActivated == 1 && !route.CanLink, "notebook and final link stay locked after one relay");
+        WalkTo(new Vector2(9.7f, 27.5f));
+        Step(interact: true);
+        Require(route.RelaysActivated == 1, "interacting with relay four out of order has no effect");
+        WalkTo(new Vector2(8.6f, 27.5f));
+        WalkTo(new Vector2(4.5f, 23.8f));
+        Step(interact: true);
+        Require(route.RelaysActivated == 2, "records relay activates second");
+        Step(retry: true);
+        Require(crossing.FeetPosition == new Vector3(4.5f, -1.42f, 23.8f), "R returns to the records relay");
+        FallsBackTo(new Vector3(4.5f, -1.42f, 23.8f), Vector2.down, 2);
+        WalkTo(new Vector2(9.55f, 23.7f));
+        WalkTo(new Vector2(13, 23.7f));
+        WalkTo(new Vector2(13, 25));
+        Step(interact: true);
+        Require(route.RelaysActivated == 3, "alley lamp relay activates third");
+        Step(retry: true);
+        Require(crossing.FeetPosition == new Vector3(13, -2.42f, 25), "R returns to the alley relay");
+        FallsBackTo(new Vector3(13, -2.42f, 25), Vector2.right, 3);
+        WalkTo(new Vector2(13, 27.1f));
+        WalkTo(new Vector2(9.7f, 27.1f));
+        Require(crossing.FeetPosition.y > -1.7f, "short stairs reach the rooftop junction");
+        WalkTo(new Vector2(9.7f, 29.65f));
+        WalkTo(new Vector2(13, 29.65f));
+        Require(crossing.FeetPosition.y < -2.25f, "street-end stairs connect the same junction to the alley");
+        WalkTo(new Vector2(9.7f, 29.65f));
+        WalkTo(new Vector2(9.7f, 27.5f));
+        Step(interact: true);
+        Require(route.RelaysActivated == 4 && route.CurrentStage == GrayboxRoute.Stage.Notebook,
+            "fourth relay unlocks the notebook");
+        FallsBackTo(new Vector3(9.7f, -1.42f, 27.5f), Vector2.up, 4);
+
+        void ArmNotebook()
         {
-            Step();
-            Hold(125);
-            Require(crossing.Velocity.x > 0 && crossing.Velocity.z > 0, "second E link flies diagonally");
-            Release(95);
-            Require(route.CurrentStage == GrayboxRoute.Stage.Notebook, "release lands at notebook platform");
             WalkTo(new Vector2(6, 26));
             Step(interact: true);
             Require(route.IsFinalAttempt, "F confirms notebook and arms final link");
         }
 
-        ReachNotebook();
+        ArmNotebook();
+        outline.Refresh();
+        Require(outline.IsVisible && outline.HorizontalRadius > 2, "records rooftop uses its own link outline");
         Hold(100);
         Release(75);
         Require(route.IsFinalAttempt && crossing.State == DroneCrossing.LinkState.Ready,
             "early final release permits another attempt");
         Step(retry: true);
-        Require(route.CurrentStage == GrayboxRoute.Stage.SecondCrossing, "R clears final authorization at relay");
-        ReachNotebook();
+        Require(route.CurrentStage == GrayboxRoute.Stage.Notebook && route.RelaysActivated == 4,
+            "R preserves four relays and clears final authorization");
+        ArmNotebook();
         Hold(199);
         Require(crossing.State == DroneCrossing.LinkState.Linked, "final remains linked before 2 s");
         Hold(2);
