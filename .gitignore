@@ -1,0 +1,24 @@
+# Unity generated files
+/NO-AI/[Ll]ibrary/
+/NO-AI/[Tt]emp/
+/NO-AI/[Oo]bj/
+/NO-AI/[Bb]uild/
+/NO-AI/[Bb]uilds/
+/NO-AI/[Ll]ogs/
+/NO-AI/[Uu]ser[Ss]ettings/
+/NO-AI/[Mm]emoryCaptures/
+/NO-AI/[Rr]ecordings/
+*.csproj
+*.sln
+*.slnx
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+.vs/
+
+# Local secrets
+.env
+.env.*
+!.env.example

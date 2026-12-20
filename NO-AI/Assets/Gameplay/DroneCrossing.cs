@@ -1,0 +1,188 @@
+using System;
+using UnityEngine;
+
+namespace Signa
+{
+    public sealed class DroneCrossing : MonoBehaviour
+    {
+        public enum LinkState { Ready, Linked, Released, Recalled, FinalLinked }
+        public const float WarningProgress = .75f;
+
+        [SerializeField, Min(.01f)] float holdSeconds = 2f;
+        [SerializeField] GameObject worldArt;
+        [SerializeField] GameObject droneSkin;
+        public float HoldSeconds => Mathf.Max(.01f, holdSeconds);
+        public LinkState State { get; private set; }
+        public float Progress { get; private set; }
+        public Transform Hand { get; private set; }
+        public Transform DroneAnchor { get; private set; }
+        public Vector3 Velocity { get; private set; }
+        public bool IsGrounded => player.isGrounded;
+        public event Action<LinkState> StateChanged;
+
+        static readonly Vector3 DefaultSpawn = new(0, 2, -2);
+        Vector3 checkpoint = DefaultSpawn;
+        Vector3 droneStart = new(0, 3.7f, 0);
+        Vector3 droneVelocity = Vector3.forward * 6f;
+        CharacterController player;
+        Camera view;
+        double linkedSeconds;
+        float trip;
+        bool needsRelease;
+        bool finalArmed;
+
+        void Awake()
+        {
+            MakePlatform("Departure", new Vector3(0, 1.75f, -2), new Vector3(5, .5f, 5));
+            MakePlatform("Landing", new Vector3(0, -.25f, 11), new Vector3(6, .5f, 6));
+            player = new GameObject("Player").AddComponent<CharacterController>();
+            player.height = 1.8f;
+            player.radius = .32f;
+            player.center = Vector3.up * .9f;
+            Hand = new GameObject("Hand").transform;
+            Hand.SetParent(player.transform, false);
+            Hand.localPosition = Vector3.up * 1.25f;
+            DroneAnchor = new GameObject("Drone Anchor").transform;
+            DroneAnchor.SetParent(transform, false);
+            DroneAnchor.position = droneStart;
+            Instantiate(worldArt, transform);
+            Instantiate(droneSkin, DroneAnchor, false);
+            view = new GameObject("Main Camera").AddComponent<Camera>();
+            view.tag = "MainCamera";
+            view.gameObject.AddComponent<AudioListener>();
+            view.fieldOfView = 65;
+            Light sun = new GameObject("Prototype Sun").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.transform.rotation = Quaternion.Euler(45, -35, 0);
+            Retry();
+            Physics.SyncTransforms();
+        }
+
+        void LateUpdate()
+        {
+            view.transform.SetPositionAndRotation(
+                player.transform.position + new Vector3(0, 1.1f, -.85f),
+                Quaternion.Euler(8, 0, 0));
+        }
+
+        void Update() => Tick(
+            new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")),
+            Input.GetKeyDown(KeyCode.Space), Input.GetKey(KeyCode.E),
+            Input.GetKeyDown(KeyCode.R), Time.deltaTime);
+
+        public void SetCheckpoint(Vector3 feetPosition) => checkpoint = feetPosition;
+        public void SetFinalArmed(bool armed) => finalArmed = armed;
+
+        public bool TrySetDronePath(Vector3 anchorStart, Vector3 anchorVelocity)
+        {
+            if (State != LinkState.Ready) return false;
+            droneStart = anchorStart;
+            droneVelocity = anchorVelocity;
+            DroneAnchor.position = anchorStart;
+            return true;
+        }
+
+        public void Retry()
+        {
+            player.enabled = false;
+            player.transform.position = checkpoint;
+            player.enabled = true;
+            DroneAnchor.position = droneStart;
+            Velocity = Vector3.zero;
+            linkedSeconds = 0;
+            Progress = 0;
+            trip = 0;
+            needsRelease = true;
+            SetState(LinkState.Ready);
+        }
+
+        public void Tick(Vector2 move, bool jump, bool held, bool retry, float dt)
+        {
+            if (retry || player.transform.position.y < -6)
+            {
+                Retry();
+                return;
+            }
+
+            if (State is LinkState.Recalled or LinkState.FinalLinked)
+                return;
+
+            if (!held)
+                needsRelease = false;
+
+            if (State == LinkState.Ready && held && !needsRelease &&
+                Vector3.Distance(DroneAnchor.position, Hand.position) <= 2.2f)
+            {
+                trip = 0;
+                linkedSeconds = 0;
+                SetState(LinkState.Linked);
+            }
+
+            if (State == LinkState.Linked && !held)
+                SetState(LinkState.Released);
+
+            if (State == LinkState.Linked)
+            {
+                linkedSeconds += dt;
+                float limit = HoldSeconds;
+                Progress = Mathf.Clamp01((float)(linkedSeconds / limit));
+                if (linkedSeconds >= limit)
+                {
+                    SetState(finalArmed ? LinkState.FinalLinked : LinkState.Recalled);
+                    return;
+                }
+                trip += dt;
+                Velocity = droneVelocity;
+                DroneAnchor.position = droneStart + Velocity * trip;
+                player.Move(DroneAnchor.position - Hand.position);
+                return;
+            }
+
+            bool grounded = player.isGrounded;
+            Vector3 steering = new Vector3(move.x, 0, move.y);
+            Vector3 planar = Vector3.ClampMagnitude(steering, 1) * 4f;
+            if (State == LinkState.Released && !grounded)
+                planar = new Vector3(Velocity.x, 0, Velocity.z);
+            float vertical = grounded ? (jump ? 5f : -2f) : Velocity.y - 16f * dt;
+            Velocity = planar + Vector3.up * vertical;
+            player.Move(Velocity * dt);
+
+            if (State == LinkState.Released && player.isGrounded)
+            {
+                DroneAnchor.position = droneStart;
+                Progress = 0;
+                needsRelease = held;
+                SetState(LinkState.Ready);
+            }
+        }
+
+        void SetState(LinkState state)
+        {
+            if (State == state) return;
+            State = state;
+            StateChanged?.Invoke(state);
+        }
+
+        static void MakePlatform(string label, Vector3 position, Vector3 scale)
+        {
+            GameObject platform = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            platform.name = label;
+            platform.transform.position = position;
+            platform.transform.localScale = scale;
+        }
+
+        void OnGUI()
+        {
+            string prompt = State switch
+            {
+                LinkState.Linked => Progress >= WarningProgress ? "Release E now" : $"Release E before {HoldSeconds:F2} seconds",
+                LinkState.Recalled => "Recalled. Press R to retry",
+                LinkState.FinalLinked => "Final link complete. Press R to retry",
+                _ => "WASD move   Space jump   Hold E to link   R retry"
+            };
+            GUI.Label(new Rect(20, 20, 440, 28), prompt);
+            GUI.Label(new Rect(20, 48, 240, 28), $"{Progress * HoldSeconds:F2} / {HoldSeconds:F2} s");
+        }
+    }
+}
+
