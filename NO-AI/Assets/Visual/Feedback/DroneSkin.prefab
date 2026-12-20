@@ -8,6 +8,7 @@ GameObject:
   - component: {fileID: 200}
   - component: {fileID: 301}
   - component: {fileID: 302}
+  - component: {fileID: 404}
   m_Layer: 0
   m_Name: DroneSkin
   m_TagString: Untagged
@@ -18,8 +19,8 @@ Transform:
   m_GameObject: {fileID: 100}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: .2, z: 0}
-  m_LocalScale: {x: 1.6, y: .4, z: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 0}
 --- !u!33 &301
@@ -29,6 +30,13 @@ MeshFilter:
 --- !u!23 &302
 MeshRenderer:
   m_GameObject: {fileID: 100}
-  m_Enabled: 1
+  m_Enabled: 0
   m_Materials:
-  - {fileID: 10303, guid: 0000000000000000f000000000000000, type: 0}
+  - {fileID: 2100000, guid: f20028367caf48a09802b0bf660e81b4, type: 2}
+--- !u!114 &404
+MonoBehaviour:
+  m_GameObject: {fileID: 100}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: aadfb80767354c0ba4bd6b68628c2920, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:

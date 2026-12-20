@@ -6,6 +6,11 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 200}
+  - component: {fileID: 401}
+  - component: {fileID: 406}
+  - component: {fileID: 405}
+  - component: {fileID: 407}
+  - component: {fileID: 402}
   m_Layer: 0
   m_Name: WorldArt
   m_TagString: Untagged
@@ -20,3 +25,41 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 0}
+--- !u!114 &401
+MonoBehaviour:
+  m_GameObject: {fileID: 100}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: 48ebb145e9f0401da6ca1a11dec2d980, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  skyShader: {fileID: 4800000, guid: c1375219a3cf46889027561912fb7e82, type: 3}
+  deckShader: {fileID: 4800000, guid: 9ec91a7c59b54b5aa537200e0a162729, type: 3}
+  density: 0.013
+--- !u!114 &406
+MonoBehaviour:
+  m_GameObject: {fileID: 100}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: 68136fbb0d9a485db91fc0ee5303a8d3, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+--- !u!114 &405
+MonoBehaviour:
+  m_GameObject: {fileID: 100}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: b386532c69854e7c8f9e7b01033bb17f, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+--- !u!114 &407
+MonoBehaviour:
+  m_GameObject: {fileID: 100}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: 32cbddf3287e4df6b48bf342ba5cd8f4, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+--- !u!114 &402
+MonoBehaviour:
+  m_GameObject: {fileID: 100}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: a23f146ef9c0486785627f57c4f44179, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
