@@ -430,7 +430,7 @@ namespace Signa
                 Stage.StartRoom => RadioVisible
                     ? "녹지 구조실 · 무전을 들으며 안뜰로 이동하세요."
                     : "녹지 구조실 · 안뜰에서 나갈 길을 살펴보세요.",
-                Stage.Courtyard => "안뜰 · 창가와 화분 살피기 [F]  /  둘러보기 [마우스 오른쪽 드래그]",
+                Stage.Courtyard => "안뜰 · 창가와 화분 살피기 [F]  /  둘러보기 [클릭 후 마우스 이동] · 해제 [Esc]",
                 Stage.Approach => practiceResult ?? "안전 통로 · [E]를 누르고 놓아 경고 시점을 연습할 수 있습니다.",
                 Stage.FirstCrossing => "정지선이 청록색이면 [E]를 누르고 건너편 지붕을 보며 놓으세요.",
                 Stage.Relay when district.Unlocked => "잠금 해제. 중계기로 돌아가 [F]로 송신하세요.",

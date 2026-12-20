@@ -32,6 +32,7 @@ namespace Signa
         Vector3 droneStart = new(0, 3.7f, 0);
         Vector3 droneVelocity = Vector3.forward * 6f;
         CharacterController player;
+        Camera view;
         Signa.Visual.SignaCamera cameraRig;
         GrayboxRoute route;
         double linkedSeconds;
@@ -58,7 +59,7 @@ namespace Signa
             DroneAnchor.position = droneStart;
             Instantiate(worldArt, transform);
             Instantiate(droneSkin, DroneAnchor, false);
-            var view = new GameObject("Main Camera").AddComponent<Camera>();
+            view = new GameObject("Main Camera").AddComponent<Camera>();
             view.tag = "MainCamera";
             view.gameObject.AddComponent<AudioListener>();
             view.fieldOfView = 65;
