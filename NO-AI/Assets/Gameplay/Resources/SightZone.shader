@@ -18,7 +18,8 @@ SubShader {
  float x=abs(i.uv.x-.5)*2/max(.001,y);
  float edge=smoothstep(.976,.992,max(x,y));
  float scan=smoothstep(.965,1,frac(y-_Time.y*.52));
- return float4(1,lerp(.57,.035,_Alert),.045,.16+edge*.55+scan*.15+_Alert*.15);
+ float3 tone=lerp(float3(.87,.945,1),float3(1,.48,.048),smoothstep(0,.94,_Alert));
+ return float4(tone,.085+edge*.45+scan*.11+_Alert*.12);
  }
  ENDCG
  }

@@ -23,6 +23,7 @@ float4 frag(v2f_img i):SV_Target {
  c=lerp(l.xxx,c,.77+.23*accent);
  c=c*float3(.97,1,1.02)+float3(.006,.013,.016)*(1-l)+halo*.029;
  c*=1-.36*dot(p-.5,p-.5);
+ c=lerp(tex2D(_MainTex,p).rgb,c,.48);
  float2 edge=abs(p*2-1);
  float mask=smoothstep(.53,1.03,max(edge.x,edge.y));
  c=lerp(c,float3(.82,.012,.006),mask*_Threat*.82);

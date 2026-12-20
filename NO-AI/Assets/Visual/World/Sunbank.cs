@@ -43,7 +43,7 @@ namespace Signa.Visual
                 garden.Understory();
                 if(glade)garden.GladeDetail();
                 garden.ForestDepth();
-                if(glade){garden.TrailDetail();garden.GladeSignal();}
+                if(glade){garden.TrailDetail();garden.GladeSignal();garden.PathFringe();}
                 mesh=garden.Finish();
             } else mesh=garden.Build();
             paint = new Material(shader);
@@ -131,6 +131,22 @@ namespace Signa.Visual
             void Leaf(V root,V span,float width,int color)
             {
                 V half=V.Cross(span,V.up).normalized*width;
+                if(width>.038f && root.z>6 && root.z<16){
+                    // Rounded shoulders fold down around a raised leaf axis.
+                    int first=xyz.Count;
+                    float lean=.16f*Mathf.Sin(root.x*11+root.y*8);
+                    V shoulder=root+span*.31f+Up*width*.31f;
+                    V edge=root+span*.69f+Up*width*.16f+half*lean;
+                    Point(root,color);
+                    Point(shoulder-half*.76f,color,42);
+                    Point(edge-half*.54f,color,113);
+                    Point(root+span+half*(lean*1.6f),color,166);
+                    Point(edge+half*.43f,color,113);
+                    Point(shoulder+half*.72f,color,42);
+                    Point(root+span*.44f+Up*width*.59f,color,66);
+                    for(int k=0;k<6;k++){faces.Add(first+k);faces.Add(first+(k+1)%6);faces.Add(first+6);}
+                    return;
+                }
                 V mid=root+.46f*span+V.up*(.13f*span.magnitude);
                 int n=xyz.Count;
                 Point(root,color); Point(mid-half,color,80);
@@ -160,16 +176,20 @@ namespace Signa.Visual
             }
             void Tree(V root,float h,int s,bool near)
             {
-                V joint=root+new V(-s*.048f,.35f,.02f)*h;
-                V fork=joint+new V(s*.054f,.29f,-.04f)*h;
-                V crown=fork+new V(-s*.16f,.36f,.025f)*h;
+                float phase=root.z*1.37f+root.x*.79f;
+                float bow=Mathf.Sin(phase), turn=Mathf.Cos(phase*1.83f);
+                V joint=root+new V(-s*(.039f+.026f*bow),.35f+.057f*turn,.041f*turn)*h;
+                V fork=joint+new V(s*(.048f+.039f*turn),.29f-.036f*bow,-.035f+.034f*bow)*h;
+                V crown=fork+new V(-s*(.14f+.068f*turn),.36f,.067f*bow)*h;
                 bool avenue=near && root.z>21;
                 int wood=avenue?0x292a28:Bark;
-                Limb(root,joint,h*.042f,h*.027f,wood);
+                V ankle=V.Lerp(root,joint,.38f)+new V(.072f*turn,0,.087f*bow);
+                Limb(root,ankle,h*(.043f+.005f*bow),h*.035f,wood);
+                Limb(ankle,joint,h*.035f,h*.027f,wood);
                 Limb(joint,fork,h*.027f,h*.019f,wood);
                 Limb(fork,crown,h*.019f,.018f,wood);
                 for(int j=0;j<(near?13:7);j++){
-                    float angle=j*2.4f+R(-.33f,.33f);
+                    float angle=phase+j*2.4f+R(-.33f,.33f);
                     V origin=j<4?V.Lerp(joint,fork,R(.24f,.93f)):V.Lerp(fork,crown,R(.03f,.91f));
                     V dir=new V(Mathf.Sin(angle),R(.18f,.77f),Mathf.Cos(angle));
                     V elbow=origin+dir*h*.15f;
@@ -328,33 +348,49 @@ namespace Signa.Visual
                 for(int i=0;i<count;i++){
                     float a=i*2.4f+R(-.28f,.28f);
                     V dir=new V(Mathf.Cos(a),0,Mathf.Sin(a));
-                    V root=p+dir*R(.012f,.085f);
-                    V tip=root+(Up*R(.44f,1.15f)+dir*R(.15f,.63f))*size;
-                    V w=V.Cross(Up,dir)*R(.009f,.021f);
-                    V mid=V.Lerp(root,tip,.55f)+Up*.11f*size;
-                    Facet(root-w,root+w,mid+w*.67f,0x3c5034,0,0,65);
-                    Facet(root-w,mid+w*.67f,mid-w*.67f,0x495b3c,0,65,65);
-                    Facet(mid-w*.67f,mid+w*.67f,tip,i%5==0?0xb6a36a:0x879158,65,65,204);
+                    V root=p+dir*R(.012f,.085f)-Up*.025f;
+                    float h=R(.44f,1.15f)*size, bend=R(.15f,.63f)*size;
+                    float width=R(.009f,.021f);
+                    // Keep the random stream stable when thinning the distant verge.
+                    if((p.x>4 || p.x< -9.8f || p.z<3) && i%3==1)continue;
+                    V side=V.Cross(Up,dir);
+                    float curl=Mathf.Sin(p.z*3.7f+a);
+                    V tip=root+Up*h+dir*bend;
+                    V w=side*(Mathf.Min(.014f,width)*(.72f+.15f*curl));
+                    V knee=root+Up*(h*.53f)+dir*(bend*.14f);
+                    V arc=root+Up*(h*(.88f+.14f*curl))+dir*(bend*.49f)+side*(.025f*curl);
+                    V twist=w*.48f+dir*(.004f*curl);
+                    int n=xyz.Count;
+                    int stem=i%3==1?0x485833:0x39492c;
+                    int light=i%5==0?0x988750:i%2==0?0x7e8b4d:0x60763f;
+                    Point(root-w,0x292f1d); Point(root+w,0x292f1d);
+                    Point(knee-w*.87f,stem,35); Point(knee+w*.87f,stem,35);
+                    Point(arc-twist,light,102); Point(arc+twist,light,102);
+                    Point(tip,light,190);
+                    for(int k=0;k<5;k++){
+                        faces.Add(n+k);faces.Add(n+k+1+k%2);faces.Add(n+k+2-k%2);
+                    }
                 }
             }
             void Fern(V p,V outwards,float size)
             {
                 V along=V.Cross(Up,outwards);
                 for(int j=0;j<5;j++){
-                    float angle=(j-2f)*.6f+R(-.15f,.15f);
+                    float angle=(j-2f)*.57f+.16f*Mathf.Sin(p.x*3.1f+p.z)+R(-.15f,.15f);
                     V d=outwards*Mathf.Cos(angle)+along*Mathf.Sin(angle);
                     V cross=V.Cross(Up,d);
                     float len=size*R(.6f,1.15f);
                     V old=p;
                     for(int i=1;i<=9;i++){
                         float t=i/9f;
-                        V mid=p+(d*(t*.82f)+Up*(t*(1.52f-t*1.34f)))*len;
+                        float curl=.16f*Mathf.Sin(p.z*2.8f+j*2.27f);
+                        V mid=p+(d*(t*.82f)+cross*(curl*t*t)+Up*(t*(1.52f-t*(1.34f+curl))))*len;
                         byte w=(byte)(t*145);
                         Facet(old-cross*.007f,old+cross*.007f,mid+cross*.006f,0x8b9156,(byte)(w-16),(byte)(w-16),w);
                         Facet(old-cross*.007f,mid+cross*.006f,mid-cross*.006f,0x8b9156,(byte)(w-16),w,w);
                         for(int sign=-1;sign<=1;sign+=2){
-                            V end=mid+(cross*(sign*(.18f-.14f*t))+d*.098f+Up*(.09f-.14f*t))*len;
-                            V side=(d+Up*(1.52f-2.68f*t))*(len*.037f);
+                            V end=mid+(cross*(sign*(.17f-.13f*t))+d*(.086f+.017f*sign)+Up*(.069f-.14f*t))*len;
+                            V side=(d+Up*(1.52f-2.68f*t))*(len*.027f);
                             Facet(mid-side,mid+side,end,j%3==0?0x829853:0x55753e,w,w,(byte)(w+14));
                         }
                         old=mid;
@@ -440,7 +476,7 @@ namespace Signa.Visual
                 V knee=basePoint+Up*height*.63f+new V(R(-.27f,.27f),0,R(-.28f,.28f));
                 Limb(basePoint,knee,.23f,.117f,Bark);
                 for(int i=0;i<6;i++){
-                    float a=i*2.4f;
+                    float a=i*2.4f+basePoint.z*.63f;
                     V d=new V(Mathf.Sin(a),0,Mathf.Cos(a));
                     V tip=knee+Up*(height*R(.24f,.48f))+d*R(.64f,1.39f);
                     Limb(knee,tip,.088f,.017f,Bark);
@@ -488,13 +524,31 @@ namespace Signa.Visual
                     Quad(p+u,p-v,p-u,rib,0x716044);
                 }
             }
+            // Keep both existing beds on the north rail. Compress depth only:
+            // the walk and the two ropes must share an unobstructed foreground.
+            void RailBed(int first,V foot)
+            {
+                for(int i=first;i<xyz.Count;i++){
+                    V v=xyz[i];
+                    float d=v.z-foot.z;
+                    v.z=foot.z+.74f*d/(1+.51f*Mathf.Abs(d));
+                    // The receiving drone travels north-west before it is caught.
+                    // Let the exposed outer twigs curve away from that approach.
+                    float dx=v.x-foot.x;
+                    v.x=foot.x+dx/(1+.42f*Mathf.Abs(dx));
+                    xyz[i]=v;
+                }
+            }
             void StreetVerge(float sign,V corner)
             {
                 V edge=corner+new V(sign*3.38f,0,3.05f);
                 V inward=-sign*V.right;
                 // Two broken beds with a flush opening into the new side walks.
                 for(int j=0;j<2;j++){
-                    V start=edge+V.forward*(j==0?.12f:4.86f);
+                    int first=xyz.Count;
+                    V start=edge+V.forward*(j==0?5.36f:4.86f);
+                    if(j==0)start-=inward*(sign<0?2.26f:2.25f);
+                    else start+=V.forward*.39f-inward*(sign<0?.33f:1.03f);
                     float length=j==0?2.33f:1.82f;
                     V p=start+V.forward*(j==0?.89f:1.07f)-inward*.09f;
                     streetTrees.Add(p);
@@ -541,6 +595,7 @@ namespace Signa.Visual
                         Scatter(dust+Up*R(.004f,.01f),R(.018f,.077f),i);
                         if(i%6==0)Rush(start+V.forward*R(.05f,length)+inward*R(.54f,.87f),inward,R(.16f,.43f));
                     }
+                    RailBed(first,p);
                 }
             }
             internal void Crossing(V p)
@@ -741,16 +796,17 @@ namespace Signa.Visual
 
             void Lace(V pivot,float radius,float lift,float phase)
             {
-                int n=radius>.67f?10:7;
+                bool screen=pivot.z>6.7f && pivot.z<10.8f && pivot.x> -1.74f && pivot.x<5.62f && pivot.y>2.57f;
+                int n=screen?14:radius>.67f?10:7;
                 for(int i=0;i<n;i++){
-                    float a=phase+i*2.399963f;
+                    float a=phase+i*2.399963f+.23f*Mathf.Sin(phase+i*1.33f);
                     V d=new V(Mathf.Cos(a),0,Mathf.Sin(a));
                     V side=V.Cross(Up,d);
-                    float r=radius*(.83f+.24f*Mathf.Cos(i*1.82f+phase));
+                    float r=radius*(.77f+.256f*Mathf.Cos(i*1.82f+phase));
                     float tilt=Mathf.Sin(a*2.13f);
                     V tip=d*r+Up*(lift*(.74f*tilt-.16f));
-                    V wide=(side*.68f+Up*(.66f*Mathf.Cos(a*3.37f)))*r*.53f;
-                    Spray(pivot,tip,wide,i%3==0?0x778343:i%2==0?0x50643a:0x405735);
+                    V wide=(side*.68f+Up*(.66f*Mathf.Cos(a*3.37f)))*r*(screen?.59f:.446f);
+                    Spray(pivot,tip,wide,i%3==0?0x68743f:i%2==0?0x4b6039:0x384d34);
                     if(i%3==0){
                         V fork=pivot+tip*.41f;
                         Spray(fork,tip*.45f+side*r*.52f,(d*.71f+Up*.61f)*r*.26f,0x647443);
@@ -1027,6 +1083,7 @@ namespace Signa.Visual
             void StreetLitter()
             {
                 for(int i=0;i<streetTrees.Count;i++){
+                    int first=xyz.Count;
                     V p=streetTrees[i];
                     float s=p.x< -3?1:-1;
                     V inward=V.right*s;
@@ -1040,13 +1097,15 @@ namespace Signa.Visual
                         V at=p+inward*(.82f+R(-.16f,.25f)-.41f*f)+V.forward*(drift+f)+Up*R(.005f,.012f);
                         Scatter(at,R(.026f,.064f),j%2==0?4:5);
                     }
+                    RailBed(first,p);
                 }
             }
 
             void CrookedAsh(V foot,float sign)
             {
-                V elbow=foot+new V(sign*.31f,1.77f,-.14f);
-                V fork=elbow+new V(-sign*.26f,.68f,.11f);
+                float drift=sign<0?.82f:1.12f;
+                V elbow=foot+new V(sign*.31f*drift,1.77f*drift,-.14f*sign);
+                V fork=elbow+new V(-sign*.22f*drift,.68f,.18f*sign);
                 V shoulder=fork+new V(sign*.42f,.76f,-.22f);
                 V crown=shoulder+new V(sign*.31f,.78f,-.16f);
                 Limb(foot,elbow,.203f,.138f,0x38342a);
@@ -1088,6 +1147,20 @@ namespace Signa.Visual
                         Spray(joint,end-joint,across*.164f+normal*.031f,0x526137);
                         Spray(end,across*(.125f*k)-Up*.264f+normal*.048f,across*.114f,0x66773d);
                     }
+                }
+            }
+
+            // Root short, staggered tufts below the path surface. Neither
+            // approach to the west clearing crosses the planted bands.
+            internal void PathFringe()
+            {
+                for(int i=0;i<63;i++){
+                    float sign=i%2==0?1:-1;
+                    float z=R(8.92f,14.18f);
+                    if(sign<0 && z>11.97f)continue;
+                    float x=-3+sign*(1.33f+.09f*Mathf.Sin(4.6f*z)+R(-.055f,.091f));
+                    float h=R(.08f,.226f)*(.82f+.21f*Mathf.Sin(z*3.0f));
+                    Grass(new V(x,.027f,z),h,5);
                 }
             }
 

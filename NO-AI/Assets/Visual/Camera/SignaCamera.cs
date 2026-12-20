@@ -19,7 +19,9 @@ namespace Signa.Visual
         DroneCrossing game;
         GrayboxRoute route;
         bool linked, automatic, havePose, stairFlight, levelReturn;
-        bool checkedWindow, padView;
+        bool checkedWindow, padView, drillFlight;
+        float receiveTime, leadIn, skyWeight;
+        Vector3 catchAxis;
         Transform windowAnchor, refugeStage;
         float revealStart, wallPitch;
         int lastPanFrame = -1;
@@ -48,7 +50,8 @@ namespace Signa.Visual
             speedLens = 0f;
             departureDirection = suspension = Vector3.zero;
             crossingSeconds = 0f;
-            checkedWindow = padView = false;
+            checkedWindow = padView = drillFlight = false;
+            skyWeight = receiveTime = leadIn = 0f;
             windowAnchor = refugeStage = null;
             lastPanFrame = -1;
             returnTime = 0f;
@@ -100,6 +103,7 @@ namespace Signa.Visual
 
         Vector3 FindLanding(Vector3 feet, Vector3 speed)
         {
+            if (game.OnPracticeFlight && game.IsDrill) return DroneCrossing.DrillLanding;
             if (AtMarket) return new Vector3(10.3f,2.8f,21.72f);
             // A missing marker must still resolve to the current district's roof.
             if (route && route.isActiveAndEnabled)
@@ -158,18 +162,25 @@ namespace Signa.Visual
                 route.CurrentStage == GrayboxRoute.Stage.FirstCrossing;
             // Keep one shot across the free fall. Retain the link flag even if
             // mouse input cancelled framing, so the catch cannot take control back.
-            bool betweenDrones = linked && training && !game.HasTransferred &&
+            bool drill = game.OnPracticeFlight && game.IsDrill;
+            bool receiver = training && game.HasTransferred || drill && game.PracticeTransfer;
+            bool coast = linked && (training || game.OnPracticeFlight) &&
                 game.State == Link.Released && !game.IsGrounded;
-            bool stairCoast = linked && stairFlight && AtMarket &&
-                game.State == Link.Released && !game.IsGrounded;
-            bool flying = game.State == Link.Linked || betweenDrones || stairCoast;
+            bool flying = game.State == Link.Linked || coast;
             float seconds = game.Progress * game.HoldSeconds;
             float dt = Time.deltaTime;
+            // SkyDistrict keeps LinkState.Ready in free flight. Suppress the
+            // authored ground poses without rotating the manual orbit or
+            // touching the skyline controller's lens, capture or bank.
+            skyWeight = Mathf.MoveTowards(skyWeight, game.Sky && game.Sky.Flying ? 1f : 0f, dt*2.5f);
+            float groundPose = 1f - Mathf.SmoothStep(0f,1f,skyWeight);
             var manual = Quaternion.Euler(look.Pitch, look.Yaw, 0f);
             if (flying && !linked)
             {
-                stairFlight = AtMarket;
-                Vector3 travel = Vector3.ProjectOnPlane(stairFlight
+                drillFlight = drill;
+                stairFlight = AtMarket && !drill;
+                receiveTime = leadIn = 0f;
+                Vector3 travel = Vector3.ProjectOnPlane(stairFlight || drillFlight
                     ? FindLanding(feet,velocity)-feet : velocity, Vector3.up);
                 // Swing starts with almost no horizontal player speed. Use the outgoing
                 // drone axis for the facing test and for the entire transfer arc.
@@ -180,10 +191,10 @@ namespace Signa.Visual
                     route.CurrentStage == GrayboxRoute.Stage.SecondCrossing;
                 automatic = lastPanFrame != Time.frameCount && travel.sqrMagnitude > .01f &&
                     !(route && route.IsFinalAttempt) &&
-                    (defaultEastbound || (stairFlight && lastPanFrame<0) || Vector3.Dot(manual * Vector3.forward, travel.normalized) > .53f);
+                    (defaultEastbound || ((stairFlight || drillFlight) && lastPanFrame<0) || Vector3.Dot(manual * Vector3.forward, travel.normalized) > .53f);
                 if (automatic)
                 {
-                    levelReturn = stairFlight || training;
+                    levelReturn = stairFlight || drillFlight || training;
                     speedLens = 0f;
                     returnTime = 0f;
                     departureDirection = travel;
@@ -211,34 +222,51 @@ namespace Signa.Visual
             {
                 // The receiver resets progress, turns across the roof, then stops.
                 // Preserve the outbound axis and timeline through all three changes.
-                if (training || stairFlight)
+                if (training || drillFlight || stairFlight)
                 {
-                    crossingSeconds = betweenDrones || stairCoast || game.HasTransferred
+                    crossingSeconds = coast || receiver
                         ? crossingSeconds + dt : seconds;
                     seconds = crossingSeconds;
                     velocity = departureDirection;
                 }
                 // Use the live physical separation, never a timed stand-in for player motion.
                 // Fade the old load on release rather than tracking the incoming receiver.
-                Vector3 gap = game.State == Link.Linked && !game.HasTransferred && game.DroneAnchor
+                Vector3 gap = game.State == Link.Linked && game.DroneAnchor
                     ? game.DroneAnchor.position - game.Hand.position : Vector3.zero;
                 suspension = FlightFraming.FollowLoad(suspension, gap, dt);
                 Vector3 eye, target;
                 float shotFov;
-                if (stairFlight)
+                if (drillFlight)
+                    FlightFraming.Drill(feet,departureDirection,seconds,out eye,out target,out shotFov);
+                else if (stairFlight)
                     FlightFraming.StairFlight(feet,departureDirection,landing,out eye,out target,out shotFov);
                 else
                     FlightFraming.Evaluate(seconds,feet,velocity,landing,out eye,out target,out shotFov,suspension,training);
-                float t = Mathf.SmoothStep(0f,1f,seconds/(stairFlight ? .36f : .205f));
+                if (training || drillFlight)
+                {
+                    // Do not restart the orbit on release. Hold the line established at
+                    // catch even while the player steers sideways or passes the marker.
+                    if (receiver && receiveTime==0f)
+                        catchAxis = Vector3.ProjectOnPlane(landing-feet,Vector3.up).normalized;
+                    if (receiver)
+                        receiveTime = coast ? receiveTime+dt : Mathf.Max(.0001f,game.Progress*game.HoldSeconds);
+                    float widen = !receiver && coast && game.HandoffInRange ? 1f : 0f;
+                    leadIn = Mathf.MoveTowards(leadIn,widen,dt*5f);
+                    shotFov += leadIn*1.2f;
+                    if (receiver)
+                        FlightFraming.Receiver(feet,catchAxis,suspension,receiveTime,drillFlight,
+                            ref eye,ref target,ref shotFov);
+                }
+                float t = Mathf.SmoothStep(0f,1f,seconds/(stairFlight || drillFlight ? .36f : .205f));
                 var goal = target-eye;
                 var aim = goal.sqrMagnitude>.001f ? Quaternion.LookRotation(goal,Vector3.up) : manual;
-                if (training || stairFlight)
+                if (training || drillFlight || stairFlight)
                 {
                     float speed = havePose && dt>.0001f ? (feet-previousFeet).magnitude/dt : 0f;
-                    speedLens = FlightFraming.SpeedLens(speedLens,speed,betweenDrones || stairCoast,dt);
+                    speedLens = FlightFraming.SpeedLens(speedLens,speed,coast,dt);
                     shotFov += speedLens;
                     rotation = LevelBlend(startRotation,aim,t);
-                    if (stairFlight)
+                    if (stairFlight || drillFlight)
                     {
                         // The shell climbs first. Give it room before completing
                         // the slower pan towards the landing.
@@ -275,7 +303,7 @@ namespace Signa.Visual
                     route.CurrentStage <= GrayboxRoute.Stage.Intersection && game.State == Link.Ready)
                 {
                     var frame = ShelterWalk.Evaluate(feet - CityLayout.Spawn, look.Yaw, lens.aspect);
-                    trail = frame.weight;
+                    trail = frame.weight*groundPose;
                     if (trail > 0f)
                     {
                         float pitch = Mathf.Lerp(DefaultPitch, frame.pitch, trail);
@@ -293,13 +321,15 @@ namespace Signa.Visual
                 {
                     // Leave space above the practice pad for the rising sockets.
                     // Walk past it without changing heading or taking over the mouse.
-                    float gap = (feet-new Vector3(1.65f,.08f,19.45f)).magnitude;
-                    float room = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(3.35f,1.15f,gap));
+                    bool west = feet.x < -5f;
+                    float gap = (feet-(west ? DroneCrossing.DrillPad : DroneCrossing.PracticePad)).magnitude;
+                    float room = groundPose*Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(3.35f,1.15f,gap));
                     if (room>0f)
                     {
                         padView = true;
-                        rotation = LevelBlend(rotation,Quaternion.Euler(8f,0f,0f),room);
-                        ideal = Vector3.Lerp(ideal,feet+new Vector3(.60f,3.13f,-5.45f),room);
+                        float padYaw = west ? 22f : 0f;
+                        rotation = LevelBlend(rotation,Quaternion.Euler(8f,padYaw,0f),room);
+                        ideal = Vector3.Lerp(ideal,feet+Quaternion.Euler(0f,padYaw,0f)*new Vector3(.60f,3.13f,-5.45f),room);
                         walkingFov = Mathf.Lerp(walkingFov,66f,room);
                     }
                 }

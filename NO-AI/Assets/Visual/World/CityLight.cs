@@ -20,6 +20,18 @@ namespace Signa.Visual
         static readonly int FootId = Shader.PropertyToID("_Contact");
         DroneCrossing crossing;
         Mesh layersMesh;
+        Light daylight;
+        float lastExposure = -1;
+
+        void SetDaylight(float z)
+        {
+            float open = Mathf.SmoothStep(0,1,Mathf.InverseLerp(9,25,z));
+            if (!daylight || Mathf.Abs(open-lastExposure)<.002f) return;
+            lastExposure = open;
+            daylight.color = Color.Lerp(new Color32(255,228,185,255),new Color32(255,242,223,255),open);
+            daylight.intensity = Mathf.Lerp(1f,.94f,open);
+            daylight.shadowStrength = Mathf.Lerp(.54f,.63f,open);
+        }
         Material scatter;
         GameObject volume;
         ReflectionProbe probe;
@@ -202,9 +214,9 @@ namespace Signa.Visual
             }
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color32(168, 187, 199, 255);
-            RenderSettings.ambientEquatorColor = new Color32(121, 140, 151, 255);
-            RenderSettings.ambientGroundColor = new Color32(72, 84, 94, 255);
+            RenderSettings.ambientSkyColor = new Color32(159, 184, 206, 255);
+            RenderSettings.ambientEquatorColor = new Color32(108, 126, 144, 255);
+            RenderSettings.ambientGroundColor = new Color32(65, 72, 80, 255);
             RenderSettings.reflectionIntensity = .24f;
 
             // Keep the rooftop material independent of street wear.
@@ -213,11 +225,10 @@ namespace Signa.Visual
             {
                 if (root.name == "Prototype Sun" && root.TryGetComponent(out Light sun))
                 {
-                    sun.transform.rotation = Quaternion.Euler(36, -162, 0);
-                    sun.color = new Color32(255, 242, 218, 255);
-                    sun.intensity = .81f;
+                    daylight = sun;
+                    sun.transform.rotation = Quaternion.Euler(32, 167, 0);
                     sun.shadows = LightShadows.Soft;
-                    sun.shadowStrength = .43f;
+                    SetDaylight(crossing ? crossing.FeetPosition.z : 25f);
                 }
                 else if (deck && (root.name == "Departure" || root.name == "Landing")
                     && root.TryGetComponent(out MeshRenderer surface))
@@ -232,15 +243,15 @@ namespace Signa.Visual
         // composited last. XY are clip-plane coordinates, UV stores metres.
         void BuildAir(Shader shader, Color mist)
         {
-            const int layers = 24, columns = 16, rows = 18;
+            const int layers = 20, columns = 16, rows = 18;
             var vertices = new Vector3[layers * (columns+1) * (rows+1)];
             var metres = new Vector2[vertices.Length];
             var tris = new int[layers * columns * rows * 6];
             int n = 0, k = 0;
             for (int j = layers-1; j >= 0; j--)
             {
-                float a = 5.5f + 2.15f*j + .11f*j*j;
-                float b = 5.5f + 2.15f*(j+1) + .11f*(j+1)*(j+1);
+                float a = 5.5f + 2.58f*j + .1584f*j*j;
+                float b = 5.5f + 2.58f*(j+1) + .1584f*(j+1)*(j+1);
                 for (int y=0; y<=rows; y++)
                 for (int x=0; x<=columns; x++)
                 {
@@ -296,6 +307,7 @@ namespace Signa.Visual
         {
             if (!crossing) return;
             var feet = crossing.FeetPosition;
+            SetDaylight(feet.z);
             float weight = crossing.IsGrounded && crossing.State == DroneCrossing.LinkState.Ready ? 1 : 0;
             var contact = new Vector4(feet.x,feet.y,feet.z,weight);
             if (deck) deck.SetVector(FootId,contact);
@@ -340,13 +352,13 @@ namespace Signa.Visual
         // fog behind opaque piers without asking the camera for a depth texture.
         void BuildBasin(Color mist)
         {
-            const int layers = 9, side = 17;
+            const int layers = 7, side = 17;
             var points = new Vector3[layers * side * side];
             var indices = new int[layers * (side - 1) * (side - 1) * 6];
             int k = 0;
             for (int layer = 0; layer < layers; layer++)
             {
-                float depth = 8 - layer;
+                float depth = (layers-1-layer)*(8f/(layers-1));
                 float height = -5.3f - depth * (1.35f + .18f * depth);
                 for (int z = 0; z < side; z++)
                 for (int x = 0; x < side; x++)

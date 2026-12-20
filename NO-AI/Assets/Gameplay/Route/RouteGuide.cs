@@ -30,6 +30,7 @@ namespace Signa
         {
             if (crossing.State != DroneCrossing.LinkState.Ready) return default;
             Vector3 p = crossing.FeetPosition;
+            if (CurrentStage >= Stage.Relay) p -= CityLayout.DistrictOffset;
             switch (CurrentStage)
             {
                 case Stage.StartRoom:
@@ -42,6 +43,7 @@ namespace Signa
                         return new Cue(-3, .35f, Mathf.Clamp(p.z+1.5f, 6.25f, 13.5f), "숲길");
                     return new Cue(-3, .6f, 18.5f, "시장");
                 case Stage.Intersection:
+                    if (p.x < -4.6f && !crossing.AtDrillPad && p.z < 22.5f) return new Cue(DroneCrossing.DrillPad,"환승 연습",true);
                     if (p.z > 22.5f) return new Cue(Mathf.Clamp(p.x,-9,2.7f), .35f, 19.4f, "교차로");
                     return new Cue(6, .45f, 21.55f, "철계단");
                 case Stage.Approach:
@@ -63,28 +65,31 @@ namespace Signa
                     break;
                 case Stage.SecondCrossing:
                     if (crossing.IsInLinkRange) break;
-                    if (p.x > 29f) return p.z > 36.93f ? new Cue(30.2f,4.8f,36.65f,"출구") : new Cue(28.1f,4.8f,36.65f,"통로");
-                    if (p.z < 42.5f && p.x > 26f) return new Cue(28.1f,4.8f,43,"지름길");
-                    return new Cue(22,4.8f,43,"출발선");
+                    if (p.x > 29f) return p.z > 36.93f ? DistrictBend(30.2f,4.8f,36.65f,"출구") : DistrictBend(28.1f,4.8f,36.65f,"통로");
+                    if (p.z < 42.5f && p.x > 26f) return DistrictBend(28.1f,4.8f,43,"지름길");
+                    return DistrictBend(22,4.8f,43,"출발선");
                 case Stage.DistrictRelays:
                     Vector3 terminal = MaintenanceDistrict.FilmingCheckpoints[RelaysActivated-1];
                     if (Near(terminal,1.25f)) break;
                     if (RelaysActivated == 2)
                     {
-                        if (p.z < 52.45f) return new Cue(34.7f,3.2f,52.55f,"외부 계단");
-                        if (p.z < 55.5f) return new Cue(34.7f,2.3f,56,"아래 골목");
+                        if (p.z < 52.45f) return DistrictBend(34.7f,3.2f,52.55f,"외부 계단");
+                        if (p.z < 55.5f) return DistrictBend(34.7f,2.3f,56,"아래 골목");
                     }
-                    if (RelaysActivated == 3 && p.x < 37.85f) return new Cue(38.1f,2.3f,56,"복귀 계단");
+                    if (RelaysActivated == 3 && p.x < 37.85f) return DistrictBend(38.1f,2.3f,56,"복귀 계단");
                     return new Cue(terminal, RelaysActivated == 1 ? "단말" : RelaysActivated == 2 ? "가로등" : "환기탑");
                 case Stage.Notebook:
                     if (!Near(NotebookMarker, 2f)) return new Cue(NotebookMarker,"노트북");
                     break;
                 case Stage.FinalCrossing:
-                    if (!crossing.IsInLinkRange) return new Cue(37, 3.2f, 49, "출발선");
+                    if (!crossing.IsInLinkRange) return DistrictBend(37, 3.2f, 49, "출발선");
                     break;
             }
             return default;
         }
+
+        static Cue DistrictBend(float x,float y,float z,string title) =>
+            new(new Vector3(x,y,z) + CityLayout.DistrictOffset, title);
 
         Cue ServiceDirection(Vector3 p)
         {
@@ -101,32 +106,32 @@ namespace Signa
                 // Cross to the opposite side via the return stairs. The lip of
                 // the main roof is higher than a normal step from the tool side.
                 if (!outside && (tools ? p.z > 46.8f : p.z < 39.20f))
-                    return new Cue(28.1f,4.75f,tools ? 48.4f : 37.5f,"정비 통로");
+                    return DistrictBend(28.1f,4.75f,tools ? 48.4f : 37.5f,"정비 통로");
                 if (outside)
                 {
                     float level = tools ? 37.5f : 48.4f;
                     if (p.x < 27.55f && Mathf.Abs(p.z-level) > 1.25f)
-                        return new Cue(28.1f,4.75f,p.z,"정비 통로");
-                    return new Cue(28.1f,4.75f,level, tools ? "내려가는 계단" : "올라가는 계단");
+                        return DistrictBend(28.1f,4.75f,p.z,"정비 통로");
+                    return DistrictBend(28.1f,4.75f,level, tools ? "내려가는 계단" : "올라가는 계단");
                 }
                 if (Mathf.Abs(p.x-21.6f) > .66f && p.z>39.1f && p.z<46.9f)
-                    return new Cue(21.6f,4.75f,Mathf.Clamp(p.z,40.4f,45.6f),"계단 입구");
-                return new Cue(21.6f,tools ? 3.8f : 5.55f,tools ? 37.5f : 48.4f, tools ? "낮은 골목" : "위쪽 데크");
+                    return DistrictBend(21.6f,4.75f,Mathf.Clamp(p.z,40.4f,45.6f),"계단 입구");
+                return DistrictBend(21.6f,tools ? 3.8f : 5.55f,tools ? 37.5f : 48.4f, tools ? "낮은 골목" : "위쪽 데크");
             }
             if (district.Unlocked && Near(MaintenanceDistrict.FirstRelayPosition,1.35f)) return default;
             if (!district.Unlocked && district.NearLatch) return default;
             if (!outside && p.z > 39.3f && p.z < 46.6f)
-                return new Cue(21.6f,5.55f,48.4f,"위쪽 데크");
+                return DistrictBend(21.6f,5.55f,48.4f,"위쪽 데크");
             if (p.x < 27.45f && (p.z < 40.6f || p.z > 45.4f))
-                return new Cue(28.1f,4.75f,p.z < 40.6f ? 37.5f : 48.4f,"정비 통로");
+                return DistrictBend(28.1f,4.75f,p.z < 40.6f ? 37.5f : 48.4f,"정비 통로");
             if (!district.Unlocked)
             {
-                if (Mathf.Abs(p.z-43f) > .7f) return new Cue(28.1f,4.75f,43f,"환풍기");
+                if (Mathf.Abs(p.z-43f) > .7f) return DistrictBend(28.1f,4.75f,43f,"환풍기");
                 return new Cue(MaintenanceDistrict.LatchPosition,"점검 레버");
             }
-            if (p.x < 27.65f) return new Cue(28.1f,4.75f,43,"정비 통로");
-            if (p.x < 29.4f && p.z > 36.9f) return new Cue(28.1f,4.75f,36.65f,"차폐벽 옆");
-            if (p.x < 29.6f) return new Cue(30.2f,4.75f,36.65f,"안쪽 통로");
+            if (p.x < 27.65f) return DistrictBend(28.1f,4.75f,43,"정비 통로");
+            if (p.x < 29.4f && p.z > 36.9f) return DistrictBend(28.1f,4.75f,36.65f,"차폐벽 옆");
+            if (p.x < 29.6f) return DistrictBend(30.2f,4.75f,36.65f,"안쪽 통로");
             return new Cue(MaintenanceDistrict.FirstRelayPosition,"중계기");
         }
     }

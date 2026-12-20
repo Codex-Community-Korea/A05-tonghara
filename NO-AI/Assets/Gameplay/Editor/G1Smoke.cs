@@ -60,12 +60,20 @@ public static class G1Smoke
                 Mathf.Approximately(crossing.Velocity.z, CityLayout.FirstVelocity.z), "release inherits drone velocity");
             Tick(true, 48);
             Require(crossing.Hand.position.z > releaseZ + 2f &&
-                crossing.State == DroneCrossing.LinkState.Ready &&
+                crossing.State == DroneCrossing.LinkState.Released && !crossing.IsGrounded,
+                "standard first drone cannot coast all the way across the extended gap");
+            crossing.Retry();
+            Require(crossing.TrySetDronePath(CityLayout.FirstAnchor, new Vector3(7f,0,7.75f)),
+                "configure an isolated long-range test flight");
+            Tick(false); Tick(true,96); Tick(false); Tick(true,48);
+            Require(crossing.State == DroneCrossing.LinkState.Ready &&
                 CityLayout.OnRoof(crossing.FeetPosition, CityLayout.FirstRoof, CityLayout.FirstRoofSize),
                 $"lands on the far platform after release ({crossing.State}, {crossing.Hand.position})");
 
             crossing.Retry();
             Tick(false);
+            Require(crossing.TrySetDronePath(CityLayout.FirstAnchor, CityLayout.FirstVelocity),
+                "restore production speed for the missed landing check");
             Tick(true, 16);
             Tick(false, 90);
             Require(crossing.State == DroneCrossing.LinkState.Ready &&

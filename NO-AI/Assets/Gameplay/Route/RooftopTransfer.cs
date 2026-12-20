@@ -10,7 +10,9 @@ namespace Signa
         readonly GameObject scanner;
 
         public Transform Anchor => receiver;
+        float approachTime;
         public bool Receiving { get; private set; }
+        public bool Missed => Receiving && approachTime > .62f;
         public bool IsTracking => scanner.activeSelf;
 
         public RooftopTransfer(Transform parent, GameObject skin)
@@ -49,27 +51,27 @@ namespace Signa
         public void ReceiveFrom(Vector3 primary)
         {
             if (!receiver.gameObject.activeSelf) Preview(primary, 1.32f);
+            approachTime = 0;
             Receiving = true;
         }
 
-        public void MoveReceiver(float dt)
+        public void MoveReceiver(float dt, Vector3 hand)
         {
-            if (Receiving)
-                receiver.position += ReceiverVelocity * dt;
+            if (!Receiving) return;
+            approachTime += dt;
+            // The pilot flies alongside for one beat. Reaching early still
+            // consumes the press, and missing the pass leaves a real fall.
+            float follow = Mathf.SmoothStep(0,1,(approachTime-.18f)/.115f);
+            if (approachTime > .59f) follow *= 1-Mathf.SmoothStep(0,1,(approachTime-.59f)/.085f);
+            Vector3 desired = hand + new Vector3(.55f,1f,.58f);
+            Vector3 correction = Vector3.ClampMagnitude((desired-receiver.position)*12f,10.6f);
+            receiver.position += Vector3.Lerp(ReceiverVelocity,correction,follow)*dt;
         }
 
         public bool IsReachable(Vector3 hand) =>
-            Receiving && (receiver.position - hand).sqrMagnitude <= DroneCrossing.LinkReach * DroneCrossing.LinkReach;
+            Receiving && !Missed && (receiver.position - hand).sqrMagnitude <= DroneCrossing.LinkReach * DroneCrossing.LinkReach;
 
         public void Catch() => Receiving = false;
-
-        public Vector3 MoveTowardRoof(float dt)
-        {
-            Vector3 next = Vector3.MoveTowards(receiver.position, CityLayout.TransferDrop, 5.8f * dt);
-            Vector3 velocity = dt > 0 ? (next - receiver.position) / dt : Vector3.zero;
-            receiver.position = next;
-            return velocity;
-        }
 
         public void Track(bool exposed, Vector3 target, float dt)
         {

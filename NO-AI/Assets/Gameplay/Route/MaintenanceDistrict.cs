@@ -86,7 +86,7 @@ namespace Signa
             latch = Block("Manual latch", LatchLocal, new Vector3(.65f, .9f, .55f), false, .34f);
             Sign("SERVICE  /  FAN", new Vector3(0, 2.25f, 16.32f));
             Level("Relay alcove floor", -5.35f, 0, 19.1f, 3.25f, 2.75f);
-            Block("Relay alcove screen", new Vector3(-4.65f, 1.03f, 17.94f), new Vector3(1.92f, 2.06f, .25f), true, .31f);
+            Block("Relay alcove screen", new Vector3(-4.80f, 1.03f, 17.94f), new Vector3(2.22f, 2.06f, .25f), true, .31f);
             Block("Relay alcove west wall", new Vector3(-6.93f, 1.03f, 19.18f), new Vector3(.18f, 2.06f, 2.5f), true, .37f);
             Block("Relay alcove east wall", new Vector3(-3.83f, 1.03f, 19.18f), new Vector3(.18f, 2.06f, 2.5f), true, .36f);
             Block("Relay alcove end wall", new Vector3(-5.35f, 1.03f, 20.38f), new Vector3(3.25f, 2.06f, .18f), true, .36f);

@@ -26,7 +26,8 @@ namespace Signa.Visual
             // One landmark, fixed in the world for walking, flight and free orbit.
             V training = anchors[0].position;
             V ring = VistaGeometry.NorthBeacon(seam);
-            V ground = new V(training.x, 0, anchors[1].position.z - 39f);
+            // The market and northern avenue stay put when the transfer grows.
+            V ground = training - CityLayout.Training + VistaGeometry.MarketOrigin;
             surface = new Material(shader) { name="Vista | Forest" };
             surface.SetVector("_RingOrigin",ring);
             surface.SetVector("_RingBasis",VistaGeometry.RingBasis);
@@ -79,6 +80,14 @@ namespace Signa.Visual
 
     internal sealed partial class VistaGeometry
     {
+        // Relative to the market, common to the geometry builder and the live anchors.
+        internal static V MarketOrigin => new V(CityLayout.Training.x,0,CityLayout.Training.z-27);
+        static V RelayLot => CityLayout.FirstRoof-MarketOrigin;
+        static V RecordLot => CityLayout.Records-MarketOrigin;
+        static float TakeoffEdge => CityLayout.TrainingSize.x*.5f;
+        static float ArrivalEdge => RelayLot.x-CityLayout.FirstRoofSize.x*.5f;
+        static float LowerStreetX => (TakeoffEdge+ArrivalEdge)*.5f;
+
         internal void ForestCity(V ground,V ring,System.Action<string,VistaGeometry> emit)
         {
             Build((label,mesh) =>
@@ -86,7 +95,9 @@ namespace Signa.Visual
                 bool gate=label=="01 | Far ring";
                 bool banks=label=="Elevator banks";
                 V shift=gate ? ring-focus : ground;
-                if (label=="Skyline") shift+=new V(-16,0,20);
+                // Even at the far end of the Records alley, the 9 by 9 block
+                // stream stops at z=153. Keep the non-playable skyline beyond it.
+                if (label=="Skyline") shift+=new V(-16,0,59);
                 if (label=="Lower avenue") shift.y-=15f;
                 for (int j=0;j<points.Count;j++)
                 {

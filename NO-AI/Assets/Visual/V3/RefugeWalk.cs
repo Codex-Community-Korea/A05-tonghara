@@ -40,10 +40,10 @@ namespace Signa.Visual
                 Box(s*1.9f,2.14f,-20.73f,.12f,.28f,3.49f,0x31281e);
                 if(s<0)Box(s*1.79f,3.49f,-19.24f,.42f,3,.11f,0x574431);
                 if(s<0)Box(s*1.56f,3.48f,-19.24f,.104f,2.96f,.17f,0x362b21);
-                Plant(new(s*1.61f,2.014f,-19.413f),.59f,23);
+                ThresholdPlant(new(s*1.61f,2.014f,-19.413f),.59f,23);
                 if(s>0){
-                    Plant(new(1.53f,2.015f,-19.96f),.465f,23);
-                    Fern(new(1.7f,2.03f,-20.35f),.61f);
+                    ThresholdPlant(new(1.53f,2.015f,-19.96f),.465f,23);
+                    FloorFern(new(1.7f,2.03f,-20.35f),.61f);
                 }
                 for(int i=0;i<(s<0?7:2);i++){
                     V p=new(s*(1.87f-.128f*i),4.95f,-19.46f);
@@ -205,7 +205,7 @@ namespace Signa.Visual
             for(int j=0;j<31;j++){
                 float x=-2.50f+.216f*j;
                 float w=.212f;
-                uint stain=Shade(0x44382f,R(.65f,1.09f));
+                uint stain=Shade(0x44382f,R(.65f,1.09f))|SideOak;
                 if(Abs(x)>1.61f){
                     Timber(new(x,.018f,.128f),Y*2.996f,X*w,Z*.165f,stain);
                 } else {
@@ -214,11 +214,11 @@ namespace Signa.Visual
                 }
             }
             foreach(int s in sides){
-                Timber(new(s*1.578f,0,-.035f),Y*1.683f,X*.157f,Z*.21f,0x57412b);
-                Timber(new(0,s*.786f,-.044f),X*3.31f,Y*.111f,Z*.226f,0x574232);
-                Box(s*1.49f,0,-.11f,.018f,1.47f,.051f,0xb78a54);
+                Timber(new(s*1.578f,0,-.035f),Y*1.683f,X*.157f,Z*.21f,0x57412b|SideOak);
+                Timber(new(0,s*.786f,-.044f),X*3.31f,Y*.111f,Z*.226f,0x574232|SideOak);
+                Box(s*1.49f,0,-.11f,.018f,1.47f,.051f,0xb78a54|SideOak);
             }
-            Timber(new(0,-.803f,-.127f),X*3.37f,Y*.075f,Z*.18f,0x906541);
+            Timber(new(0,-.803f,-.127f),X*3.37f,Y*.075f,Z*.18f,0x906541|SideOak);
             for(int k=0;k<3;k++){
                 float x=.69f+k*.217f;
                 V p=new(x,.834f,-.198f);

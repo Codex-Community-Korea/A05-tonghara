@@ -112,6 +112,11 @@ namespace Signa.Visual
             {
                 var block=new MaterialPropertyBlock();
                 block.SetFloat("_VistaPart",(float)data.part);
+                if(label==VistaGeometry.RelayTowers)
+                {
+                    V relay=VistaGeometry.RelayBackdrop;
+                    block.SetVector("_RelayFront",new Vector4(relay.x,relay.y,relay.z,1));
+                }
                 renderer.SetPropertyBlock(block);
                 if(data.part==VistaGeometry.Part.Gate || data.part==VistaGeometry.Part.Crowd)
                     approachSignal.Add(renderer);

@@ -153,34 +153,50 @@ namespace Signa
             float viewYaw = cameraRig.ReadYaw();
             Vector3 move = Quaternion.Euler(0, viewYaw, 0) *
                 new Vector3(Input.GetAxisRaw("Horizontal"), 0, Input.GetAxisRaw("Vertical"));
+            DriveFrame(new Vector2(move.x,move.z), Input.GetKeyDown(KeyCode.Space), Input.GetKey(KeyCode.E),
+                Input.GetKeyDown(KeyCode.R), Input.GetKeyDown(KeyCode.F), Input.GetKeyDown(KeyCode.T),
+                Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift), Time.deltaTime);
+        }
+
+        // Shared by the live controller and recorded input runs. Mission hooks
+        // take priority over the procedural side-street drones.
+        public void DriveFrame(Vector2 axis, bool jump, bool held, bool retry, bool interact, bool replay, bool sprint, float dt)
+        {
             bool routeActive = route && route.isActiveAndEnabled;
-            bool held = Input.GetKey(KeyCode.E);
-            float dt = Time.deltaTime;
-            if(sky)sky.RefreshPatrol();
-            var watch=GetComponent<QuietStreet>();
-            if(watch && watch.Pursuit){watch.UpdatePursuit(dt);return;}
-            Vector3 before=FeetPosition;
-            if(sky && State==LinkState.Ready && !Input.GetKeyDown(KeyCode.R) && FeetPosition.y>=-6){
-                Vector3 speed=Velocity;
-                bool reserved=routeActive && (AtPracticePad || route.AtLever || (route.CanLink && IsInLinkRange));
-                bool grab=held && (sky.Flying || !reserved);
-                if(sky.Step(player,move,grab,Input.GetKeyDown(KeyCode.Space),dt,ref speed)){
-                    Velocity=speed;
-                    HasTransferred=true;
-                    if(watch)watch.AfterMotion(before,dt);
-                    if(!sky.Flying)route.Advance(false,false,false,dt);
+            if (sky) sky.RefreshPatrol();
+            var watch = GetComponent<QuietStreet>();
+            if (watch && watch.Pursuit)
+            {
+                if (retry) Retry();
+                else watch.UpdatePursuit(dt);
+                return;
+            }
+            Vector3 before = FeetPosition;
+            if (sky && routeActive && State == LinkState.Ready && !retry && FeetPosition.y >= -6)
+            {
+                Vector3 speed = Velocity;
+                bool grab = held && (sky.Flying || (!needsRelease && !RoutePriority));
+                if (sky.Step(player,new Vector3(axis.x,0,axis.y),grab,jump,dt,ref speed))
+                {
+                    Velocity = speed;
+                    if (sky.ChangedDrone) HasTransferred = true;
+                    if (watch) watch.AfterMotion(before,dt);
+                    if (!sky.Flying)
+                    {
+                        needsRelease = held;
+                        route.Advance(false,false,false,dt);
+                    }
                     return;
                 }
             }
-            Tick(
-                new Vector2(move.x, move.z),
-                Input.GetKeyDown(KeyCode.Space), held,
-                Input.GetKeyDown(KeyCode.R), dt,
-                Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
-            if(watch && !Input.GetKeyDown(KeyCode.R))watch.AfterMotion(before,dt);
-            if (routeActive)
-                route.Advance(Input.GetKeyDown(KeyCode.F), held, Input.GetKeyDown(KeyCode.T), dt);
+            Tick(axis,jump,held,retry,dt,sprint);
+            if (watch && !retry && before.y >= -6) watch.AfterMotion(before,dt);
+            if (routeActive) route.Advance(interact,held,replay,dt);
         }
+
+        public bool RoutePriority => route && (route.AtLever || AtPracticePad || AtDrillPad || OnPracticeFlight ||
+            (route.CanLink && IsInLinkRange) || route.CurrentStage == GrayboxRoute.Stage.Ending);
+        public bool ReceivingMissed => handoff != null && handoff.Missed;
 
         public void SetCheckpoint(Vector3 feetPosition) => checkpoint = feetPosition;
         public void SetFinalArmed(bool armed) => finalArmed = armed;
@@ -218,7 +234,14 @@ namespace Signa
 
         public void Tick(Vector2 move, bool jump, bool held, bool retry, float dt, bool sprint = false)
         {
-            if (retry || player.transform.position.y < -6)
+            // The new outer streets sit below the records ledge. A missed
+            // mission step must still return to the last serviced terminal.
+            bool fellFromRecords = route && route.isActiveAndEnabled &&
+                route.CurrentStage is (GrayboxRoute.Stage.DistrictRelays or GrayboxRoute.Stage.Notebook or GrayboxRoute.Stage.FinalCrossing) &&
+                FeetPosition.y < CityLayout.Records.y-1.72f && FeetPosition.x > CityLayout.Records.x-6.5f &&
+                FeetPosition.x < CityLayout.Records.x+7f && FeetPosition.z > CityLayout.Records.z-5f &&
+                FeetPosition.z < CityLayout.Records.z+12f && (!sky || !sky.Flying);
+            if (retry || player.transform.position.y < -6 || fellFromRecords)
             {
                 Retry();
                 return;
@@ -230,24 +253,19 @@ namespace Signa
             if (!held)
                 needsRelease = false;
 
-            if (PracticeTick(held, dt)) return;
+            if (PracticeTick(held, dt, move)) return;
 
             bool canLink = !route || !route.isActiveAndEnabled || route.CanLink;
             bool isTraining = handoff != null && route.isActiveAndEnabled &&
                 route.CurrentStage == GrayboxRoute.Stage.FirstCrossing;
             if (State == LinkState.Released && isTraining && handoff.Receiving)
             {
-                handoff.MoveReceiver(dt);
+                handoff.MoveReceiver(dt,Hand.position);
                 if (held && !HandoffInRange)
                     needsRelease = true;
                 if (held && !needsRelease && HandoffInRange)
                 {
-                    handoff.Catch();
-                    HasTransferred = true;
-                    DroneAnchor = handoff.Anchor;
-                    linkedSeconds = 0;
-                    Progress = 0;
-                    SetState(LinkState.Linked);
+                    BeginSwing(false);
                 }
             }
             if (State == LinkState.Ready && held && (!canLink || !IsInLinkRange))
@@ -282,16 +300,18 @@ namespace Signa
                     return;
                 }
                 if (DroneAnchor != primaryAnchor)
-                    Velocity = handoff.MoveTowardRoof(dt);
-                else
                 {
-                    trip += dt;
-                    Velocity = droneVelocity;
-                    DroneAnchor.position = droneStart + Velocity * trip;
-                    if (isTraining) handoff.Preview(primaryAnchor.position, trip);
+                    SwingToLanding(move, dt);
+                    handoff?.Track(Progress >= WarningProgress, Hand.position, dt);
+                    return;
                 }
+
+                trip += dt;
+                Velocity = droneVelocity;
+                DroneAnchor.position = droneStart + Velocity * trip;
+                if (isTraining) handoff.Preview(primaryAnchor.position, trip);
                 Vector3 pull = DroneAnchor.position - Hand.position;
-                if (isTraining && DroneAnchor == primaryAnchor)
+                if (isTraining)
                 {
                     // The grapples travel for 120 ms before the harness bears the load.
                     // Keep the aircraft on its original clock. Only the rider lags, then
@@ -303,7 +323,7 @@ namespace Signa
                     pull += SwingOffset(trip-lag, out Vector3 tangent) - droneVelocity*lag;
                     Velocity = (droneVelocity+tangent)*rate;
                 }
-                player.Move(DroneAnchor == primaryAnchor ? pull : Vector3.ClampMagnitude(pull, 14f * dt));
+                player.Move(pull);
                 bool exposedCrossing = isTraining || (route && route.isActiveAndEnabled &&
                     route.CurrentStage == GrayboxRoute.Stage.SecondCrossing);
                 handoff?.Track(exposedCrossing && Progress >= WarningProgress, Hand.position, dt);

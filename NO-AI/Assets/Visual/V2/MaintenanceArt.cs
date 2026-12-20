@@ -84,6 +84,7 @@ namespace Signa.Visual
             if (district) g.SwapDistrictAxes();
             var m = new Mesh { name = "Service | "+id };
             m.SetVertices(g.points);
+            m.SetUVs(1,g.FaceDimensions());
             m.SetColors(g.paint);
             m.SetTriangles(g.index,0);
             m.RecalculateNormals();
@@ -167,8 +168,26 @@ namespace Signa.Visual
 
     internal sealed partial class VistaGeometry
     {
-        // Vertex alpha 2..5 identifies a finish on opaque surfaces. Keep lamp codes intact.
-        const int WetSteel=0x02000000, ShopLacquer=0x03000000, Scuffed=0x04000000, GripSteel=0x05000000;
+        // Vertex alpha 2..6 identifies a finish on opaque surfaces. Keep lamp codes intact.
+        const int WetSteel=0x02000000, ShopLacquer=0x03000000, Scuffed=0x04000000, GripSteel=0x05000000,
+            BearingSteel=0x06000000;
+
+        // One metric frame per existing face. No splits, tangent buffer, extra
+        // material or texture atlas. Small tube caps intentionally get no bevel.
+        internal List<Vector4> FaceDimensions()
+        {
+            var uv=new List<Vector4>(points.Count);
+            for(int j=0;j<points.Count;j+=4)
+            {
+                V a=points[j], u=points[j+1]-a, v=points[j+3]-a;
+                float x=u.magnitude*.5f,y=v.magnitude*.5f;
+                if((points[j+2]-a-u-v).sqrMagnitude>.000001f || Mathf.Abs(V.Dot(u,v))>.01f*x*y)
+                    x=y=0;
+                uv.Add(new Vector4(-x,-y,x,y)); uv.Add(new Vector4(x,-y,x,y));
+                uv.Add(new Vector4(x,y,x,y)); uv.Add(new Vector4(-x,y,x,y));
+            }
+            return uv;
+        }
         const int ServiceGreen=unchecked((int)0xff55ecc3), Enamel=0x496262, Oxide=0x97603b;
         internal bool Service(string id,V size,bool active)
         {
@@ -267,8 +286,14 @@ namespace Signa.Visual
                         for(int s=-1;s<=1;s+=2)
                         {
                             V post=new V(s*(w*.5f-.245f),-8,0);
-                            Box(post,.34f,15.67f,.4f,Joint);
-                            Box(post+X*(s*.161f),.067f,15.65f,.46f,Iron);
+                            Box(post,.34f,15.67f,.4f,BearingSteel|Joint);
+                            // Wrap the existing pier head. Its edge projects past
+                            // the web by 34 mm, all below the underside of the slab.
+                            V seat=post+Y*7.647f;
+                            Box(seat,.408f,.198f,.47f,BearingSteel|0x364046);
+                            Box(seat+Y*.102f,.464f,.039f,.531f,BearingSteel|0x687578);
+                            Box(seat-Y*.114f,.43f,.037f,.49f,BearingSteel|0x526268);
+                            Box(post+X*(s*.161f),.067f,15.65f,.46f,BearingSteel|Iron);
                             for(int j=0;j<4;j++)
                                 Box(post+Y*(6.94f-3.2f*j),.425f,.136f,.506f,Zinc);
                             Box(new V(s*(w*.5f-.228f),-.322f,0),.29f,.196f,d-.069f,Iron);

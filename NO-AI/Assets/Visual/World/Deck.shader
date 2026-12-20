@@ -40,15 +40,16 @@ Shader "Signa/Deck"
             float bevel = (1-smoothstep(.006,.016+aa,seam))*(1-joint);
             float2 w = i.worldPos.xz;
             float panel = stoneHash(floor(p*4)+13);
-            float grain = aggregate(w*float2(4,29));
-            grain = (grain-.5)*(1-smoothstep(.3,1.4,fwidth(w.y)*29));
+            float2 mineral = float2(.8*w.x-.6*w.y,.6*w.x+.8*w.y)*26;
+            float2 pixel = fwidth(mineral);
+            float grain = (aggregate(mineral)-.5)*(1-smoothstep(.28,1.21,max(pixel.x,pixel.y)));
             float basin = .67*aggregate(w*float2(.91,.68))+.33*aggregate(w*3.7);
             // V4 owns water and reflected lights. This base is rough, stained concrete.
-            float stain = smoothstep(.32,.78,basin+.074*grain);
+            float stain = smoothstep(.29,.73,basin+.16*grain);
             float landing = 1-step(.08,abs(i.worldPos.y-_RelayTop));
             float3 stone = lerp(float3(.425,.455,.463),float3(.54,.545,.51),panel);
-            stone *= (1+.14*grain-.15*stain-.66*joint+.085*bevel);
-            stone *= lerp(.878,.647,landing);
+            stone *= (1+.32*grain-.24*stain-.66*joint+.085*bevel);
+            stone *= lerp(.89,.76,landing);
             float top = step(.499,local.y);
             float face = top*step(.025,rim);
             float3 body = lerp(float3(.12,.17,.20),stone,face);
@@ -60,11 +61,11 @@ Shader "Signa/Deck"
             float shadow = exp2(-1.38*dot(delta,delta))*_Contact.w*top
                          * (1-smoothstep(.07,.28,abs(i.worldPos.y-_Contact.y)));
             float ridge = (1-smoothstep(.002,.006+aa,abs(rim-.026)))*.01/(.01+aa);
-            body *= 1-.46*shadow;
+            body *= 1-.57*shadow;
             o.Albedo = lerp(body,float3(.76,.79,.77),mark);
             o.Emission = float3(.65,.91,1)*(.19*mark+.75*lamp)
                        + float3(.061,.077,.083)*ridge*top;
-            o.Smoothness = .106+.072*stain*face*(1-joint);
+            o.Smoothness = .115+face*(.207*stain+.042*bevel-.07*grain)*(1-joint);
         }
         ENDCG
     }

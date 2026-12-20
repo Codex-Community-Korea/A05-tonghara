@@ -62,9 +62,21 @@ namespace Signa.Visual
                 for(int j=0;j<bays;j++)
                 {
                     V q=p+new V((j-(bays-1)*.5f)*span,-.167f,side*(d+.038f));
+                    // Fade the underside of the folded sheet into the dark web.
+                    // Only the existing coping receives this vertex gradient.
+                    int start=points.Count;
                     Box(q,span-.018f,.286f,.13f,j%2==0?0x717d7f:0x7a8383);
+                    for(int k=start;k<points.Count;k++)
+                        if(points[k].y<q.y) paint[k]=new Color32(35,47,53,0);
                     Box(q+Y*.119f+Z*(side*.067f),span-.027f,.029f,.014f,Chrome);
                     Box(q-Y*.106f+Z*(side*.067f),span-.026f,.019f,.012f,Joint);
+                    Box(q-Y*.138f+Z*(side*.064f),span-.042f,.022f,.076f,0x1d2c35);
+                    if(j+1<bays)
+                    {
+                        V seam=q+X*(span*.5f)+Z*(side*.078f);
+                        Box(seam,.102f,.234f,.036f,0x303e46);
+                        Box(seam+Y*.057f+Z*(side*.022f),.042f,.042f,.018f,Zinc);
+                    }
                     for(int t=-1;t<=1;t+=2)
                         Box(q+new V(t*(span*.5f-.11f),0,side*.069f),.038f,.038f,.014f,Iron);
                 }

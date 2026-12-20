@@ -96,14 +96,14 @@ namespace Signa.Visual
                 V root=new(j==0?-1.41f:j==1?1.83f:-.85f,-1.39f,1.47f+j*1.53f);
                 V fork=root+new V(.15f,1.87f,-.28f);
                 V crown=fork+new V(-.32f,1.94f,.17f);
-                Rod(root,fork,.143f,0x41382d,8,.72f);
-                Rod(fork,crown,.101f,0x51463a,7,.41f);
+                Rod(root,fork,.143f,0x41382d|Bough,8,.72f);
+                Rod(fork,crown,.101f,0x51463a|Bough,7,.41f);
                 for(int k=0;k<7;k++){
                     V from=V.Lerp(fork,crown,k*.137f);
                     V tip=from+new V((k%2==0?1:-1)*R(.71f,1.63f),R(.16f,.52f),R(-.68f,.89f));
                     V elbow=V.Lerp(from,tip,.45f)+Y*.131f;
-                    Rod(from,elbow,.044f,0x46372b,6,.56f);
-                    Rod(elbow,tip,.025f,0x4b4432,5,.12f);
+                    Rod(from,elbow,.044f,0x46372b|Bough,6,.56f);
+                    Rod(elbow,tip,.025f,0x4b4432|Bough,5,.12f);
                     for(int i=0;i<6;i++){
                         V p=V.Lerp(elbow,tip,i*.164f);
                         V end=p+new V(R(-.26f,.21f),R(-.33f,.17f),R(-.32f,.35f));

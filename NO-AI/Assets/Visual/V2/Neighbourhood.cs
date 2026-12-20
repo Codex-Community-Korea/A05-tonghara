@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using V=UnityEngine.Vector3;
 
 namespace Signa.Visual
@@ -38,6 +38,32 @@ namespace Signa.Visual
                 Box(foot+new V(s*.21f,1.58f*r,-r*1.116f),.041f,3.16f*r,.045f,Joint);
             for(int i=1;i<11;i++)
                 Box(foot+new V(0,i*.285f*r,-r*1.116f),.47f,.034f,.041f,Zinc);
+        }
+
+        // A folded bay turns one column of windows towards the open sky.
+        // Six vertical edges follow the perimeter of the wall, including the
+        // two chamfers. The windows on each plane have their own reflection.
+        void ProjectingBay(V start,V n,V u,float span,int first,int end,int tint)
+        {
+            V top=start-Y*(3.23f*first);
+            float height=(end-first)*3.23f;
+            V[] plan={top+u*(span*.5f)-n*.05f,top+u*(span*.5f)+n*.81f,
+                      top+u*(span*.282f)+n*1.46f,top-u*(span*.282f)+n*1.46f,
+                      top-u*(span*.5f)+n*.81f,top-u*(span*.5f)-n*.05f};
+            // The face loop travels from -u to +u on the outermost surface.
+            Array.Reverse(plan);
+            Storey(plan,-height,height,tint,Granite,Joint);
+            for(int row=0;row<end-first;row++)
+            {
+                for(int side=1;side<=3;side++)
+                {
+                    V a=plan[side],b=plan[side+1];
+                    V axis=(b-a).normalized;
+                    V mid=(a+b)*.5f-Y*(1.61f+row*3.23f);
+                    WindowBay(mid,V.Cross(axis,Y),axis,(b-a).magnitude-.169f,1.992f,
+                              side==2?.227f:.169f,Glazing,side==2);
+                }
+            }
         }
 
         void Flats(V roof,float w,float d,int wall,int variant,bool tank)
@@ -85,24 +111,45 @@ namespace Signa.Visual
                             Panel(top-Y*(j*6.46f+.19f)+n*.36f,n,width+.38f,.356f,.9f,Iron);
                     }
                 }
+                bool folded=(variant==8 && side==1) || (variant==5 && side==0) ||
+                            (variant==3 && side==1) || (variant==0 && side==1);
+                int first=variant==8?3:variant==5?2:1;
+                int lastBay=Math.Min(floors,first+(variant==8?12:variant==3?6:9));
+                if(folded) ProjectingBay(top-u*(pitch*1.5f),n,u,pitch*.925f,first,lastBay,wall);
                 for(int i=0;i<floors;i++)
                 {
                     V row=top-Y*(i*3.23f+1.61f);
-                    bool gallery=(side+variant)%2==0 && i<10;
+                    bool gallery=(side+variant)%2==0 && i<10 && !folded;
                     for(int k=0;k<4;k++)
                     {
                         V q=row+u*((k-1.5f)*pitch);
                         int pane=rng.Next(13)==0?Occupied:(rng.Next(3)==0?Petrol:Glass);
+                        if(folded && k==0 && i>=first && i<lastBay)continue;
                         float paneWidth=variant==8 && k==2?.38f:((i+2*variant)%5==2?.55f:.69f);
                         bool closed=(i*5+variant*3+k)%13==4;
                         if(pane!=Occupied && (i+2*k+variant)%5!=2)pane=Glazing;
-                        Panel(q+n*.049f,n,pitch*paneWidth,closed?.61f:1.74f,.118f,closed?Joint:pane);
+                        float aperture=pitch*paneWidth;
+                        // Deep punched windows on nearby concrete elevations. Far
+                        // floors use single glazing faces instead of six-sided boxes.
+                        bool reveal=i<(variant==8 || variant==5?15:10) && !closed && (variant==0 || variant==5 || variant==8 || variant==3);
+                        if(reveal)
+                            WindowBay(q,n,u,aperture,1.73f,.224f,pane,(i+k)%3!=1);
+                        else
+                        {
+                            V a=q+n*.064f-u*(aperture*.5f)-Y*(closed?.305f:.87f);
+                            V b=a+u*aperture,jamb=Y*(closed?.61f:1.74f);
+                            Face(a,b,b+jamb,a+jamb,closed?Joint:pane);
+                        }
                         if((i+k*5+variant)%7==1)
                             Panel(q+n*.137f+Y*.227f,n,pitch*paneWidth,.075f,.087f,Zinc);
                         if(variant==8 && (i+k)%4==2)
                             Panel(q+n*.146f+Y*.61f,n,pitch*.714f,.623f,.35f,Iron);
                         if(i>=8)continue;
-                        Panel(q+n*.128f,n,.059f,1.8f,.09f,Zinc);
+                        if(!reveal)
+                        {
+                            V a=q+n*.087f-Y*.87f,b=a+u*.059f;
+                            Face(a,b,b+Y*1.74f,a+Y*1.74f,Zinc);
+                        }
                         Panel(q+n*.145f-Y*.88f,n,pitch*.79f,.11f,.33f,Stone);
                         if((i+k+variant)%6==0)
                         {
@@ -146,7 +193,21 @@ namespace Signa.Visual
                     if(forest && layer==0 && j==1) { x=11.61f; h=17.8f; z=101.9f; }
                     float w=R(6.9f,12);
                     V p=new V(x,h,z);
-                    Box(p-Y*63,w,126,11,layer==0?Iron:Joint);
+                    if(forest && (j+layer)%3!=0 && Math.Abs(j)>1)
+                    {
+                        // Split a distant block at its roofline while preserving the
+                        // wall plane, edges and deterministic spacing of the lower panes.
+                        float step=4.68f+1.63f*((j+15+layer)%4);
+                        float inset=w*.325f;
+                        float sign=j%2==0?-1:1;
+                        // The upper mechanical core follows the setback.
+                        Box(p-Y*(63+step*.5f),w,126-step,11,layer==0?Iron:Joint);
+                        Box(p-Y*(step+.09f),w+.304f,.211f,11.42f,Slate);
+                        p+=X*(sign*inset*.5f);
+                        w-=inset;
+                        Box(p-Y*(step*.5f),w,step,11,Slate);
+                    }
+                    else Box(p-Y*63,w,126,11,layer==0?Iron:Joint);
                     Box(p+new V(-w*.21f,1.24f,0),w*.42f,2.48f,5,Zinc);
                     if(j%3==0) Box(p+Y*4,.21f,12,.21f,Ink);
                     // Distinct service cores, cooling hoods and staggered night-shift windows.
@@ -220,23 +281,12 @@ namespace Signa.Visual
             }
         }
 
-        void Flanks()
+        // The original lots consumed their window samples before the avenue was
+        // planted. Skip their draws without constructing any of the old buildings.
+        void SkipLot(float height)
         {
-            for(int s=-1;s<=1;s+=2)
-                for(int i=0;i<11;i++)
-                {
-                    float x=s*R(61,95);
-                    V top=new V(x,R(-12,45),-24+10*i);
-                    Box(top-Y*45,15,90,9.4f,Iron);
-                    Box(top-Y*13-X*(s*7.6f),1.3f,31,2.4f,Slate);
-                    Box(top+Y*1.3f,5,2.6f,6,Joint);
-                    for(int k=0;k<18;k++)
-                    {
-                        V f=top-X*(s*7.58f)-Y*(1.9f+k*3.24f);
-                        Box(f,.22f,1.31f,8.6f,Joint);
-                        if(k%4==0) Box(f+Z*2.8f-X*(s*.16f),.14f,.59f,1.48f,Zinc);
-                    }
-                }
+            int windows=8*(int)((height+38)/3.23f);
+            for(int i=0;i<windows;i++)if(rng.Next(13)!=0)rng.Next(3);
         }
 
         internal void Neighbourhood(Action<string,VistaGeometry> emit,bool forest)
@@ -249,25 +299,38 @@ namespace Signa.Visual
             Flats(new V(forest?-34.75f:-32,3.7f,25),11,10,Brick,2,true);
             Flats(new V(40,7,31),10,9,Plaster,3,true);
             Flush("Tenements",emit,Part.Flats);
-            Flats(new V(-34,31,42),16,13,Slate,5,false);
+            // The western court ends inside the old district boundary (x=-27).
+            Flats(new V(forest?-33.6f:-34,31,42),forest?10.1f:16,13,Slate,5,false);
             Flats(new V(-18,-15,49),10.8f,11,Patina,4,true);
             Flush("Low roofs",emit,Part.Flats);
-            Flats(new V(-37,13,64),12,14,Plaster,6,false);
-            Flats(new V(37,-3,50),12,13,Brick,7,true);
-            Flush("Market row",emit,Part.Flats);
-            Flats(new V(forest?57.4f:54,38,59),13,14,Zinc,8,false);
-            Flats(new V(-55,29,60),12,16,Brick,9,false);
-            Flush("North ridge",emit,Part.Flats);
-            // The streamed, collidable streets replace the distant flank facades.
-
-            // Tall, uninterrupted lift cores set a larger scale than domestic windows.
-            Core(new V(-24,14,31),10,12,3);
-            Core(new V(-42,48,55),12,15,1);
-            Core(new V(forest?-35:-26,21,76),13,17,2);
-            Core(new V(48,23,43),14,12,0);
-            Core(new V(44,46,72),12,17,1);
-            Core(new V(30,6,63),10,12,3);
-            Flush("Elevator banks",emit,Part.Flats);
+            if(forest)
+            {
+                // The street blocks outside the 5 x 5 central cells are real buildings.
+                // Keep one tall return inside the east boundary, clear of Records.
+                SkipLot(13); SkipLot(-3);
+                Flats(new V(RecordLot.x+14.45f,38,RecordLot.z-8.65f),10.75f,10.78f,Zinc,8,false);
+                SkipLot(29);
+                Flush("North ridge",emit,Part.Flats);
+            }
+            else
+            {
+                Flats(new V(-37,13,64),12,14,Plaster,6,false);
+                Flats(new V(37,-3,50),12,13,Brick,7,true);
+                Flush("Market row",emit,Part.Flats);
+                Flats(new V(54,38,59),13,14,Zinc,8,false);
+                Flats(new V(-55,29,60),12,16,Brick,9,false);
+                Flush("North ridge",emit,Part.Flats);
+                Core(new V(-24,14,31),10,12,3);
+                Core(new V(-42,48,55),12,15,1);
+                Core(new V(-26,21,76),13,17,2);
+                Core(new V(48,23,43),14,12,0);
+                Core(new V(44,46,72),12,17,1);
+                Core(new V(30,6,63),10,12,3);
+                Flush("Elevator banks",emit,Part.Flats);
+            }
+            // Preserve the previous random stream for the trees and procession.
+            // The removed 22 lots each consumed two samples.
+            for(int i=0;i<44;i++)rng.NextDouble();
             if(!forest)
             {
                 Bundle(new V(-17.2f,5,16),new V(-24,11,27));
@@ -275,7 +338,7 @@ namespace Signa.Visual
                 Bundle(new V(35,4,32),new V(23,-7.6f,18));
                 Bundle(new V(42,11,38),new V(33,1,63));
             }
-            Boulevard();
+            Boulevard(forest);
             Flush("Lower avenue",emit,Part.Pier);
         }
 
@@ -331,10 +394,10 @@ namespace Signa.Visual
             }
         }
 
-        void Boulevard()
+        void Boulevard(bool forest)
         {
             // Starts at z=2, well below the first gap. The west/east cross streets belong to the roofs.
-            V start=new V(12,-35.7f,2);
+            V start=new V(forest?LowerStreetX:12,-35.7f,2);
             Box(start+Z*56-Y*1.9f,10,3.8f,112,Tar);
             for(int s=-1;s<=1;s+=2)
             {

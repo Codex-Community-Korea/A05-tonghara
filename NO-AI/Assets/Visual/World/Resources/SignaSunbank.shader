@@ -23,7 +23,10 @@ Shader "Signa/Sunbank"
    {
     Vary o;
     float3 p=mul(unity_ObjectToWorld,vertex).xyz;
-    float breeze=sin(dot(p.xz,float2(.92,.56))+_Time.y*1.56)+.37*sin(3.8*p.z+_Time.y*3.1);
+    float lift=smoothstep(.35,3.6,p.y);
+    float ripple=sin(3.8*p.z+_Time.y*3.1+p.y*.76);
+    float breeze=sin(dot(p.xz,float2(.92,.56))+_Time.y*1.56+lift*.35)
+                +(.19+.16*lift)*ripple;
     float seed=floor(color.a*255+.5);
     o.spray=0;
     if(seed>=244 && seed<=247){
@@ -69,21 +72,21 @@ Shader "Signa/Sunbank"
      float frond=stains(a*float2(6.7,4.3)+broad);
      float fringe=stains(a*19.0);
      float shape=.55*broad+.30*frond+.15*fringe;
-     float feather=.035+min(.13,fwidth(shape));
+     float feather=.061+min(.13,fwidth(shape));
      return smoothstep(.553-feather,.553+feather,shape);
    }
    // Paired leaflets with a tapered base and a short midrib. The pattern
    // is defined in branch coordinates so wind never slides it across a leaf.
    float leaflet(float2 uv,out float vein){
-    float t=uv.y*5.0+.29*step(0,uv.x);
+    float t=uv.y*6.0+.32*step(0,uv.x);
     float row=floor(t);
-    float x=abs(uv.x)/(.90-.055*row+.077*sin(row*3.5));
-    float y=frac(t)-.13-.49*x;
-    float halfWidth=.362*max(0,1-abs(2*x-1)*abs(2*x-1));
+    float x=abs(uv.x)/(.84-.043*row+.10*sin(row*3.5));
+    float y=frac(t)-.15-.43*x-.12*x*x;
+    float halfWidth=.332*max(0,1-abs(2*x-1)*abs(2*x-1));
     float blade=min(halfWidth-abs(y),1-x);
     float rib=.018-.012*uv.y-abs(uv.x);
     vein=1-smoothstep(.012,.055,abs(y));
-    return max(rib,min(blade,4.99-row));
+    return max(rib,min(blade,5.99-row));
    }
    half4 frag(Vary i):SV_Target {
     float3 p=i.worldPos;
@@ -116,9 +119,10 @@ Shader "Signa/Sunbank"
       float micro=stains(uv*float2(6.7,4.3)+soft);
       float through=smoothstep(.31,.77,soft*.69+.31*micro);
       float edge=1-smoothstep(.008,.081,mask);
-      float3 leaf=i.color.rgb*(.72+.36*micro);
+      float skyWeight=smoothstep(2.35,4.65,p.y);
+      float3 leaf=i.color.rgb*(.65+.32*micro+.12*skyWeight);
       leaf*=float3(.58,.71,.81)+through*float3(.76,.61,.29);
-      leaf+=float3(.13,.134,.056)*through*(.28+.41*edge+.24*veinMask);
+      leaf+=float3(.13,.134,.056)*through*(.14+.32*edge+.18*veinMask);
       float air=smoothstep(3.1,12,dist);
       leaf=lerp(leaf,float3(.59,.68,.665),.38*air);
       #ifndef UNITY_COLORSPACE_GAMMA
@@ -195,6 +199,8 @@ Shader "Signa/Sunbank"
     c+=float3(.265,.282,.086)*transmitted;
     c+=float3(.087,.062,.022)*leafSun*rock;
     // Haze belongs only to distant bank and branches, never to the street.
+    float rooted=greenLeaf*(1-smoothstep(.018,.29,p.y));
+    c*=1-.38*rooted;
     float aerial=grove*smoothstep(4.25,12,distance(p,_WorldSpaceCameraPos.xyz));
     c=lerp(c,float3(.56,.65,.65),aerial*.275);
     // Fade leaves at the lens. Never discard a wall or a road marking.

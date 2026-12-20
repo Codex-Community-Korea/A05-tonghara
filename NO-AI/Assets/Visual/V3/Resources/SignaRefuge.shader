@@ -38,7 +38,7 @@ Shader "Hidden/Signa/Refuge"
                 bool fitted=_ForestShift.w>.5 && source.w>1.5;
                 float height=fitted?source.y:p.y;
                 float sway=sin(1.67*_Clock+p.z*1.75+p.x+sin(_Clock*.7+p.x*2.6));
-                if(k==1){
+                if(k==1 || k==45){
                     p.x+=.036*sway*saturate((height-2)*2.4);
                     p.z+=.016*cos(_Clock*1.34+p.x*2.1);
                 }
@@ -106,6 +106,24 @@ Shader "Hidden/Signa/Refuge"
                 float ridge=sin(263*x+2.8*warp+sin(x*53));
                 return .018*ridge+.103*(fine-.5)+.065*(pores-.5)+.049*(warp-.5);
             }
+            // Fibres run along the length of each cut board. In the occasional
+            // knot the grain parts to either side of the dark heartwood.
+            float cedarFibre(float2 st)
+            {
+                float2 cell=floor(st*float2(1.39,3.48));
+                float2 delta=frac(st*float2(1.39,3.48))-.5;
+                float seed=patinaHash(cell);
+                delta+=float2(.33*(seed-.5),.32*(frac(17.3*seed)-.5));
+                float radial=length(delta*float2(.88,1.26));
+                float fall=1-smoothstep(.018,.232,radial);
+                float knot=smoothstep(.49,.83,seed)*fall;
+                float2 uv=st+float2(0,.122*delta.y*knot);
+                float fibres=timberGrain(uv);
+                float ring=sin(237*radial+3.41*seed);
+                float furrow=patina(uv*float2(2.81,44.12));
+                float split=smoothstep(.807,.942,furrow);
+                return .793*fibres+(.057*ring-.077)*knot+.089*(furrow-.5)-.083*split;
+            }
             // Trace back to the two physical rails. _SashTravel is measured
             // from the actual frame, so the shadow follows both opening leaves.
             float paneLight(float3 p)
@@ -146,14 +164,26 @@ Shader "Hidden/Signa/Refuge"
                 contact+=1-smoothstep(.174,.284,length(b));
                 return saturate(contact);
             }
+            // Parallel rays from the window. A pot casts a tapered ellipse
+            // around its projected axis, not the square of its bounding box.
+            float potShade(float2 d,float h,float r)
+            {
+                float span=h/.841;
+                float z=min(span,max(0,(.414*d.x-d.y)*.85368));
+                float radius=r*(.96+.39*z/span);
+                float soft=.012+.047*z;
+                float edge=length(d-float2(.414,-1)*z)-radius;
+                return 1-smoothstep(-soft,soft,edge);
+            }
             float castShadow(float2 p)
             {
                 float2 r=p-float2(1.695,2.50),b=p-float2(2.04,2.393);
                 float2 u=p-float2(2.462,2.37),v=p-float2(2.913,2.635);
-                float rCast=occlusionBox(float2(r.x+.414*r.y,r.y+.272),float2(.145,.298),.054);
-                float bCast=occlusionBox(float2(b.x+.414*b.y,b.y+.141),float2(.215,.217),.049);
-                float uCast=occlusionBox(float2(u.x+.414*u.y,u.y+.215),float2(.199,.267),.114);
-                float vCast=occlusionBox(float2(v.x+.414*v.y,v.y+.262),float2(.243,.343),.127);
+                float soft=.013+.039*saturate(-r.y);
+                float rCast=occlusionBox(float2(r.x+.414*r.y,r.y+.285),float2(.151,.333),soft);
+                float bCast=occlusionBox(float2(b.x+.414*b.y,b.y+.098),float2(.224,.218),.021);
+                float uCast=potShade(u,.342,.1686);
+                float vCast=potShade(v,.423,.2085);
                 return saturate(rCast+bCast+uCast+vCast);
             }
             // The worn lane bends gently away from the right-hand desk.
@@ -186,10 +216,18 @@ Shader "Hidden/Signa/Refuge"
                 float leg=occlusionBox(p.xz-float2(1.605,2.235),float2(.079,.078),.143);
                 leg+=occlusionBox(p.xz-float2(3.428,2.235),float2(.079,.078),.135);
                 float desk=occlusionBox(p.xz-float2(2.59,2.46),float2(.941,.456),.209);
-                float shafts=paneLight(p)*(1-.92*desk);
+                float2 legRay=float2(p.x+.414*(p.z-2.235),p.z-1.838);
+                float longLeg=occlusionBox(float2(legRay.x-1.605,legRay.y),float2(.067,.423),.043);
+                longLeg+=occlusionBox(float2(legRay.x-3.428,legRay.y),float2(.067,.423),.043);
+                float2 topHit=p.xz+float2(-.414,1)*max(0,.718-p.y)/.841;
+                float apron=occlusionBox(topHit-float2(2.54,2.476),float2(1.009,.428),.054);
+                float rootBed=1-smoothstep(.102,.344,length((p.xz-float2(2.881,2.52))*float2(.83,1)));
+                rootBed=max(rootBed,1-smoothstep(.132,.471,length(p.xz-float2(3.196,1.03))));
+                float shafts=paneLight(p)*(1-.94*saturate(desk+apron+longLeg));
                 float3 oak=pigment*float3(.776,.795,.834)+timberGrain(uv)*.84;
                 oak*=1-.29*smoothstep(.424,.499,seam);
-                oak*=1-.38*shade-.18*desk;
+                oak*=1-.43*shade-.27*desk;
+                oak*=1-.15*apron-.088*saturate(longLeg);
                 float wear=wearAcross(p);
                 float opening=smoothstep(.08,1.86,_SashTravel);
                 float mote=patina(float2(p.x*5.87,p.z*6.14)+float2(.044*sin(_Clock),0));
@@ -197,10 +235,10 @@ Shader "Hidden/Signa/Refuge"
                 float shifted=abs(p.x+.321*(p.z-1.56));
                 float pool=(1-smoothstep(.05,.83,shifted))*side*opening;
                 float skirt=1-.31*smoothstep(.62,1.91,p.x);
-                oak+=float3(.438,.323,.19)*shafts*(.666+.54*mote)*skirt;
+                oak+=float3(.547,.405,.241)*shafts*(.426+.857*mote)*skirt;
                 oak+=float3(.157,.106,.048)*wear*(.46+.54*opening);
                 oak+=float3(.207,.149,.082)*pool*(.276+.724*mote);
-                return oak*(1-.58*saturate(leg))+float3(.019,.022,.023);
+                return oak*(1-.58*saturate(leg))*(1-.62*rootBed)+float3(.013,.016,.018);
             }
             float3 lockSurface(float3 p,float3 q,float3 pigment,float k,float3 n)
             {
@@ -269,98 +307,187 @@ Shader "Hidden/Signa/Refuge"
                     return rubber;
                 }
                 float sun=saturate(.54+.29*sin(4.51*p.x+sin(3.3*p.z)+_Clock*.32)+.21*sin(2.95*p.z-p.x));
+                if(k>46.5){
+                    float bounce=smoothstep(.006,.089,p.y);
+                    return pigment*(.427+.37*bounce)+.081*(patina(p.xz*107)-.49);
+                }
+                if(k>45.5){
+                    float across=step(.739,abs(q.y))*(1-step(1.69,abs(q.x)));
+                    float2 uv=lerp(float2(q.y,q.x+q.z*.377),float2(q.x,q.y+q.z*.212),across);
+                    float grain=cedarFibre(uv);
+                    float rim=saturate(dot(n,normalize(float3(.172,.583,.793))));
+                    float corner=1-smoothstep(.02,.31,abs(p.z-3));
+                    float under=1-smoothstep(.006,.226,p.y);
+                    float3 wood=pigment*float3(.584,.598,.617)+.672*grain;
+                    wood+=float3(.183,.145,.079)*rim*sun;
+                    return wood*(1-.336*corner-.28*under);
+                }
+                if(k>44.5){
+                    float tip=smoothstep(.036,.566,p.y);
+                    float spot=leafShadow(p.xz+float2(.154,-.49));
+                    float edge=saturate(.31+.69*dot(n,normalize(float3(-.514,.823,.467))));
+                    float side=smoothstep(2.52,3.68,p.x);
+                    float3 fresh=pigment*lerp(float3(.219,.277,.261),float3(.709,.748,.529),tip);
+                    float shaft=smoothstep(.061,.76,p.y)*(.27+.73*spot)*(.37+.63*edge);
+                    fresh+=float3(.372,.301,.093)*shaft*(.41+.59*side);
+                    return fresh*(.65+.35*edge)+float3(.022,.033,.026)*tip;
+                }
                 if(k>42.5) return stepWood(p,pigment,n);
                 if(k>41.5) return floorWood(p,pigment);
                 if(k>39.5){
-                    // A cooler ground and a warm, transmitting edge in the
-                    // gap between window and bank, still visible after lock.
-                    float top=smoothstep(.49,1.79,p.y);
-                    float haze=smoothstep(.49,1.43,q.z);
-                    float mottled=patina(p.zy*float2(3.3,2.1));
-                    float3 c=pigment*lerp(float3(.375,.46,.396),float3(.916,1,.841),top);
-                    c+=float3(.174,.136,.044)*top*top*(.31+.69*mottled);
-                    return lerp(c,float3(.415,.511,.491),haze*.32);
+                    // The shade deepens down among the stems. Adjacent blades
+                    // intercept different amounts of scattered light across a fold.
+                    float top=smoothstep(.749,1.706,p.y);
+                    float back=smoothstep(.49,1.24,q.z);
+                    float broad=patina(float2(2.17*p.z-.949*p.y,2.16*p.y+.53*p.x));
+                    float thin=patina(p.zy*float2(12.87,4.52));
+                    float beam=smoothstep(.451,.826,broad+.24*thin);
+                    float turn=saturate(dot(n,normalize(float3(-.42,.63,-.642))));
+                    float3 baseGrass=pigment*lerp(float3(.24,.316,.304),float3(.738,.798,.621),top);
+                    float3 gold=float3(.274,.204,.047)*top*(.128+.872*beam)*(.54+.46*turn);
+                    float3 grass=baseGrass+gold;
+                    if(k>40.5 && pigment.b>.487)grass=pigment*(.817+.146*beam);
+                    return lerp(grass,float3(.409,.546,.526),(.044+.187*top)*back);
                 }
                 if(k>38.5){
-                    float top=smoothstep(.971,1.694,p.y);
-                    float through=saturate(1-abs(dot(n,normalize(float3(.223,.437,.872)))));
-                    float warm=saturate(.21+.36*top+.36*through+.22*sun);
-                    float3 c=pigment*lerp(float3(.57,.742,.684),float3(1.17,1.145,.933),warm);
-                    return c+float3(.206,.164,.041)*top*warm;
+                    float top=smoothstep(.955,1.724,p.y);
+                    float facing=dot(n,normalize(float3(-.431,.737,.841)));
+                    float through=saturate(-facing);
+                    float warm=saturate(.12+.42*top+.27*sun+.35*through);
+                    float light=smoothstep(.086,.677,facing);
+                    float dark=smoothstep(.53,.929,patina(p.xy*float2(6.41,8.27)+p.z*.81));
+                    float3 c=pigment*lerp(float3(.311,.395,.346),float3(.94,.979,.727),warm);
+                    c+=pigment*(.204*light+.146*through)*sun;
+                    c+=float3(.219,.166,.039)*top*(.63*through+.37*sun);
+                    // Pale sepals retain a cool shade beneath the cupped flower.
+                    float pale=smoothstep(.45,.695,pigment.b);
+                    c=lerp(c,pigment*(.737+.278*top)+float3(.059,.046,.022)*sun,pale);
+                    float pollen=smoothstep(.671,.89,pigment.r)*(1-smoothstep(.19,.41,pigment.b));
+                    c=lerp(c,pigment*float3(1.068,.953,.79),pollen);
+                    return c*(1-.187*dark);
                 }
                 if(k>37.5){
-                    float t=(q.y-.718)/lerp(.342,.423,step(2.68,q.x));
-                    float grazing=saturate(dot(n,normalize(float3(-.897,.305,.31))));
+                    float second=step(2.669,q.x);
+                    float h=lerp(.342,.423,second);
+                    float2 centre=lerp(float2(2.462,2.37),float2(2.913,2.635),second);
+                    // The little pot beyond the right jamb has local vertices.
+                    if(q.x<1){centre=float2(-.096,3.366);h=.205;}
+                    float t=(q.y-(q.x<1?.704:.718))/h;
+                    float2 circle=(q.xz-centre)/h;
+                    float2 outwards=circle/max(.01,length(circle));
+                    float graze=saturate(dot(outwards,float2(-.934,.357)));
                     float2 uv=q.xy+q.z*float2(.52,.12);
-                    float clay=patina(uv*74)*.49+patina(uv*274)*.51;
-                    float scale=1-.38*exp(-abs(t-.82)*17)-.21*(1-smoothstep(.06,.27,t));
-                    float highlight=.16+.84*smoothstep(.24,.76,grazing);
-                    float flecks=smoothstep(.63,.783,clay);
-                    float3 c=pigment*float3(.705,.751,.798)*scale;
-                    c+=float3(.413,.29,.157)*highlight*scale*(.66+.63*clay);
-                    c+=float3(.058,.049,.036)*flecks+.083*(clay-.5);
-                    return c+float3(.063,.052,.027)*smoothstep(.952,1,t);
+                    float weather=patina(uv*12.42);
+                    float clay=patina(uv*93)*.53+patina(uv*267)*.47;
+                    float pores=smoothstep(.731,.89,clay);
+                    float lip=1-.49*exp(-abs(t-.823)*17);
+                    float foot=.53+.47*smoothstep(.02,.29,t);
+                    float worn=smoothstep(.733,.932,weather+.19*(clay-.5));
+                    float skim=smoothstep(.096,.65,graze+.104*(weather-.5));
+                    float rim=smoothstep(.952,1,t);
+                    float crown=saturate(n.y)*rim;
+                    float arc=sin(283*t+2.163*weather);
+                    float3 baseClay=lerp(pigment,float3(.498,.337,.193),worn*.45);
+                    float3 c=baseClay*float3(.691,.697,.744);
+                    c+=float3(.541,.364,.172)*(skim*(.596+.643*clay)+.37*crown);
+                    c+=.114*(clay-.5)+.069*(weather-.5)+.01*arc;
+                    c+=float3(.096,.076,.035)*worn-.137*pores;
+                    return (c+float3(.111,.079,.053)*rim)*lip*foot;
                 }
                 if(k<21.5 || (k>27.5 && k<29.5)){
-                    float across=max(step(2.142,q.y)*step(q.y,2.309),step(2.36,q.y));
+                    float across=max(step(2.142,q.y)*step(q.y,2.309),step(2.36,q.y)*step(q.y,2.576));
                     across=max(across,step(.575,q.y)*step(q.y,.788));
                     float2 uv=lerp(float2(q.y,q.x+q.z*.31),float2(q.x,q.y+q.z*.41),across);
-                    float grain=timberGrain(uv);
+                    float grain=cedarFibre(uv);
                     float lineFalloff=smoothstep(.001,.038,abs(q.y-.708))*smoothstep(.003,.058,abs(q.y-2.186));
                     float joint=min(abs(q.x-2.144),min(abs(q.x-.187),abs(q.x-1.486)));
                     float corner=(1-lineFalloff)*(1-smoothstep(.025,.166,joint));
-                    float side=saturate(-.77*n.x+.83*n.y+.118*n.z);
+                    float side=saturate(-.774*n.x+.821*n.y+.109*n.z);
                     float exterior=smoothstep(3.24,3.9,p.z);
                     float reflectSky=smoothstep(.46,1.38,p.y)*exp(-3*abs(p.z-3));
-                    float glancing=side*(.17+.83*sun);
+                    float glancing=side*(.18+.82*sun);
                     float sunward=smoothstep(1.63,2.291,p.y)*(1-smoothstep(2.4,2.59,p.y));
                     float sideBounce=reflectSky*sunward*(.32+.68*sun);
-                    float3 oak=pigment*lerp(float3(.737,.764,.793),float3(.924,.918,.869),exterior);
-                    oak+=grain*.736+float3(.031,.038,.036)*reflectSky;
-                    oak+=float3(.261,.195,.114)*glancing;
-                    oak+=float3(.095,.078,.054)*sideBounce;
-                    oak*=1-.48*corner-.21*(1-smoothstep(.02,.33,p.y));
+                    float3 oak=pigment*lerp(float3(.694,.67,.689),float3(.946,.904,.864),exterior);
+                    float inside=1-exterior;
+                    float edgeLight=smoothstep(.17,.736,side);
+                    oak+=grain*.814+float3(.024,.032,.034)*reflectSky;
+                    oak+=float3(.376,.266,.14)*glancing;
+                    oak+=float3(.183,.142,.075)*sideBounce*(.104+.896*edgeLight);
+                    // The underside of a rail and the header rebate both trap
+                    // the skylight. Keep their direct-lit side faces separate.
+                    float rebate=exp(-18*abs(q.y-2.407))+exp(-27*abs(q.y-.568));
+                    float floorJoin=1-smoothstep(.017,.196,p.y);
+                    float overhead=smoothstep(2.51,2.58,p.y);
+                    float beneath=1-smoothstep(.31,.617,p.y);
+                    float lowDesk=smoothstep(1.52,1.66,p.x)*(1-smoothstep(.588,.674,p.y));
+                    float key=paneLight(p)*smoothstep(1.84,2.41,p.z)*(1-smoothstep(2.53,2.91,p.z));
+                    oak+=float3(.284,.205,.117)*key*(.25+.75*side);
+                    oak*=1-.469*corner-.201*floorJoin;
+                    oak*=1-inside*(.326*rebate+.338*overhead+.132*beneath+.202*lowDesk);
                     if(k>28.5)oak=pigment*(.76+.24*sun)+grain*.41;
                     return oak;
                 }
                 if(k<22.5){
-                    float direct=paneLight(p)*(1-.93*castShadow(p.xz));
+                    float shadow=castShadow(p.xz);
+                    float direct=paneLight(p);
                     float occlusion=deskShadow(p.xz);
                     float top=smoothstep(.688,.717,p.y);
-                    float3 stained=pigment*float3(.733,.703,.704)+timberGrain(q.xz);
+                    float3 stained=pigment*float3(.594,.61,.646)+cedarFibre(q.xz);
                     float seam=abs(frac((q.z-2.047)/.286)-.5);
-                    float glint=smoothstep(.461,.499,seam)*top;
+                    float glint=smoothstep(.445,.498,seam)*top;
                     float sunPatch=smoothstep(2.16,2.43,p.x)*(1-smoothstep(3.3,3.61,p.x));
-                    float sideGlow=sunPatch*(.18+.78*leafShadow(p.xz+float2(-.19,.58)));
-                    float3 rays=float3(.621,.476,.303)*direct*(.69+.31*top);
-                    rays+=float3(.319,.208,.115)*sideGlow*top;
-                    float3 bounce=float3(.038,.041,.046)+float3(.136,.112,.077)*glint;
-                    return (stained+rays+bounce)*(1-.666*occlusion);
+                    float sideGlow=sunPatch*leafShadow(p.xz+float2(-.19,.58));
+                    float3 rays=float3(.669,.477,.272)*direct*(.47+.53*top);
+                    rays+=float3(.225,.141,.073)*sideGlow*top;
+                    float3 bounce=float3(.027,.031,.035)+float3(.157,.126,.074)*glint*(.47+.53*direct);
+                    float3 wood=stained*(1-.151*shadow)+rays*(1-.974*shadow)+bounce;
+                    return wood*(1-.716*occlusion);
                 }
                 if(k<23.5){
                     float top=smoothstep(.718,1.109,p.y);
-                    float3 c=pigment*lerp(float3(.756,.781,.816),float3(.918,.982,.924),top);
+                    float3 c=pigment*lerp(float3(.631,.658,.68),float3(.941,.973,.929),top);
                     float sky=saturate(n.y)*paneLight(p);
-                    c+=.022*(patina(q.xy*258)-.5);
-                    return c+float3(.448,.351,.233)*sky;
+                    c+=.028*(patina(q.xy*258)-.5);
+                    float stock=step(.176,pigment.r)*step(pigment.r,.572);
+                    float pale=step(.548,pigment.r)*step(.334,pigment.b);
+                    float paper=sin(1963*q.y+.5*sin(q.x*23.7));
+                    c+=pale*.037*paper;
+                    c+=float3(.086,.075,.071)*stock*saturate(n.y);
+                    return c+float3(.496,.395,.278)*sky;
                 }
                 if(k<25.5){
-                    float tip=smoothstep(.885,1.86,p.y);
+                    float tip=smoothstep(.827,1.808,p.y);
                     float breeze=patina(p.xz*float2(3.16,4.71)+float2(.06*_Clock,0));
-                    float light=.45+.55*breeze;
-                    float3 c=pigment*lerp(float3(.37,.449,.389),float3(1.19,1.178,.92),tip*light);
-                    c+=float3(.231,.219,.078)*tip*tip*light;
-                    if(k>24.5 && pigment.r>.69)c+=float3(.22,.203,.147)*tip;
+                    float thin=abs(dot(n,normalize(float3(-.315,.572,.837))));
+                    float light=saturate(.364+.487*breeze+.293*thin);
+                    float3 c=pigment*lerp(float3(.285,.369,.326),float3(1.209,1.213,.946),tip*light);
+                    c+=float3(.231,.209,.081)*tip*tip*light;
+                    float back=smoothstep(4.06,5.55,p.z);
+                    c=lerp(c,float3(.327,.464,.386),.20*back);
+                    if(k>24.5 && pigment.b>.478)
+                        c=lerp(c,pigment*(.863+.183*tip),.786);
                     return c;
                 }
                 float height=smoothstep(1.46,2.87,p.y);
-                float haze=.068+.17*height+.205*smoothstep(4.69,6.33,p.x);
-                if(k>30.5) haze+=.129;
+                float distanceAir=smoothstep(4.95,6.31,p.x);
+                float haze=.029+.118*height+.149*distanceAir;
+                if(k>30.5) haze+=.128;
                 if(k>26.5 && k<27.5){
                     float bark=timberGrain(float2(q.y,q.x+.31*q.z));
-                    return pigment*(.72+.33*sun)+bark*.79+float3(.057,.061,.041)*height;
+                    float rim=saturate(dot(n,normalize(float3(-.682,.618,.434))));
+                    float3 c=pigment*(.583+.251*sun)+bark*.573;
+                    float barkLight=leafShadow(p.zy+float2(.41,.583));
+                    c+=float3(.346,.257,.112)*height*rim*(.37+.63*barkLight);
+                    return lerp(c,float3(.387,.486,.501),.237*smoothstep(5.2,8.01,p.x));
                 }
-                float3 leaf=pigment*float3(.826,.945,.793)+float3(.12,.138,.062)*sun;
+                float through=saturate(.52+.48*dot(n,normalize(float3(-.613,.374,.698))));
+                float3 leaf=pigment*float3(.732,.841,.816)+float3(.216,.196,.084)*sun*through;
+                float scattering=patina(p.zy*float2(3.57,3.15)+.938*p.x);
+                leaf*=.762+.362*scattering;
+                leaf+=float3(.249,.209,.081)*height*smoothstep(.327,.854,scattering)*through;
+                leaf+=float3(.046,.064,.047)*height;
+                haze+=smoothstep(4.886,5.678,p.z)*.104;
                 return lerp(leaf,float3(.71,.806,.828),haze);
             }
             float4 frag(v2f i):SV_Target

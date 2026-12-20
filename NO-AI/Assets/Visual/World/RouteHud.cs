@@ -6,6 +6,8 @@ namespace Signa.Visual
     // Owned by GrayboxRoute. Draw never reads input or makes gameplay decisions.
     public sealed class RouteHud : IDisposable
     {
+        // Keep the route warning and its key visible without a competing waypoint.
+        bool StreetPriority;
         static readonly Color Paper = new Color32(247,251,249,255);
         static readonly Color Amber = new Color32(255,173,87,255);
         static readonly Color Alert = new Color32(255,115,77,255);
@@ -143,7 +145,7 @@ namespace Signa.Visual
         // Caller owns visibility, input and fade timing. No controls consume pointer events.
         public void DrawControls(float opacity)
         {
-            if (!(opacity>0) || Event.current == null || Event.current.type!=EventType.Repaint) return;
+            if (StreetPriority || !(opacity>0) || Event.current == null || Event.current.type!=EventType.Repaint) return;
             Rect safe = View();
             if (safe.width<260 || safe.height<220) return;
             Prepare();
@@ -243,7 +245,7 @@ namespace Signa.Visual
         // independent of the following camera's zoom or shoulder offset.
         public void DrawWaypoint(Vector3 world,string label,bool optional)
         {
-            if (!Has(label) || Event.current==null || Event.current.type!=EventType.Repaint) return;
+            if (StreetPriority || !Has(label) || Event.current==null || Event.current.type!=EventType.Repaint) return;
             Camera camera=Camera.main;
             if (!camera) return;
             Rect safe=View();
@@ -353,6 +355,7 @@ namespace Signa.Visual
                          string notice,float progress,bool danger,bool latch)
         {
             if (Event.current == null || Event.current.type != EventType.Repaint) return;
+            StreetPriority = danger && (key=="WASD" || key=="Shift");
             headerBottom=View().y;
             captionTop=View().yMax;
             if (!Has(area) && !Has(goal) && !Has(key) && !Has(action) &&
@@ -367,7 +370,9 @@ namespace Signa.Visual
                 Rect safe = View();
                 Layout(safe);
                 headerBottom=safe.y;
-                float pad = Px(safe.height<540 ? 17 : 28);
+                // Leave the departing drone clear of the upper-left gauge.
+                bool inFlight = progress>=0 && !latch && key=="E" && Has(goal);
+                float pad = Px(inFlight ? 16 : safe.height<540 ? 17 : 28);
                 float width = safe.width-2*pad;
                 if (width<80) return;
                 Header(safe.x+pad,safe.y+pad,width,area,goal,key,action,notice,progress,danger,latch);
@@ -403,7 +408,7 @@ namespace Signa.Visual
             float gh = Height(goal,title,limit,true)+Px(3);
             float hh = hint ? Mathf.Max(Px(31),Height(action,verb,aw)) : 0;
             float nh = Height(notice,Px(17),limit-Px(14));
-            float bar = Mathf.Min(limit,Px(302));
+            float bar = Mathf.Min(limit,Px(meter && !latch && key=="E" ? 242 : 302));
             float length = Mathf.Max(Width(goal,title,true),offset+Width(action,verb));
             length = Mathf.Max(length,Width(area,small,true)+Px(19));
             length = Mathf.Max(length,Width(notice,Px(17))+Px(14));

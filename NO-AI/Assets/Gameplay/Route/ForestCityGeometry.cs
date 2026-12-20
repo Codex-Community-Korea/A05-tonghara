@@ -10,9 +10,10 @@ namespace Signa
         public static readonly Vector3 TrainingStop = new(13, 6.08f, 32);
         public static readonly Vector3 FirstAnchor = new(13, 7.7f, 33.5f);
         public static readonly Vector3 FirstVelocity = new(3.6f, 0, 4.8f);
-        public static readonly Vector3 FirstRoof = new(22, 4.5f, 43);
+        public static readonly Vector3 DistrictOffset = new(5,0,6);
+        public static readonly Vector3 FirstRoof = new Vector3(22,4.5f,43) + DistrictOffset;
         public static readonly Vector3 FirstRoofSize = new(7, .5f, 7);
-        public static readonly Vector3 TransferDrop = new(22, 6.24f, 43f);
+        public static readonly Vector3 TransferDrop = FirstRoof + Vector3.up*1.74f;
         public static readonly Vector3 Records = District(new Vector3(6, -1.5f, 25));
         public static readonly Vector3 RecordsSize = new(7, .5f, 6);
 

@@ -67,8 +67,10 @@ Shader "Signa/RoadPaintV4"
                 float alpha=smoothstep(-aa*.4,aa*.5,patch);
                 alpha*=smoothstep(.245,.418,peel+.175*fine-.121*(1-smoothstep(.0,.07,dist)));
                 float pool=smoothstep(.59,.77,flecks(p*1.55)+fine*.25);
+                float3 toLight=UnityWorldSpaceLightDir(float3(p.x,0,p.y));
+                float elevation=toLight.y*rsqrt(max(dot(toLight,toLight),1e-12));
                 float3 light=.31+.63*unity_AmbientSky.rgb+
-                    .54*saturate(normalize(UnityWorldSpaceLightDir(float3(p.x,0,p.y))).y)*_LightColor0.rgb;
+                    .54*saturate(elevation)*_LightColor0.rgb;
                 float3 pigment=float3(.629,.622,.558)*light*(.86+.23*large+.15*fine);
                 UNITY_APPLY_FOG(i.fogCoord,pigment);
                 return half4(pigment,alpha*(.81-.33*pool));

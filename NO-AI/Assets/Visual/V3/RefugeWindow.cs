@@ -34,6 +34,49 @@ namespace Signa.Visual
             parts["West pocket door"].pivot=BaseOffset-X*(1.247f*run);
         }
 
+        // Oxidised pins with an actual socket and a broken, off-centre slot.
+        // These belong to the wood they pass through, including the moving rail.
+        void Peg(V p,float r,float angle)
+        {
+            V dir=new(Cos(angle),Sin(angle),0);
+            V cross=new(-dir.Y,dir.X,0);
+            Disc(p,r*1.29f,r*1.2f,0x251b16|Cedar,10);
+            Rod(p-Z*.0007f,p-Z*.0033f,r,0x776855|Cedar,9,.83f);
+            Disc(p-Z*.0038f,r*.841f,r*.841f,0x5b5244|Cedar,10);
+            Block(p-Z*.0043f,dir*r*1.32f,cross*r*.246f,Z*.0007f,0x211e1a|Cedar);
+        }
+
+        void UpperReturn()
+        {
+            // Individual short tongue-and-groove boards behind the header.
+            // The rail, not a new sheet, hides their lower ends.
+            for(int k=0;k<26;k++){
+                float x=-1.45f+.195f*k;
+                V c=new(x,2.729f,2.975f+.005f*Sin(k*2.31f));
+                uint tint=Shade(0x3e3529,.895f+.117f*Cos(4.11f*k))|OakPlank;
+                PlanedWood(c,Y*.453f+X*(.003f*Sin(k)),X*.191f,Z*.079f,tint);
+                Box(x-.096f,2.727f,3.011f,.016f,.452f,.033f,0x29251e|Cedar);
+            }
+            PlanedWood(new(.997f,2.555f,2.918f),X*5.095f,Y*.031f,Z*.093f,0x4f3c2b|Cedar);
+            // A few torn fibres across the warm lip of the lintel.
+            for(int j=0;j<21;j++){
+                float x=-1.387f+.228f*j;
+                V p=new(x,2.455f+.027f*(.5f+.5f*Sin(j*3.72f)),2.8588f);
+                V d=X*(.051f+.042f*Cos(4.74f*j))+Y*(.002f*Sin(j));
+                Triangle(p,p+Y*.0028f,p+d,0x856543|Cedar,0x634937|Cedar,0x5a422e|Cedar);
+            }
+            // A short vine above the fixed right stile. It stays clear of
+            // both running leaves, of the camera path and of the open sky.
+            V from=new(2.889f,2.917f,2.803f);
+            for(int k=0;k<9;k++){
+                V to=from+new V(-.064f,-.042f+.014f*Sin(k),-.028f*Cos(k*2.47f));
+                Rod(from,to,.0031f,0x473e25|Bough,4,.89f);
+                V dir=new((k%2==0?.061f:-.107f),-.073f-.029f*Sin(1.287f*k),-.024f);
+                FoldedLeaf(to,dir,.029f,Shade(0x2d4621,.75f+.18f*Cos(k)));
+                from=to;
+            }
+        }
+
         void FrontWindow()
         {
             AtShelter("Sill");
@@ -53,6 +96,20 @@ namespace Signa.Visual
             Face(new(1.531f,.694f,2.047f),new(1.534f,.708f,2.047f),
                 new(1.769f,.704f,2.047f),new(1.72f,.701f,2.047f),0x503923|Honey);
 
+            // Mortise shoulders underneath the apron and short tenons in
+            // the table legs give the sunlit edge a visible setback.
+            foreach(float x in new[]{1.605f,3.428f}){
+                PlanedWood(new(x,.549f,2.235f),X*.158f,Y*.051f,Z*.162f,0x473627|Cedar);
+                PlanedWood(new(x,.495f,2.246f),Y*.061f,Z*.338f,X*.109f,0x60462f|Cedar);
+                Peg(new(x,.631f,2.0476f),.0128f,x*3.8f);
+                Peg(new(x,.418f,2.1707f),.0066f,x*.829f);
+            }
+            // The only visible saw checks terminate within the existing lip.
+            for(int k=0;k<11;k++){
+                V a=new(1.71f+k*.151f,.661f-.048f*(.5f+.5f*Sin(k*2.04f)),2.0479f);
+                V d=X*(.097f+.035f*Sin(1.28f*k))+Y*(.002f*Cos(k*1.51f));
+                Triangle(a,a+Y*.0033f,a+d,0x3d2a1b|Cedar,0x291f1a|Cedar,0x483624|Cedar);
+            }
             AtShelter("Sill objects");
             // Thread-bound notebooks with rubbed corners and separate page edges.
             for(int i=0;i<3;i++){
@@ -71,6 +128,7 @@ namespace Signa.Visual
             Pottery(new(2.913f,ShelfY,2.635f),.423f,.793f,0x603e2e);
 
             AtShelter("Window rail");
+            UpperReturn();
             // Dark heartwood and a thin amber rebate on the illuminated edges.
             Timber(new(1.006f,2.494f,2.94f),X*5.112f,Y*.105f,Z*.16f,0x3d3129|Cedar);
             Box(1.02f,2.437f,3.109f,5.286f,.045f,.269f,0x393127|Cedar);
@@ -87,7 +145,7 @@ namespace Signa.Visual
             Pane(1.529f,3.067f,2.991f);
 
             AtShelter("Moving sash");
-            // Only this leaf and the shallow trough behind it run on the overhead rail.
+            // Only the framed leaf, its hardware and the glass travel on this track.
             Timber(new(.532f,.636f,3.097f),X*1.971f,Y*.131f,Z*.214f,0x573e2a|Cedar);
             Timber(new(.531f,.699f,3.072f),X*1.97f,Z*.306f,Y*.038f,0xa47f4d|Honey);
             Box(.531f,.683f,2.918f,1.969f,.008f,.007f,0xe1b26e|Honey);
@@ -103,6 +161,9 @@ namespace Signa.Visual
                 Timber(new(-.367f+.179f*i,.338f,3.141f),Y*.598f,X*.178f,Z*.076f,
                     Shade(0x443228,R(.76f,1.13f))|Cedar);
             Timber(new(.536f,.123f,3.067f),X*1.955f,Y*.101f,Z*.086f,0x352b23|Cedar);
+            PlanedWood(new(.554f,.186f,3.096f),X*1.91f,Y*.026f,Z*.035f,0x513927|Cedar);
+            foreach(float x in new[]{-.33f,.217f,.834f,1.38f})
+                Peg(new(x,.124f,3.022f),.0075f,x*3);
             Stile(-.395f,3.106f,.105f);
             Stile(.187f,3.1f,.058f);
             Stile(1.486f,3.097f,.047f);
@@ -111,7 +172,8 @@ namespace Signa.Visual
             Timber(new(.533f,2.372f,3.108f),X*1.944f,Y*.074f,Z*.082f,0x453a2d|Cedar);
             foreach(float x in new[]{-.313f,1.382f}){
                 Disc(new(x,2.38f,3.039f),.046f,.046f,0x251f1e|Cedar,14);
-                Disc(new(x,2.38f,3.034f),.014f,.014f,0xb88e55|Cedar,8);
+                Disc(new(x,2.38f,3.034f),.019f,.019f,0xb88e55|Cedar,12);
+                Peg(new(x,2.38f,3.031f),.011f,x);
             }
             // A metal pull on the jamb, out of the path of the desk.
             foreach(float y in new[]{1.104f,1.414f})
@@ -167,7 +229,7 @@ namespace Signa.Visual
 
         void Pottery(V p,float height,float sprig,uint clay)
         {
-            float r=height*.527f;
+            float r=height*.493f;
             // Wheel-thrown clay. The underside of the lip is open to the
             // viewer, with a stepped heel and soil recessed below the rim.
             void Ring(float y0,float r0,float y1,float r1,uint c){
@@ -181,9 +243,11 @@ namespace Signa.Visual
             }
             Ring(0,.873f,.026f,.976f,Shade(clay,.55f));
             Ring(.026f,.976f,.066f,.994f,Shade(clay,.82f));
-            Ring(.066f,.994f,.834f,1.262f,clay);
-            Ring(.834f,1.262f,.858f,1.349f,Shade(clay,.59f));
-            Ring(.858f,1.349f,.974f,1.366f,Shade(clay,.76f));
+            Ring(.066f,.994f,.798f,1.254f,clay);
+            Ring(.798f,1.254f,.829f,1.253f,Shade(clay,.73f));
+            Ring(.829f,1.253f,.851f,1.342f,Shade(clay,.58f));
+            Ring(.851f,1.342f,.87f,1.362f,Shade(clay,.66f));
+            Ring(.87f,1.362f,.974f,1.366f,Shade(clay,.82f));
             Ring(.974f,1.366f,1,1.332f,Shade(clay,1.28f));
             Ring(1,1.332f,1,1.171f,Shade(clay,1.19f));
             Ring(1,1.171f,.936f,1.142f,Shade(clay,.56f));
@@ -198,13 +262,22 @@ namespace Signa.Visual
                 float a=i*2.4f;
                 V stem=p+Y*(height*.933f)+new V(Cos(a)*r*.42f,0,Sin(a)*r*.325f);
                 V end=stem+new V(Cos(a)*.128f,sprig*R(.58f,1.01f),Sin(a)*.065f);
-                Rod(stem,end,.005f,0x50582d|StillLife,4,.37f);
+                // A shorter pair of laterals opens a gap between the blossoms.
+                if(i%2==1)end=V.Lerp(stem,end,.702f+.077f*Sin(2.31f*i));
+                V joint=V.Lerp(stem,end,.417f)+new V(.031f*Sin(a+.57f),0,-.023f*Cos(a));
+                Rod(stem,joint,.0047f,0x596333|StillLife,5,.73f);
+                Rod(joint,end,.00343f,0x7b8442|StillLife,4,.51f);
                 for(int k=2;k<10;k++){
                     float f=a+2.4f*k;
                     V d=new V(Cos(f),R(.36f,.96f),Sin(f)*.55f)*R(.085f,.144f);
-                    FoldedLeaf(V.Lerp(stem,end,k*.1f),d,.034f,Shade(0x526a29,R(.71f,1.28f)));
+                    uint tone=Shade(k%3==1?0x72822au:0x536527u,R(.74f,1.15f));
+                    if((i+k)%4==0 || k==9)continue;
+                    float t=k*.103f;
+                    V leaf=t<.417f?V.Lerp(stem,joint,t/.417f):V.Lerp(joint,end,(t-.417f)/.583f);
+                    d.Y*=.75f;
+                    FoldedLeaf(leaf,d,.024f+.003f*Sin(f),tone);
                 }
-                if(i%2==0)Flower(end,.68f,SunLeaf);
+                if(i%2==0)Flower(end,.575f+.041f*Sin(a),SunLeaf);
             }
         }
 
@@ -241,6 +314,32 @@ namespace Signa.Visual
         void Flower(V p,float size,uint tag)
         {
             float r=.087f*size;
+            if(tag==SunLeaf || tag==Petal){
+                // The pale bracts cup a warm centre. Each midrib rises from
+                // a different plane, revealing the underside from the desk.
+                float turn=p.X*2.713f+5.04f*p.Z;
+                V up=V.Normalize(new V(.24f*Sin(turn),.86f,-.42f+.128f*Cos(turn)));
+                V right=V.Normalize(V.Cross(up,Z));
+                V back=V.Cross(right,up);
+                for(int j=0;j<7;j++){
+                    float length=R(.87f,1.18f);
+                    if(j==6)continue;
+                    float a=PI*j/3+turn;
+                    V ray=Cos(a)*right+Sin(a)*back;
+                    V span=(-Sin(a)*right+Cos(a)*back)*r;
+                    V mid=p+ray*(r*.58f)+up*(.112f*r);
+                    V peak=p+ray*(r*length)+up*(r*(.364f+.198f*Sin(a+turn)));
+                    V outer=mid+up*(.068f*r);
+                    V w=span*(.247f+.034f*Sin(j));
+                    uint cool=0x929d79|tag,ivory=0xe2e6cb|tag,warm=0xf6f2db|tag;
+                    Face(p,outer-w,peak-span*.11f,mid,cool,ivory);
+                    Face(p,mid,peak+span*.11f,outer+w,cool,warm);
+                    Triangle(mid,peak-span*.11f,peak+span*.11f,ivory,warm,warm);
+                }
+                Rod(p-up*(r*.038f),p+up*(.233f*r),r*.214f,0xd1912d|tag,8,.81f);
+                Rod(p+up*(.232f*r),p+up*(.278f*r),r*.163f,0xffc94d|tag,7,.668f);
+                return;
+            }
             for(int j=0;j<7;j++){
                 float a=2*PI*j/7f;
                 V d=new(Cos(a),.282f+Sin(a)*.37f,Sin(a));

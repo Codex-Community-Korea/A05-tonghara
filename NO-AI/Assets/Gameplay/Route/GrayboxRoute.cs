@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 namespace Signa
 {
@@ -40,7 +40,7 @@ namespace Signa
         public bool ServiceLatchOpen => district.Unlocked;
         public bool ServiceToolsReady => district.ToolsReady;
         public bool ServicePowerReady => district.PowerReady;
-        public const string DemoVersion = "FOREST R12";
+        public const string DemoVersion = "SKYLINE R14";
 
         enum SafePoint { Cabin, Trail, Junction, Practice, Roof, Maintenance, Records }
         SafePoint safePoint;
@@ -63,7 +63,7 @@ namespace Signa
 
         void Save(SafePoint next, Vector3 feet, string place)
         {
-            if (next <= safePoint || !crossing.IsGrounded) return;
+            if (next < safePoint || (next == safePoint && next != SafePoint.Practice) || !crossing.IsGrounded) return;
             safePoint = next;
             crossing.SetCheckpoint(feet);
             temporaryMessage = "경유지 저장  ·  " + place;
@@ -225,6 +225,7 @@ namespace Signa
         {
             if (!IsPublicDemo && !crossing.TrySetDronePath(SecondAnchor, SecondVelocity)) return;
             RelaysActivated = 1;
+            gameObject.AddComponent<Signa.Visual.RelayWitness>().Wake(crossing);
             crossing.SetCheckpoint(MaintenanceDistrict.FirstRelayCheckpoint);
             relayMarker.transform.localScale = new Vector3(.65f, .35f, .65f);
             if (!IsPublicDemo) district.OpenShortcut();
@@ -232,18 +233,28 @@ namespace Signa
             Caption(Confirmation, radio.Broadcast("Confirmed"));
         }
 
-        internal void BeginPractice()
+        int practiceWins;
+        internal void BeginPractice(bool drill)
         {
-            Save(SafePoint.Practice, DroneCrossing.PracticePad, "시장 연습장");
+            Save(SafePoint.Practice, drill ? DroneCrossing.DrillPad : DroneCrossing.PracticePad, "시장 연습장");
             messageUntil = 0;
         }
 
-        internal void ReportPractice(bool landed, bool onTime, bool timedOut)
+        internal void ReportPractice(bool landed, bool onTime, bool timedOut, bool drill, bool caught)
         {
-            Signal(timedOut ? "연습 재시작  ·  경고가 뜨면 E를 놓으세요." :
-                landed && onTime ? "연습 성공  ·  옥상에서는 놓은 뒤 두 번째 드론을 잡으세요." :
-                landed ? "착지 성공  ·  다음에는 경고에 맞춰 놓으세요." :
-                "조금 더 길게 잡아 보세요.  R로 다시 연습할 수 있어요.");
+            if (drill && landed && onTime) practiceWins++;
+            if (drill)
+            {
+                Signal(timedOut ? "시간 초과  ·  신호가 뜨면 E를 놓으세요" :
+                    landed && onTime ? $"환승 성공 {practiceWins}회  ·  R 다시 연습" :
+                    caught ? "두 번째 줄을 잡고 올라갈 때 놓으세요  ·  R 다시 연습" :
+                    "놓은 뒤 E를 다시 눌러 두 번째 줄 잡기  ·  R 다시 연습");
+                return;
+            }
+            Signal(timedOut ? "연습 재시작  ·  경고가 뜨면 E를 놓으세요" :
+                landed && onTime ? "착지 성공  ·  R 다시 연습" :
+                landed ? "다음엔 신호에 맞춰 놓으세요  ·  R 다시 연습" :
+                "조금 더 길게 잡아 보세요  ·  R 다시 연습");
         }
 
         const string Opening = "옹벽이 끝나면 길이 십자로 만나요. 셔터 있는 상가 뒤 골목과 밖에 붙은 철계단이 같은 지붕으로 올라가요.";
@@ -495,16 +506,35 @@ namespace Signa
                 key = input;
                 action = verb;
             }
+            void ReceiverHint()
+            {
+                progress = Mathf.Clamp01(crossing.Progress * crossing.HoldSeconds / 1.03f);
+                danger = crossing.CanDismount;
+                Hint(crossing.OnPracticeFlight ? "환승 연습  ·  2 / 2" : "중계동 착지", "E",
+                    danger ? "지금 놓기" : "올라갈 때까지 잡기");
+            }
+            void GrabHint()
+            {
+                if (crossing.ReceivingMissed) Hint("두 번째 드론이 지나갔어요", "R", "다시 시도");
+                else if (crossing.HandoffInRange)
+                    Hint("두 번째 드론 잡기", "E", crossing.MustReleaseLinkKey ? "놓고 즉시 다시 누르기" : "지금 다시 누르기");
+                else Hint("두 번째 드론 접근 중");
+            }
             if (crossing.OnPracticeFlight)
             {
                 area = "시장   /   선택 연습";
                 caption = notice = null;
                 if (crossing.State == DroneCrossing.LinkState.Linked)
                 {
-                    progress = crossing.Progress;
-                    danger = progress >= DroneCrossing.WarningProgress;
-                    Hint("계단 중간에 착지하기", "E", danger ? "지금 놓기" : "경고가 뜨면 놓기");
+                    if (crossing.PracticeTransfer) ReceiverHint();
+                    else
+                    {
+                        progress = crossing.Progress;
+                        danger = progress >= DroneCrossing.WarningProgress;
+                        Hint(crossing.IsDrill ? "환승 연습  ·  1 / 2" : "계단참에 착지하기", "E", danger ? "지금 놓기" : "신호가 뜨면 놓기");
+                    }
                 }
+                else if (crossing.IsDrill && !crossing.PracticeTransfer) GrabHint();
                 else Hint("착지 중");
             }
             else switch (CurrentStage)
@@ -526,8 +556,13 @@ namespace Signa
                     break;
                 case Stage.Intersection:
                     area = "시장 교차로";
-                    if (crossing.AtPracticePad)
-                        Hint("옥상으로 가기  ·  연습은 선택", "E", crossing.MustReleaseLinkKey ? "놓고 다시 누르기" : "길게 눌러 연습하기");
+                    if (crossing.AtDrillPad)
+                        Hint("환승 연습  ·  두 드론", "E", crossing.MustReleaseLinkKey ? "놓고 다시 누르기" : "길게 눌러 출발");
+                    else if (crossing.AtPracticePad)
+                        Hint("착지 연습  ·  계단 지름길", "E", crossing.MustReleaseLinkKey ? "놓고 다시 누르기" : "길게 눌러 출발");
+                    else if (crossing.FeetPosition.x < -4.6f) Hint("민트색 원에서 환승 연습");
+                    else if (crossing.FeetPosition.x < -.65f && crossing.FeetPosition.z < 21f)
+                        Hint("왼쪽 환승 연습  ·  오른쪽 옥상");
                     else Hint("시장 철계단으로 가기");
                     break;
                 case Stage.Approach:
@@ -552,17 +587,12 @@ namespace Signa
                             progress = crossing.Progress;
                             danger = !IsFinalAttempt && progress >= DroneCrossing.WarningProgress;
                             if (IsFinalAttempt) Hint(target, "E", "끝까지 누르기");
-                            else if (first && crossing.HasTransferred) Hint("환승 성공", "E", "중계동 위에서 놓기");
+                            else if (first && crossing.HasTransferred) ReceiverHint();
                             else if (first) Hint("두 번째 드론으로 갈아타기", "E", danger ? "지금 놓기" : "경고가 뜨면 놓기");
                             else Hint(target, "E", danger ? "지금 놓기" : "낮은 지붕 위에서 놓기");
                             break;
                         case DroneCrossing.LinkState.Released:
-                            if (first && !crossing.HasTransferred)
-                            {
-                                if (crossing.HandoffInRange)
-                                    Hint("두 번째 드론 잡기", "E", crossing.MustReleaseLinkKey ? "놓고 즉시 다시 누르기" : "지금 다시 누르기");
-                                else Hint("두 번째 드론 접근 중");
-                            }
+                            if (first && !crossing.HasTransferred) GrabHint();
                             else Hint(IsFinalAttempt ? "다시 연결하기" : "착지 중");
                             break;
                         default:
@@ -620,6 +650,20 @@ namespace Signa
                     Hint("첫 신호가 도착했어요", "T", "응답 다시 듣기");
                     notice = null;
                     break;
+            }
+            if (crowd && crowd.MarketActive && !crossing.AtDrillPad && !crossing.AtPracticePad)
+            {
+                caption = null;
+                if (crowd.Frozen || crowd.StopCue > .08f || crowd.Alarm > .15f)
+                {
+                    notice = null;
+                    danger = true;
+                    progress = crowd.Frozen ? -1f : Mathf.Max(crowd.StopCue,crowd.Alarm);
+                    if (crowd.Frozen) Hint(crowd.Staring ? "모두가 돌아봤어요" : "다시 걸을 때까지 멈추기","WASD","손 떼기");
+                    else if (crowd.StopCue > .08f) Hint("발소리가 끊기기 전에 멈추기","WASD","손 떼기");
+                    else Hint(crowd.DroneSeen ? "드론 아래 빈 원으로 피하기" : "시선 밖으로 걷기","Shift","손 떼기");
+                }
+                else if (notice == null) notice = "군중과 함께 걷고 멈추세요";
             }
             hud.Draw(area,goal,key,action,caption,notice,progress,danger,latch);
             if (helpOpacity > .001f) hud.DrawControls(helpOpacity);

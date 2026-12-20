@@ -20,10 +20,19 @@ public sealed class SkyDistrict : MonoBehaviour {
     Vector3 lastAnchor;
     float takeUp;
     bool unlocked, flying, pressed;
+    public bool ChangedDrone { get; private set; }
+    // Ordinary market training and the authored transfer have their own
+    // danger cues. Patrols stay active in free flight and on the side streets.
+    public bool InPatrolArea(Vector3 p) => flying || (p.x>13.5f && p.y<2.8f && p.z<35)
+        || IsExpansion(Mathf.RoundToInt(p.x/Pitch),Mathf.RoundToInt(p.z/Pitch));
     public bool Flying=>flying;
     public bool Attached=>hook!=null;
     Material Paint(Color color,bool light=false){
-        var m=new Material(Shader.Find(light?"Unlit/Color":"Standard")){color=color};
+        var shader=light ? Shader.Find("Unlit/Color") : null;
+        bool lit=!shader;
+        if(!shader)shader=Shader.Find("Standard");
+        var m=new Material(shader){color=color};
+        if(light && lit) {m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",color);}
         palette.Add(m);
         return m;
     }
@@ -77,10 +86,14 @@ public sealed class SkyDistrict : MonoBehaviour {
     }
     public void ResetRide(){
         System.Array.Clear(trackedSeconds,0,trackedSeconds.Length);
-        Bank=Impact=0;unlocked=false;flying=pressed=false; hook=previous=target=null;lockout=0;
+        Bank=Impact=0;ChangedDrone=false;unlocked=false;flying=pressed=false; hook=previous=target=null;lockout=0;
         if(cable)cable.enabled=false;
     }
     public static bool IsExpansion(int x,int z)=>x < -1 || x>3 || z< -1 || z>3;
+    // Keep Wonjun's road, patrol and sight-zone grid continuous under the
+    // team's ring and procession. The building and its colliders move together.
+    public static bool AvenueCell(int x, int z) => (x==0 && z>=4 && z<=8) ||
+        (z==5 && Mathf.Abs(x)==1) || (x==-1 && z==4);
     static int Mod(int n,int m)=>(n%m+m)%m;
     const float Blind=3.25f, Reach=7.5f;
     Mesh band;
@@ -130,7 +143,7 @@ public sealed class SkyDistrict : MonoBehaviour {
         visible ? Mathf.Min(LockSeconds,seconds+dt) : 0f;
 
     public float DroneExposure(Vector3 feet,bool enabledScan,float dt){
-        enabledScan &= !InForest(feet);
+        enabledScan &= !InForest(feet) && InPatrolArea(feet);
         bool air=Airborne;
         int i=0;
         float longest=0;
@@ -158,6 +171,13 @@ public sealed class SkyDistrict : MonoBehaviour {
                 b.gameObject.SetActive(outside);
                 if(!outside)continue;
                 b.position=new Vector3(a,0,d);
+                bool tower = !AvenueCell(x,z);
+                var view = b.GetComponent<MeshRenderer>();
+                if (view.enabled != tower)
+                {
+                    view.enabled=tower;
+                    foreach (var col in b.GetComponents<BoxCollider>()) col.enabled=tower;
+                }
 
                 b.rotation=Quaternion.Euler(0,90*Mod(x+z,4),0);
             }
@@ -174,6 +194,8 @@ public sealed class SkyDistrict : MonoBehaviour {
             if(t==hook && (pos-p).sqrMagnitude>40*40){previous=hook;hook=null;}
             t.position=pos;
             var ring=rings[Mod(x,5),Mod(z,5)];
+            bool visible = !InForest(p) && InPatrolArea(p) && (pos-p).sqrMagnitude < 36*36;
+            if (ring.gameObject.activeSelf != visible) ring.gameObject.SetActive(visible);
             float scale=Airborne?ScaleAt(p.y,pos.y):1;
             ring.localScale=new Vector3(scale,1,scale);
             ring.position=new Vector3(pos.x,Airborne?p.y-.12f:.082f,pos.z);
@@ -239,9 +261,9 @@ public sealed class SkyDistrict : MonoBehaviour {
         foreach(var ring in rings)ring.gameObject.SetActive(false);
     }
     public void EndPursuit(){
-        if(hunting){lens.fieldOfView=shotFov;Stream(game.FeetPosition);}
+        if(hunting) lens.fieldOfView=shotFov;
         hunting=false;
-        foreach(var ring in rings)ring.gameObject.SetActive(true);
+        Stream(game.FeetPosition);
     }
     public bool Pursue(Vector3 target,float dt,float age){
         bool contact=false;
@@ -297,6 +319,8 @@ public sealed class SkyDistrict : MonoBehaviour {
         Vector3 aim=steer.sqrMagnitude>.01f?steer.normalized:Vector3.ProjectOnPlane(lens.transform.forward,Vector3.up).normalized;
         target=hook?hook:Choose(game.Hand.position,aim);
         if(down && !pressed && target){
+            if (!flying) { previous=null; ChangedDrone=false; }
+            else if (previous && previous != target) ChangedDrone=true;
             hook=target;flying=true;
             lastAnchor=hook.position;
             length=Vector3.Distance(game.Hand.position,lastAnchor);
@@ -384,10 +408,12 @@ public sealed class SkyDistrict : MonoBehaviour {
         if(fov>.1f)lens.fieldOfView=Mathf.Lerp(lens.fieldOfView,65+fov,Mathf.Clamp01(fov/4))-Impact*4;
     }
     void OnGUI(){
-        if(!unlocked || hunting)return;
+        if(!unlocked || hunting || game.State!=DroneCrossing.LinkState.Ready || (!flying && game.RoutePriority))return;
+        if(!flying && !InPatrolArea(game.FeetPosition) &&
+           !CityLayout.OnRoof(game.FeetPosition, CityLayout.Training,CityLayout.TrainingSize)) return;
         Vector3 home=CityLayout.Training-game.FeetPosition;
         var local=lens.transform.InverseTransformDirection(home);
-        GUI.Box(new Rect(Screen.width/2-195,Screen.height-84,390,28),
+        if (flying) GUI.Box(new Rect(Screen.width/2-195,Screen.height-84,390,28),
           $"E 매달리기 · 놓기   SPACE 도약     {(local.x<0?"◀":"▶")} 출발 옥상 {home.magnitude:0}m");
         if(!target)return;
         var screen=lens.WorldToScreenPoint(target.position);

@@ -45,7 +45,7 @@ Shader "Signa/V8/AlleySoil" {
      float frond=noise2(a*float2(6.7,4.3)+broad);
      float fringe=noise2(a*19.0);
      float shape=.55*broad+.30*frond+.15*fringe;
-     float feather=.035+min(.13,fwidth(shape));
+     float feather=.061+min(.13,fwidth(shape));
      return smoothstep(.553-feather,.553+feather,shape);
    }
    fixed4 frag(data i):SV_Target {
@@ -122,14 +122,18 @@ Shader "Signa/V8/AlleySoil" {
        clay*=.86+.23*gritFine+.12*warp;
        float3 dirt=lerp(c,clay,track*.76);
        dirt*=1-.24*damp;
-       float contact=smoothstep(1.04,1.53,shoulder+.12*warp);
+       float fringe=shoulder+.31*warp+.18*(scratch-.5);
+       float contact=smoothstep(.85,1.52,fringe);
+       float undergrowth=contact*track*(1-.75*branch);
+       float litter=smoothstep(.39,.76,.62*scratch+.38*gritFine+.21*warp);
+       dirt=lerp(dirt,float3(.22,.228,.136)*(.71+.37*gritFine),undergrowth*(.24+.61*litter));
        dirt*=1-.35*contact*track;
        float3 earthLit=dirt*(float3(.75,.83,.89)+sun*float3(.74,.63,.42));
        earthLit+=float3(.081,.072,.05)*sun*(.5+.5*gritFine);
        float fresnel=pow(1-saturate(v.y),3);
        float ripple=noise2(q*float2(12,41)+.026*sin(_Time.y*1.2));
        float3 sky=lerp(float3(.28,.354,.37),float3(.71,.804,.838),saturate(fresnel+sun*.39+ripple*.26));
-       earthLit=lerp(earthLit,sky,water*track*(.31+.61*fresnel)*(.76+.24*ripple));
+       earthLit=lerp(earthLit,sky,water*track*(1-.68*undergrowth)*(.24+.53*fresnel)*(.76+.24*ripple));
        earthLit+=float3(.17,.147,.114)*water*sun*smoothstep(.54,.75,ripple);
        c=lerp(c,earthLit,veil);
 

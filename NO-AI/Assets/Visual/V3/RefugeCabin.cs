@@ -6,19 +6,55 @@ namespace Signa.Visual
     internal sealed partial class RefugeArt
     {
         const uint Bark=0x503d2c, Drift=0x897157, Lichen=0x56613d, Rust=0x83442b;
+        // Hand-planed corners catch a thin band of light when the eye moves
+        // across the grain. All eight edges are contained in the old timber.
+        void PlanedWood(V centre,V length,V width,V depth,uint stain)
+        {
+            float cut=Min(.0068f,.124f*Min(width.Length(),depth.Length()));
+            V u=width*.5f,v=depth*.5f;
+            V a=V.Normalize(width)*cut,d=V.Normalize(depth)*cut;
+            V RimPoint(int i) => (i&7) switch {
+                0=>-u-v+a,1=>u-v-a,2=>u-v+d,3=>u+v-d,
+                4=>u+v-a,5=>-u+v+a,6=>-u+v-d,_=>-u-v+d
+            };
+            V lo=centre-length*.5f,hi=centre+length*.5f;
+            for(int i=0;i<8;i++){
+                V x=RimPoint(i),y=RimPoint(i+1);
+                float level=i switch {0=>.93f,1=>1.26f,2=>1.04f,3=>1.11f,
+                    4=>.76f,5=>.70f,6=>.61f,_=>.91f};
+                if(Abs(depth.Y)>.85f*depth.Length())
+                    level=i switch {0=>.54f,1=>.66f,2=>.77f,3=>1.19f,
+                        4=>1.02f,5=>1.32f,6=>.79f,_=>.68f};
+                uint c=Shade(stain,level);
+                Face(lo+x,hi+x,hi+y,lo+y,c,Shade(c,i==0?.936f:1.032f));
+            }
+            // Two dry, inset end-grain faces. Fan from the first bevel vertex.
+            foreach(int side in sides){
+                V end=centre+length*(side*.5f);
+                uint c=Shade(stain,side==1?.66f:.78f);
+                for(int j=1;j<7;j++)
+                    Triangle(end+RimPoint(0),end+RimPoint(j),end+RimPoint(j+1),c,c,c);
+            }
+        }
+
         // A board's long axis, width and thickness also define the direction of the splits.
         void Timber(V mid,V axis,V across,V depth,uint stain,bool torn=false)
         {
-            Block(mid,axis,across,depth,stain);
+            uint tag=stain&0xff000000;
+            bool dressed=tag==Cedar || tag==Honey || tag==OakPlank || tag==SideOak;
+            if(dressed)PlanedWood(mid,axis,across,depth,stain);
+            else Block(mid,axis,across,depth,stain);
             V normal=V.Normalize(depth);
             for(int i=0;i<6;i++){
                 float u=R(-.47f,.29f),v=R(-.46f,.46f);
                 float length=Min(.48f-u,R(.09f,.55f));
+                if(dressed) v*=.774f;
                 V grain=axis*length+across*R(-.025f,.025f);
-                V width=across*R(.012f,.047f);
+                V width=across*R(.012f,.047f)*(dressed?.49f:1f);
                 foreach(int sign in sides){
                     V p=mid+axis*u+across*v+sign*(depth*.5f+normal*.0014f);
-                    Face(p,p+width,p+grain+width*.18f,p+grain,Shade(stain,i%3==0?1.27f:.59f));
+                    Face(p,p+width,p+grain+width*.18f,p+grain,Shade(stain,
+                        dressed?(i%3==0?1.091f:.745f):(i%3==0?1.27f:.59f)));
                 }
             }
             if(!torn)return;

@@ -50,10 +50,10 @@ Shader "Signa/Overcast"
                     float3 r = p - _WorldSpaceCameraPos;
                     float2 uv = p.xz*float2(.082,.128) + p.y*.17;
                     float bank = haze(uv + float2(_Time.y*.018,0));
-                    float alpha = (.028+.155*bank*bank)*fade*smoothstep(1,5,-r.y);
+                    float alpha = (.013+.235*smoothstep(.32,.85,bank)*bank)*fade*smoothstep(1,5,-r.y);
                     alpha *= 1-smoothstep(42,92,length(r));
-                    float shaft = pow(saturate(dot(normalize(r),normalize(float3(.26,-.33,1)))),6);
-                    float3 fog = _Mist.rgb*float3(.798,.875,.948)
+                    float shaft = pow(saturate(dot(normalize(r),normalize(float3(-.22,-.33,1)))),6);
+                    float3 fog = _Mist.rgb*float3(.714,.838,.949)
                                + (.022+.075*shaft)*float3(.88,.97,1);
                     return float4(fog,alpha);
                 }
@@ -70,14 +70,16 @@ Shader "Signa/Overcast"
                 float grain = haze(sheet*23.4+1.16*torn);
                 float vapour = .61*broad+.27*torn+.12*grain;
                 float bank = smoothstep(.255,.686,vapour);
-                float aperture = saturate(dot(d,normalize(float3(-.196,.357,1))));
-                float gap = pow(aperture,17);
-                float3 dark = float3(.257,.357,.441);
-                float3 pearl = float3(.644,.732,.793);
+                float aperture = saturate(dot(d,normalize(float3(-.23,.49,1))));
+                float gap = pow(aperture,22);
+                float3 dark = float3(.202,.299,.408);
+                float3 pearl = float3(.622,.721,.79);
                 float3 cloud = lerp(dark,pearl,bank);
-                cloud += float3(.39,.373,.338)*gap*(.42+.62*bank);
+                float silver = 4*bank*(1-bank);
+                cloud += float3(.56,.507,.417)*gap*(.88-.35*bank+.25*silver);
+                cloud += float3(.052,.064,.078)*silver;
                 cloud += .068*(grain-.5)+.057*(torn-.5);
-                float3 sky = lerp(_Mist.rgb*float3(.88,.917,.947),cloud,smoothstep(.015,.24,d.y));
+                float3 sky = lerp(_Mist.rgb*float3(.88,.917,.947),cloud,smoothstep(.022,.218,d.y));
                 sky = lerp(sky,float3(.524,.628,.707),smoothstep(.035,.56,-d.y));
                 return float4(min(sky,float3(.947,.958,.963)),1);
             }

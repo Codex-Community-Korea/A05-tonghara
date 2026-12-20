@@ -76,6 +76,45 @@ namespace Signa.Visual
             }
         }
 
+        // A double arc opens towards the release point. A single open arc
+        // marks touchdown. In both cases the interior stays clear of labels.
+        internal void DrillPaint(bool start,float floor)
+        {
+            V centre=start?DroneCrossing.DrillPad:DroneCrossing.DrillLanding;
+            centre.y=0;
+            V release=new V(-4.2f,0,25.35f);
+            V forward=(release-centre).normalized;
+            V cross=V.Cross(Y,forward);
+            centre.y=floor+.007f;
+            const int mint=Scuffed|0x69bfa5, worn=Scuffed|0x83c4af;
+            V Point(float angle,float radius) =>
+                centre+radius*(forward*Mathf.Cos(angle)+cross*Mathf.Sin(angle));
+            void Arc(float radius,float stroke,float opening)
+            {
+                const int count=68;
+                for(int i=0;i<count;i++)
+                {
+                    if(i==16 || i==51) continue;
+                    float pitch=(Mathf.PI*2-opening*2)/count;
+                    float a=opening+pitch*i, b=a+pitch;
+                    if(i%19==6)a+=.014f;
+                    float edge=radius-(i%13==4?.007f:0);
+                    Face(Point(a,radius-stroke),Point(a,edge),
+                         Point(b,edge),Point(b,radius-stroke),i%9==5?worn:mint);
+                }
+            }
+            if(start)
+            {
+                // Northern edge of the broken white lane is z=19.145.
+                Arc(.91f,.062f,.294f);
+                Arc(.739f,.043f,.37f);
+                V middle=centre+forward*.29f;
+                V side=cross*.464f,lip=forward*.052f;
+                Face(middle-side-lip,middle-side+lip,middle+side+lip,middle+side-lip,worn);
+            }
+            else Arc(.842f,.079f,.246f);
+        }
+
         internal void MarketApproach(V low)
         {
             // Cross street y=0. First bend is in the clear strip z=19.16..20.06

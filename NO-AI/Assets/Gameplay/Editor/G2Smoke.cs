@@ -301,6 +301,26 @@ public static class G2Smoke
         for (int i = 0; i < 30; i++) Step(move: Vector2.up);
         Require(crossing.FeetPosition.z < 29.1f && crossing.IsGrounded, "north branch has a readable physical dead end");
         Walk(-3, 19);
+        Walk(-8.75f, 20.1f);
+        Require(crossing.AtDrillPad && !route.CanLink, "western practice pad offers a full relay rehearsal");
+        Hold(152);
+        Release(1);
+        for(int i=0;i<55 && !crossing.HandoffInRange;i++) Step();
+        Require(crossing.HandoffInRange && !crossing.HasTransferred,"practice receiver is reachable over the pavement");
+        Hold(119);
+        Require(crossing.PracticeTransfer && crossing.CanDismount && !crossing.HasTransferred,
+            "practice second swing has a separate dismount signal");
+        Release(90);
+        Require(crossing.IsGrounded && !crossing.OnPracticeFlight && !crossing.HasTransferred &&
+            Vector3.Distance(crossing.FeetPosition,DroneCrossing.DrillLanding)<1.4f && route.RelaysActivated==0,
+            $"two-drone practice lands on the west square without mission credit at {crossing.FeetPosition}");
+        Step(retry:true); Step();
+        Require(crossing.AtDrillPad,"R repeats the two-drone practice locally");
+        Hold(152); Release(110);
+        Require(crossing.IsGrounded && !crossing.OnPracticeFlight && !crossing.HasTransferred,
+            "unassisted practice drop remains on the paved street");
+        Step(retry:true); Step();
+        Walk(-3,19);
         Walk(1.65f, 19.45f);
         Step();
         Require(crossing.AtPracticePad && !route.CanLink, "optional practice does not replace the rooftop objective");
@@ -373,7 +393,7 @@ public static class G2Smoke
             crossing.IsInLinkRange && crossing.MustReleaseLinkKey, "clipped standing range uses the new roof height and early E gates");
         Require(outline.GetComponent<Collider>() == null, "range outline is non-colliding");
 
-        foreach (int count in new[] { 130, 150, 180 })
+        foreach (int count in new[] { 130, 150, 180, 195, 199 })
         {
             RetryOnRoof();
             Hold(76);
@@ -386,8 +406,8 @@ public static class G2Smoke
             Vector3 land = crossing.FeetPosition;
             bool landed = crossing.IsGrounded && CityLayout.OnRoof(land, CityLayout.FirstRoof, CityLayout.FirstRoofSize);
             Debug.Log($"FOREST FIRST {count * .01:F2}s released at {releaseFrom}, landed={landed} at {land}");
-            Require(landed && releaseFrom.x > CityLayout.FirstAnchor.x + 3 &&
-                releaseFrom.z > CityLayout.FirstAnchor.z + 4, $"{count * .01:F2}s release lands diagonally at the lower roof");
+            Require(!landed && !crossing.IsGrounded && !crossing.HasTransferred && land.y < CityLayout.FirstRoof.y && releaseFrom.x > CityLayout.FirstAnchor.x + 3 &&
+                releaseFrom.z > CityLayout.FirstAnchor.z + 4, $"{count * .01:F2}s solo release falls short of the distant maintenance roof");
         }
 
         RetryOnRoof();
@@ -406,7 +426,12 @@ public static class G2Smoke
             !crossing.IsGrounded && crossing.DroneAnchor != firstDrone &&
             crossing.DroneAnchor.GetComponentInChildren<Signa.Visual.RescueShell>(),
             "fresh E switches the active R2 drone anchor in midair");
-        Hold(30);
+        Hold(58);
+        Require(!crossing.CanDismount && crossing.FeetPosition.y < 4.4f && !crossing.IsGrounded,
+            "second tether accelerates through the low point below the distant roof");
+        Hold(60);
+        Require(crossing.CanDismount && crossing.FeetPosition.y > CityLayout.FirstRoof.y,
+            "second tether carries the player above the landing lip");
         Release(105);
         Require(crossing.HasTransferred && crossing.IsGrounded && route.CurrentStage == GrayboxRoute.Stage.Relay,
             "dismount from receiver lands at screened maintenance district");
@@ -419,7 +444,7 @@ public static class G2Smoke
         int holes = 0;
         for (int x = 255; x < 271; x++)
             for (int z = 391; z < 468; z++)
-                if (!Physics.Raycast(new Vector3((x+.5f)*.1f, 7, (z+.5f)*.1f), Vector3.down, 4.2f,
+                if (!Physics.Raycast(new Vector3((x+.5f)*.1f, 7, (z+.5f)*.1f) + CityLayout.DistrictOffset, Vector3.down, 4.2f,
                     ~0, QueryTriggerInteraction.Ignore)) holes++;
         Require(holes == 0, "both return stairs join the landing with continuous flooring");
         Local(0, 10.6f);

@@ -8,19 +8,29 @@ namespace Signa.Visual
         const int WireBlack=0x11181b, Recess=0x24343b, Glazing=0x01344e58, Gunmetal=0x3a484d;
         const int Frosted=unchecked((int)0x758ab4bc);
 
+        internal const string RelayTowers="North | exchange towers";
+
+        internal static V RelayBackdrop => CityLayout.FirstRoof+new V(4.15f,34.7f,11.52f);
+
         // Two symmetric anchors carry the gate. Right-bank towers step up beyond the first landing.
         internal void SignalDistrict(V ring,Action<string,VistaGeometry> emit)
         {
             V datum=ring-Y*18;
+            // The vehicle now lands beside the boundary at z=63. Keep each
+            // tower inside the non-streamed parcels. The cable eyes follow it.
+            V origin=datum-new V(-3,0,95);
+            V relay=origin+RelayBackdrop;
+            V eastern=origin+CityLayout.Records+new V(14.45f,20.6f,2.82f);
+            V western=origin+new V(-21.46f,28.3f,57.78f);
             V spine=datum+new V(0,4.62f,-9.75f);
-            Box(spine+X*2.5f,61,1.21f,2.6f,Joint);
-            Box(spine+X*2.5f+Y*.61f,61.25f,.18f,2.81f,Iron);
-            Box(spine+X*2.5f-Y*.69f,61,.23f,2.07f,Recess);
-            Box(spine+X*2.5f+Y*.91f-Z*1.24f,60.8f,.067f,.086f,Iron);
+            Box(spine+X*3,58,1.21f,2.6f,Joint);
+            Box(spine+X*3+Y*.61f,58.25f,.18f,2.81f,Iron);
+            Box(spine+X*3-Y*.69f,58,.23f,2.07f,Recess);
+            Box(spine+X*3+Y*.91f-Z*1.24f,57.8f,.067f,.086f,Iron);
             for(int j=-5;j<=5;j++)
             {
-                V a=spine+X*(j*5.45f+2.5f);
-                Box(a-Z*1.313f,5.24f,.402f,.046f,WireBlack);
+                V a=spine+X*(j*5.2f+3);
+                Box(a-Z*1.313f,5.06f,.402f,.046f,WireBlack);
                 Box(a-Z*1.354f+Y*.012f,4.96f,.062f,.048f,j%4==0?Frosted:Pearl);
                 Box(a-Y*.73f,.156f,.37f,2.3f,Iron);
                 for(int s=-1;s<=1;s+=2)
@@ -36,7 +46,7 @@ namespace Signa.Visual
                     Box(bearing-Y*(1.6f+j*2.43f)-Z*1.69f,2.75f,.195f,.47f,Zinc);
                 for(int j=0;j<3;j++)
                 {
-                    V pier=spine+X*(side*(8.2f+j*9.3f));
+                    V pier=spine+X*(side*(8.2f+j*8.2f));
                     Box(pier-Y*26,.91f,51.1f,1.7f,Iron);
                     Box(pier-Y*25-Z*.83f,.48f,48.2f,.18f,Joint);
                     Box(pier-Y*.87f,2.15f,.48f,2.12f,Iron);
@@ -58,7 +68,8 @@ namespace Signa.Visual
                 Box(end+X*(side*.16f),.64f,.105f,.3f,Joint);
                 // Upper cables terminate in a steel lug on the rim and a service winch on the wall.
                 V lug=ring+new V(side*14.22f,7.48f,-.58f);
-                V winch=datum+(side<0 ? new V(-20.6f,27.11f,11.62f) : new V(25.4f,24.6f,-25));
+                V winch=side<0 ? western+new V(4.62f,-1.19f,0)
+                               : relay+new V(-3.53f,-14.6f,0);
                 Box(lug,.71f,.45f,.93f,Joint);
                 Box(winch,1.56f,.87f,1.61f,Ink);
                 Box(winch+Y*.47f,1.76f,.09f,1.81f,Zinc);
@@ -67,11 +78,10 @@ namespace Signa.Visual
             Flush("North | gate foundations",emit,Part.Pier);
 
             // Their overlap is deliberately asymmetric when looking past the moving drone.
-            Exchange(datum+new V(30.6f,39.2f,-25),10.4f,11.7f,0);
-            Exchange(datum+new V(41.6f,23.6f,-13.1f),10.8f,15.2f,1);
-            Flush("North | exchange towers",emit,Part.Exchange);
-            Exchange(datum+new V(26.73f,29.3f,1.5f),9.1f,11.6f,2);
-            Exchange(datum+new V(-25.9f,28.3f,11.62f),10.6f,13.1f,3);
+            Exchange(relay,7.06f,4.23f,0);
+            Exchange(eastern,10.1f,8.04f,1);
+            Flush(RelayTowers,emit,Part.Exchange);
+            Exchange(western,9.24f,9.21f,3);
             Flush("North | threshold towers",emit,Part.Exchange);
         }
 
@@ -108,9 +118,43 @@ namespace Signa.Visual
         {
             int side=roof.x<0 ? 1:-1;
             int skin=form==0?0x39464a:form==1?0x5a615d:form==3?0x444e4b:0x58696d;
-            Box(roof-Y*42,width,84,depth,skin);
-            Box(roof-Y*.21f,width+.49f,.41f,depth+.49f,Joint);
-            Box(roof+Y*.076f,width+.22f,.19f,depth+.26f,Plaster);
+            // Both corners of the occupied elevation turn into faceted bays.
+            // Floor plates continue around the cut stone rather than crossing it.
+            float bevel=form==0?1.18f:form==1?1.51f:form==2?.65f:1.04f;
+            float off=form==0?.26f:.45f;
+            float left=side<0?bevel:off, right=side<0?off:bevel;
+            float w=width*.5f,d=depth*.5f;
+            V[] Outline(float outwards) => new[]{
+                roof+new V(-w-outwards,0,-d+left-outwards*.414f),
+                roof+new V(-w-outwards,0,d+outwards),
+                roof+new V(w+outwards,0,d+outwards),
+                roof+new V(w+outwards,0,-d+right-outwards*.414f),
+                roof+new V(w-right+outwards*.414f,0,-d-outwards),
+                roof+new V(-w+left-outwards*.414f,0,-d-outwards)};
+            var outline=Outline(0);
+            Storey(outline,-84,83.61f,skin,Joint,Ink);
+            Storey(Outline(.249f),-.39f,.39f,Joint,Slate,Recess);
+            Storey(Outline(.113f),0,.17f,Plaster,Stone,Iron);
+            int first=side<0?5:3;
+            V turn=outline[first],across=outline[(first+1)%6]-turn;
+            float spanTurn=across.magnitude;
+            V along=across/spanTurn,normal=V.Cross(along,Y);
+            V shoulder=turn+across*.5f;
+            for(int j=0;j<14;j++)
+            {
+                V centre=shoulder-Y*(1.87f+j*3.71f);
+                bool blind=(j+form)%5==2;
+                if(!blind)
+                    WindowBay(centre,normal,along,spanTurn*.72f,2.53f,.253f,Glazing,form==1);
+                V a=turn-Y*(3.503f+j*3.71f),b=a+across;
+                Slab(a,b,b+Y*.222f,a+Y*.222f,normal*.778f,0x697577);
+                if((j+form)%4==0)
+                {
+                    // A deeper corner corbel carries the rare service balcony.
+                    V inner=a+normal*.62f-Y*.024f,outer=inner+across;
+                    Slab(inner,outer,outer+Y*.258f,inner+Y*.258f,normal*.546f,Joint);
+                }
+            }
             V shaft=roof+X*(width*side*.21f)+Z*(depth*.136f);
             Box(shaft+Y*1.47f,width*.43f,3.18f,depth*.45f,Iron);
             Box(shaft+Y*3.09f,width*.47f,.22f,depth*.51f,Joint);
@@ -126,8 +170,8 @@ namespace Signa.Visual
             for(int wall=0;wall<2;wall++)
             {
                 V n=wall==0?-Z:X*side,u=V.Cross(Y,n);
-                float span=wall==0?width:depth;
-                V top=roof+n*((wall==0?depth:width)*.5f);
+                float span=wall==0?width-left-right:depth-bevel;
+                V top=roof+n*(wall==0?d:w)+(wall==0?X*(.5f*(left-right)):Z*(bevel*.5f));
                 float pitch=span/5;
                 if(form==0 && wall==0)
                 {
@@ -150,13 +194,13 @@ namespace Signa.Visual
                 for(int k=0;k<5;k++)
                 {
                     V rib=top+u*((k-2.41f)*pitch);
-                    float push=k==form?.92f:k==4?.35f:.17f;
+                    float push=k==form?.608f:k==4?.309f:.159f;
                     Panel(rib+n*push*.49f-Y*31,n,.33f,62,push+.1f,Joint);
                     Panel(rib+n*push-Y*28,n,.072f,55,.162f,Zinc);
                     if(k==form)
                     {
-                        Panel(rib+n*.31f-Y*31,n,.84f,62,.94f,Ink);
-                        Panel(rib+n*.88f-Y*30,n,.116f,60,.216f,Iron);
+                        Panel(rib+n*.27f-Y*31,n,.54f,62,.76f,Ink);
+                        Panel(rib+n*.63f-Y*30,n,.116f,60,.176f,Iron);
                     }
                 }
                 for(int i=0;i<15;i++)
@@ -176,14 +220,14 @@ namespace Signa.Visual
                     for(int k=0;k<5;k++)
                     {
                         if(form==0 && wall==0 && k==0)continue;
-                        if(k==form && i%3==1)continue;
+                        if(k==form && i%3==1 && form!=0)continue;
                         V pane=row+u*((k-1.91f)*pitch);
                         bool lit=(i*7+k*5+form)%23==1 && (form!=0 || wall!=0 || i<6);
-                        bool panelled=(k+form*2+wall)%4==1;
-                        bool patched=(i+k*3+form)%9==2;
+                        bool panelled=form==0 ? wall==1 && k==2 : (k+form*2+wall)%4==1;
+                        bool patched=(i+k*3+form)%9==2 && (form!=0 || i<6 || i>10);
                         float inset=panelled?.32f:wall==0?.254f:.211f;
-                        WindowBay(pane+Y*(patched?.42f:.048f),n,u,pitch*(panelled?.57f:.69f),
-                            patched?1.66f:2.56f,inset,lit?Frosted:(k+i)%5==0?0x24333c:Glazing,(k&1)==0);
+                        WindowBay(pane+Y*(patched?.42f:.048f),n,u,pitch*(panelled?.57f:.768f),
+                            patched?1.66f:2.56f,inset,lit?Frosted:(k+i)%5==0?0x24333c:Glazing,(k&1)==0 || form==0);
                         if(patched)
                             Panel(pane+n*.205f-Y*.995f,n,pitch*.72f,.69f,.24f,Iron);
                         if(panelled)
@@ -193,7 +237,7 @@ namespace Signa.Visual
                         }
                     }
                     V ledge=row-Y*1.52f+n*.32f;
-                    Panel(ledge,n,span+.08f,.221f,.81f,Iron);
+                    Panel(ledge,n,span+.08f,.221f,.81f,0x60737b);
                     if((i+form+wall)%4==0)
                     {
                         Panel(ledge+n*.46f,n,span+.59f,.27f,1.12f,Joint);

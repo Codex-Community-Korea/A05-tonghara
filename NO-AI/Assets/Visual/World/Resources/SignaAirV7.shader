@@ -33,15 +33,18 @@ Shader "Signa/HighAirV7"
                 float drift = sin(dot(p.xz,float2(.224,.126))+.034*_Time.y)
                             + .51*sin(dot(p.xz,float2(-.153,.407))-.041*_Time.y);
                 float ground = exp2(-.34*abs(p.y-.52+.38*drift));
-                float canyon = smoothstep(1,15,-p.y);
-                float lens = pow(saturate(dot(d,normalize(float3(.04,.155,1)))),18);
+                float canyon = smoothstep(1,13,-p.y+1.6*drift);
+                float lens = pow(saturate(dot(d,normalize(float3(-.22,.22,1)))),18);
                 float up = smoothstep(.08,.65,d.y);
                 float3 air = lerp(_Horizon.rgb,float3(.433,.551,.648),up);
                 air += float3(.045,.044,.034)*lens + float3(.035,.045,.042)*ground;
                 // Cool the lower air, keeping the opening above the procession warm.
-                air += float3(-.098,-.063,-.028)*canyon;
-                air -= float3(.035,.027,.018)*(1-lens)*(1-up)*(1-canyon);
+                air += float3(-.144,-.081,-.026)*canyon;
+                air -= float3(.062,.038,.012)*(1-lens)*(1-up)*(1-canyon);
                 float coefficient = (.89+1.03*ground+.54*canyon)*(1-.38*up);
+                // Keep the near field clear and concentrate cool mist below the spans.
+                coefficient *= lerp(.48,1.12,smoothstep(8,43,distanceEye))
+                             + canyon*(.26+.21*drift);
                 coefficient *= 1-.23*lens*smoothstep(.04,.18,d.y);
                 // In the upper sky, reduce extinction only beyond the foreground
                 // skyline. Nearer building edges keep the same depth response.

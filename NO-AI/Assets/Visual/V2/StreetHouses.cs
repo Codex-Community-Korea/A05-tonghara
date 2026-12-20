@@ -5,11 +5,11 @@ namespace Signa.Visual
 {
     internal sealed partial class VistaGeometry
     {
-        // West is residential. Repair bays are set into the east wall. Varying lengths
+        // The west corner is a cut-stone retail arcade with housing above. Varying lengths
         // preserve sightlines across the side lanes from both street level and the first flight.
         void StreetHouses(V seam,Action<string,VistaGeometry> emit)
         {
-            ShopLot(seam,.784f,5.87f,5.1f,7.26f,0);
+            CornerHouse(seam+new V(-7.14f,0,.784f));
             ShopLot(seam,9.85f,17.68f,5.34f,7.24f,1);
             ShopLot(seam,19.14f,27.59f,4.15f,3.18f,2);
             ShopLot(seam,31.49f,41.16f,5.8f,9.75f,3);
@@ -22,7 +22,7 @@ namespace Signa.Visual
         // distinct planes so the shadow keeps real depth as the camera turns the corner.
         void Gallery(V foot,float width,int form)
         {
-            float depth=form==0?1.49f:1.14f;
+            float depth=1.14f;
             V edge=foot+X*depth+Y*2.97f;
             Box(edge-X*(depth*.48f),depth+.15f,.221f,width+.11f,Iron);
             Box(edge-X*(depth*.5f)-Y*.148f,depth,.082f,width,Ink);
@@ -41,19 +41,84 @@ namespace Signa.Visual
                 Box(post-Y*.267f,.34f,.196f,.446f,Iron);
                 Spar(post-Y*.76f,post-X*.74f-Y*.216f,.068f,.074f,Iron,5);
             }
-            if(form!=0)return;
-            V back=foot-Z*(width*.5f);
-            Box(back+Y*3.2f-X*2.549f,5.22f,.211f,.47f,Iron);
-            Box(back+Y*3.38f-X*2.549f,5.12f,.073f,.32f,Granite);
-            for(int j=-1;j<=1;j++)
+        }
+
+        // Convex six-point footprint, clockwise in XZ and outward facing in Unity.
+        // Shared floor plates meet along the diagonal reveal, with no coplanar boxes.
+        void Storey(V[] plan,float baseY,float height,int face,int crown,int soffit)
+        {
+            V low=Y*baseY,high=Y*(baseY+height);
+            for(int k=0;k<6;k++)
             {
-                V sash=back-X*(2.55f+j*1.482f)+Y*5.291f;
-                Box(sash-Z*.207f,1.396f,2.216f,.175f,Recess);
-                Box(sash-Z*.317f,1.294f,2.098f,.071f,Glazing);
-                Box(sash-Z*.376f,.055f,2.14f,.06f,Joint);
-                Box(sash+Y*.403f-Z*.398f,1.36f,.063f,.083f,Iron);
-                Box(sash-Y*1.117f-Z*.31f,1.48f,.102f,.416f,Granite);
+                V a=plan[k],b=plan[(k+1)%6];
+                Face(a+low,b+low,b+high,a+high,face);
             }
+            for(int k=1;k<=3;k+=2)
+            {
+                Face(plan[0]+high,plan[k]+high,plan[k+1]+high,plan[k+2]+high,crown);
+                Face(plan[0]+low,plan[k+2]+low,plan[k+1]+low,plan[k]+low,soffit);
+            }
+        }
+
+        void CornerHouse(V corner)
+        {
+            // The ground-floor entrance retreats beneath the angled bay. The
+            // third floor sits back behind an actual shoulder, visible from above.
+            V[] Plan(float cut) => new[]{
+                corner+new V(-5.17f,0,cut),corner+new V(-5.17f,0,5.07f),
+                corner+new V(-.23f-cut,0,5.07f),corner+new V(.91f-cut,0,4.03f),
+                corner+new V(.91f-cut,0,1.52f+cut*.39f),corner+new V(-.84f-cut*.37f,0,cut)};
+            V[] shelf=Plan(0);
+            Storey(shelf,-.155f,.268f,Shale,Granite,Joint);
+            for(int floor=0;floor<3;floor++)
+            {
+                float y=.113f+floor*3.38f;
+                V[] wall=Plan(floor==0?1.02f:floor==1?.354f:.77f);
+                Storey(wall,y,3.113f,floor==0?Pitch:0x394748,Joint,Ink);
+                Storey(floor==2 ? Plan(.395f):shelf,y+3.113f,.267f,0x5b6767,0x818983,Recess);
+                for(int k=1;k<6;k++)
+                {
+                    V a=wall[k]+Y*y,edge=wall[(k+1)%6]-wall[k];
+                    float width=edge.magnitude;
+                    V u=edge/width,n=V.Cross(u,Y);
+                    int bays=k==5 ? 3 : k==3 || k==1 ? 2 : 1;
+                    float pitch=width/bays;
+                    bool publicFloor=floor==0;
+                    for(int j=0;j<bays;j++)
+                    {
+                        V centre=a+u*((j+.5f)*pitch);
+                        bool entrance=publicFloor && k==4;
+                        float paneHeight=entrance?2.62f:publicFloor?2.04f:floor==1?1.95f:1.76f;
+                        float bottom=entrance?.068f:publicFloor?.49f:.695f;
+                        WindowBay(centre+Y*(bottom+paneHeight*.5f),n,u,pitch-.156f,
+                                  paneHeight,publicFloor?.242f:.285f,Glazing,entrance||k==4||k==3);
+                        if(entrance)
+                        {
+                            V leaf=centre+n*.118f;
+                            Slab(leaf-u*.043f,leaf+u*.043f,leaf+u*.043f+Y*2.63f,
+                                 leaf-u*.043f+Y*2.63f,n*.087f,Joint);
+                        }
+                    }
+                    // A projecting reinforced spandrel ties the three elevations.
+                    if(!publicFloor)
+                    {
+                        V l=a+Y*.534f-n*.012f,b=l+edge;
+                        Slab(l,b,b+Y*.128f,l+Y*.128f,n*.418f,0x637579);
+                    }
+                }
+            }
+            // Four supports define the walk-through corner. They line up with
+            // the upper floor instead of following the inset glazing.
+            for(int k=2;k<6;k++)
+            {
+                V post=shelf[k]+new V(-.193f,0,k<4?-.178f:.183f);
+                Box(post+Y*1.65f,.29f,3.2f,.32f,0x36464a);
+                Box(post+Y*.31f,.383f,.48f,.412f,0x515e60);
+                Box(post+Y*3.064f,.458f,.315f,.507f,Shale);
+            }
+            V stack=corner+new V(-3.62f,10.25f,3.48f);
+            Box(stack+Y*.937f,2.75f,1.91f,2.86f,Shale);
+            Box(stack+Y*1.92f,2.94f,.154f,3.01f,Iron);
         }
 
         void ShopLot(V seam,float a,float b,float depth,float h,int form)
@@ -153,7 +218,7 @@ namespace Signa.Visual
                 for(int k=0;k<3;k++)
                     Box(pipe+Y*(h*(.12f+k*.365f)),.311f,.037f,.159f,Ink);
             }
-            if(form==0 || form==1 || form==3)
+            if(form==1 || form==3)
                 Gallery(foot,width,form);
             V near=middle-Z*(width*.5f);
             Box(near+Y*1.43f-Z*.043f,depth*.553f,2.13f,.12f,Recess);
@@ -169,7 +234,7 @@ namespace Signa.Visual
             Box(near+Y*2.53f-Z*.498f,depth*.326f,.045f,.061f,form==0?Occupied:Joint);
             V drain=near+back*(depth*.5f-.29f)-Z*.12f;
             Tube(drain,drain+Y*(h+.16f),X,-Z,.072f,Rust);
-            for(int floor=form==0?2:1;floor*3.02f+2.57f<h;floor++)
+            for(int floor=1;floor*3.02f+2.57f<h;floor++)
             {
                 int sideLights=form==3?3:2;
                 for(int k=0;k<sideLights;k++)

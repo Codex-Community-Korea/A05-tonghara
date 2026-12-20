@@ -107,7 +107,7 @@ namespace Signa.Visual
             }
         }
 
-        // The original relay strip is centred at z = 39.78. Only the two
+        // The stripe sits 0.28 m inside the south roof edge. Only the two
         // 1.8 m stair openings are marked. Do not extend paint into the void.
         internal void RelayEntries()
         {
@@ -261,8 +261,8 @@ namespace Signa.Visual
                 for(int k=-1;k<=1;k+=2)
                 {
                     V end=rail+Z*(k*(d*.5f-.324f));
-                    MarketBeam(shoe+Z*(k*.213f),end-Y*.387f,X,.167f,.175f,Iron);
-                    MarketBeam(shoe+Z*(k*.272f)-Y*.092f,end-Y*.514f,X,.223f,.034f,Slate);
+                    MarketBeam(shoe+Z*(k*.213f),end-Y*.387f,X,.167f,.175f,BearingSteel|Iron);
+                    MarketBeam(shoe+Z*(k*.272f)-Y*.092f,end-Y*.514f,X,.223f,.034f,BearingSteel|Slate);
                     Box(end-Y*.415f,.361f,.136f,.416f,Grout);
                     Box(end-Y*.236f,.346f,.442f,.116f,Joint);
                     Box(end-Y*.219f+X*(s*.182f),.033f,.195f,.126f,Oxide);
@@ -272,10 +272,18 @@ namespace Signa.Visual
                 {
                     V top=rail-Y*(2.42f+j*4.24f);
                     V low=-rail-Y*(6.48f+j*4.24f);
-                    MarketBeam(top+Z*(s*.19f),low+Z*(s*.19f),Z,.065f,.119f,Iron);
+                    MarketBeam(top+Z*(s*.19f),low+Z*(s*.19f),Z,.065f,.119f,BearingSteel|Iron);
+                    // Riveted cleats wrap the existing brace ends. Preserve the
+                    // open space through the trestle and its original centreline.
+                    V cap=top+Z*(s*.19f);
+                    Box(cap,.292f,.372f,.092f,BearingSteel|0x38454b);
+                    for(int bolt=-1;bolt<=1;bolt+=2)
+                        Box(cap+Y*(bolt*.095f)+Z*(s*.054f),.056f,.052f,.019f,Zinc);
                 }
                 V fascia=new V(s*(w*.5f-.003f),-.023f,0);
-                Box(fascia,.037f,.132f,d-.014f,Slate);
+                Box(fascia,.037f,.132f,d-.014f,BearingSteel|Slate);
+                Box(fascia+Y*.083f,.058f,.023f,d-.009f,BearingSteel|0x7c8888);
+                Box(fascia-Y*.088f,.054f,.036f,d-.011f,BearingSteel|0x27323a);
                 for(int j=-3;j<=3;j++)
                 {
                     V q=fascia+X*(s*.024f)+Z*(j*.765f);

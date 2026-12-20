@@ -5,13 +5,13 @@ public class Twilight : MonoBehaviour {
     QuietStreet watch;
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Install(){
-        var runner=Object.FindFirstObjectByType<DroneCrossing>();
+        var runner=Object.FindAnyObjectByType<DroneCrossing>();
         if(runner && !runner.GetComponent<QuietStreet>())runner.gameObject.AddComponent<QuietStreet>();
-        var cam=Object.FindFirstObjectByType<Visual.SignaCamera>();
+        var cam=Object.FindAnyObjectByType<Visual.SignaCamera>();
         if(cam && !cam.GetComponent<Twilight>())cam.gameObject.AddComponent<Twilight>();
     }
     void OnEnable(){
-        watch=Object.FindFirstObjectByType<QuietStreet>();
+        watch=Object.FindAnyObjectByType<QuietStreet>();
         var shader=Resources.Load<Shader>("SignaTwilight");
         if(shader && shader.isSupported)film=new Material(shader);
     }

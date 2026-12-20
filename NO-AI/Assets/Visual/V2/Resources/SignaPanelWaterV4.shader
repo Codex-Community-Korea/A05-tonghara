@@ -3,7 +3,7 @@ Shader "Signa/PanelWaterV4"
     Properties
     {
         [HideInInspector] _Takeoff ("Launch", Vector) = (12,6,31,6)
-        [HideInInspector] _Touchdown ("Relay", Vector) = (22,4.5,43,7)
+        [HideInInspector] _Touchdown ("Relay", Vector) = (27,4.5,49,7)
     }
     SubShader
     {
@@ -92,10 +92,13 @@ Shader "Signa/PanelWaterV4"
             half4 frag(Pixel i):SV_Target
             {
                 float4 deck=abs(i.ws.y-_Takeoff.y)<.06?_Takeoff:_Touchdown;
+                deck.w=max(deck.w,.001);
                 bool relay=deck.y==_Touchdown.y;
                 float2 p=i.ws.xz-deck.xz;
                 float3 eye=_WorldSpaceCameraPos-i.ws;
-                float3 r=normalize(eye)*float3(-1,1,-1);
+                // The cube lookup also needs a nonzero direction at the eye.
+                float eye2=dot(eye,eye);
+                float3 r=eye2>1e-12 ? eye*rsqrt(max(eye2,1e-12))*float3(-1,1,-1) : float3(0,1,0);
                 float2 pix=fwidth(p);
                 float detail=1-smoothstep(.013,.065,max(pix.x,pix.y));
                 float2 uv=i.ws.xz;
@@ -103,7 +106,11 @@ Shader "Signa/PanelWaterV4"
                 float flow=rain(uv*float2(2.8,1.84)+.17*basin);
                 float mottled=rain(uv*6.4);
                 float ripple=(rain(uv*float2(15.1,67.8))-.5)*detail;
-                float wet=.57*basin+.26*flow+.17*mottled+.092*ripple;
+                // Scratches sit in sheet space and fade below a pixel. Two scales
+                // of pitting break up the otherwise uninterrupted horizontal sheen.
+                float pitting=rain(float2(uv.x+.31*uv.y,uv.y-.31*uv.x)*32.7)-.5;
+                float tooth=pitting*(1-smoothstep(.009,.049,max(pix.x,pix.y)));
+                float wet=.57*basin+.26*flow+.17*mottled+.082*ripple+.089*tooth;
                 float width=min(.153,.093+.4*fwidth(wet));
                 float coverage=smoothstep(.548-width,.548+width,wet);
                 float2 border=.5*deck.w-abs(p);
@@ -130,9 +137,22 @@ Shader "Signa/PanelWaterV4"
                 // Keep the narrow streaks at the launch lights even where most
                 // of the broad patch has drained. Leave seams and the rim dry.
                 float sheen=max(coverage,saturate((lamps.x+.45*lamps.y)*(.94+.51*ripple)));
-                float strength=.32+.17*silver+.11*grazing+.13*lamps.x;
+                float strength=.355+.19*silver+.11*grazing+.13*lamps.x;
+                float flake=smoothstep(.21,.47,tooth+.32*ripple);
+                float fleck=smoothstep(.2,.43,-tooth+.15*ripple);
+                // The same plate carries cloudy dry residue and small open
+                // patches of sky, with the deck's contact shading still visible.
+                float veil=(.072+.13*fleck+.09*flake)*smoothstep(.39,.58,wet);
+                float3 scaleColor=lerp(float3(.093,.113,.121),float3(.52,.57,.58),flake);
+                float3 glint=float3(.185,.207,.222)*silver*saturate(.27+.62*flow+1.1*ripple-1.1*block);
+                film+=glint+float3(.114,.121,.132)*tooth;
+                float amount=saturate(strength*sheen);
+                float combined=amount+veil*(1-amount);
+                // Dry pixels have zero coverage from both layers. Keep RGB
+                // finite even though their output opacity is zero.
+                film=lerp(scaleColor,film,amount/max(combined,1e-5));
                 UNITY_APPLY_FOG(i.fogCoord,film);
-                return half4(film,saturate(strength)*panel*sheen);
+                return half4(film,panel*combined);
             }
             ENDCG
         }

@@ -23,16 +23,16 @@ namespace Signa.Visual
             // The only playable surface is the original route on the near side of the posts.
             Land(seam,-WestBank,EastBank+Apron,-approach-6.05f,0,-.35f,-46,Shale);
             Land(seam,-WestBank,-8.1f,-approach-6.05f,0,-.07f,-.38f,Paving);
-            Land(seam,-WestBank,EastBank,0,Run,-.117f,-46,Shale);
+            // Most of the road sits on the western ridge. The river side of
+            // the right lane and walk rest on continuous beams and splayed piers.
+            Land(seam,-WestBank,EastBank,0,Run,-.117f,-1.08f,Shale);
+            Land(seam,-WestBank,.85f,0,Run,-1.08f,-46,Shale);
+            Land(seam,.85f,EastBank,0,5.1f,-1.08f,-46,Shale);
             Land(seam,-half,half,0,Run,0,-.133f,Asphalt);
             Land(seam,-WestBank,-half,0,Run,-.004f,-.14f,Asphalt);
             Land(seam,half,EastBank,0,Run,-.004f,-.14f,Asphalt);
-            // The lower bank is a maintenance lane. The viaducts below enter its abutments.
-            // The top of the promenade continues past the corner. Beyond it, the shops
-            // face the lower service deck. Nothing stands on the two upper walking lanes.
+            // A solid return takes the full width of the crossing at the corner.
             Land(seam,EastBank,EastBank+Apron,0,5.1f,-.004f,-46,Shale);
-            Land(seam,EastBank,EastBank+Apron,5.1f,Run,-4.83f,-5.17f,Iron);
-            Land(seam,EastBank,EastBank+Apron+.018f,5.1f,Run,-5.17f,-5.34f,Joint);
             for(int side=-1;side<=1;side+=2)
             {
                 // At each side lane the sidewalk stops at a dropped kerb. No trees across a lane.
@@ -78,7 +78,8 @@ namespace Signa.Visual
             Embankment(seam);
             // Close the foundation below the actual loading bay. Keep every
             // walkable square and the approach to the first roof unchanged.
-            Land(seam,EastBank+Apron,12.07f,-1.5f,2.14f,-.365f,-45,Shale);
+            float shoulder=CityLayout.Training.x-CityLayout.TrainingSize.x*.5f-seam.x-.45f;
+            Land(seam,EastBank+Apron,shoulder,-1.5f,2.14f,-.365f,-45,Shale);
             // A continuous valley floor below the old tram road and pier shoes.
             // It has no colliders, no upward step in the flight path and no glow.
             Land(seam,-97,121,-105,157,-51.03f,-57,Pitch);
@@ -113,89 +114,39 @@ namespace Signa.Visual
 
         void Embankment(V seam)
         {
-            // Deep concrete retaining structure on the valley face. Service doors at the foot,
-            // one open parapet and a single continuous conduit tie its changes of level together.
+            // Complete the parapet and fascia as one uninterrupted load path.
             V basePoint=seam+X*EastBank;
-            float run=Run-5.2f;
-            V mid=basePoint+Z*(5.2f+run*.5f);
-            Box(mid-Y*.23f,.26f,.47f,run,Joint);
+            const float run=Run-5.1f;
+            V mid=basePoint+Z*(5.1f+run*.5f);
+            Box(mid-Y*.29f,.218f,.606f,run,Joint);
             Box(mid+new V(.03f,.064f,0),.31f,.14f,run,Granite);
             Box(mid+Y*.755f,.062f,.074f,run,Iron);
             Box(mid+Y*.389f,.043f,.035f,run,Joint);
-            Box(mid+new V(Apron,-4.86f,0),.24f,.28f,run,Zinc);
-            Box(mid+new V(Apron,-4.04f,0),.058f,.067f,run,Iron);
-            Box(mid+new V(Apron,-4.51f,0),.045f,.039f,run,Joint);
-            Box(mid+new V(Apron-.26f,-5.49f,0),.51f,.56f,run,Shale);
-            // A continuous supporting beam and cap keep the deep view between piers open.
-            Box(mid+new V(Apron,-5.28f,0),.22f,.48f,run,Iron);
-            for(int j=0;j<2;j++)
+            Box(mid+new V(-.123f,-.951f,0),.472f,.374f,run,0x35434b);
+            Box(mid+new V(-.792f,-1.269f,0),.95f,.422f,run,Ink);
+            Box(mid+new V(-4.784f,-1.249f,0),.94f,.401f,run,Joint);
+            for(int k=0;k<=80;k++)
             {
-                V u=basePoint+new V(.35f,-.99f-j*.37f,5.21f);
-                Tube(u,u+Z*(run-.06f),X,Y,j==0?.114f:.064f,j==0?0x623f33:Joint);
+                V p=basePoint+Z*(5.14f+k*(run-.08f)/80);
+                Box(p+Y*.412f,.075f,.753f,.072f,Joint);
             }
-            for(int k=0;k<41;k++)
+            // The underside opens onto the lower bridges. Each pier has a
+            // tapered hammerhead, recessed web and a footing cast into the base.
+            for(int k=0;k<14;k++)
             {
-                V p=basePoint+Z*(5.3f+k*3.04f);
-                Box(p+Y*.41f,.071f,.765f,.082f,Joint);
-                Box(p+new V(.26f,-1.048f,0),.58f,.88f,.09f,Iron);
-                Box(p+new V(Apron,-4.44f,0),.066f,.814f,.062f,Joint);
-                if(k%2==0)
-                {
-                    Box(p+new V(.063f,-2.65f,0),.22f,4.69f,.51f,Iron);
-                    Box(p+new V(.225f,-.575f,0),.52f,.34f,.74f,Granite);
-                    // Each pair of concrete haunches takes the lower deck down into the mist.
-                    V cap=p+new V(Apron-.38f,-5.87f,0);
-                    Box(cap-Y*18.93f,.87f,37.96f,1.03f,Joint);
-                    Box(cap+X*.326f-Y*14,.301f,28,.64f,Shale);
-                    Box(cap,1.22f,.65f,2.45f,Iron);
-                    Box(cap+Y*.226f,1.41f,.244f,3.13f,Granite);
-                    for(int side=-1;side<=1;side+=2)
-                    {
-                        V a=cap-X*.486f-Y*.19f+Z*(side*.25f);
-                        V c=a+Z*(side*1.1f);
-                        V tip=a-Y*1.53f;
-                        if(side<0) Slab(a,c,tip-Z*.11f,tip,X*.976f,Shale);
-                        else Slab(c,a,tip,tip+Z*.11f,X*.976f,Shale);
-                    }
-                    Box(cap-Y*.12f-X*.79f,2.42f,.94f,.71f,Joint);
-                }
-                else
-                {
-                    V door=p+new V(.031f,-3.36f,0);
-                    Box(door,.124f,2.94f,4.73f,Recess);
-                    // Old service bays open directly into the retaining wall.
-                    // No free-standing sheds obscure the bridge from the swing.
-                    if(k==3 || k==9 || k==13 || k==17)
-                    {
-                        Box(door+new V(.29f,1.41f,0),.68f,.134f,4.82f,Iron);
-                        Box(door+new V(.59f,1.338f,-.67f),.064f,.047f,.94f,Frosted);
-                        for(int side=-1;side<=1;side+=2)
-                            Box(door+new V(.158f,-.12f,side*2.198f),.245f,2.65f,.141f,Joint);
-                    }
-                    if(k%6==1 || k==3 || k==9)
-                    {
-                        Box(door+X*.08f,.083f,2.8f,3.3f,Pitch);
-                        for(int j=0;j<9;j++)
-                            Box(door+new V(.136f,j*.265f-1.27f,0),.078f,.241f,3.19f,Iron);
-                        Box(door+new V(.18f,1.38f,0),.175f,.081f,1.04f,Occupied);
-                    }
-                    else
-                    {
-                        Box(door+X*.08f,.121f,2.62f,4.31f,Shale);
-                        for(int j=-1;j<=1;j++)
-                            Box(door+new V(.163f,.443f,j*1.21f),.086f,.72f,1.04f,Joint);
-                    }
-                }
-            }
-            // At the cross-city viaducts the beam disappears into a paired load-bearing head.
-            foreach(float z in new[]{43f,66f,79f,98f})
-            {
-                float y=z==43?-3.85f:z==66?-9.6f:z==79?-23.5f:-14.8f;
-                V joint=new V(basePoint.x+Apron-.11f,y,z);
-                Box(joint,.81f,2.69f,4.19f,Iron);
-                Box(joint+Y*.83f,.95f,.21f,4.48f,Granite);
-                for(int s=-1;s<=1;s+=2)
-                    Box(joint+Z*(s*1.52f)-Y*16,.82f,32,.68f,Joint);
+                float z=9.08f+k*9.04f;
+                V q=basePoint+new V(-1.14f,-1.412f,z);
+                Box(q-X*1.92f,5.87f,.585f,3.94f,Joint);
+                Box(q-X*1.92f+Y*.15f,6.014f,.167f,4.25f,Granite);
+                V h=q-X*.863f-Y*.238f;
+                Slab(h+Z*.74f-Y*1.49f,h-Z*.74f-Y*1.49f,h-Z*1.94f,h+Z*1.94f,X*1.81f,Shale);
+                Box(q-Y*22.67f,1.34f,42.59f,1.44f,0x394853);
+                Box(q+X*.645f-Y*21.34f,.176f,39.51f,1.05f,Joint);
+                Box(q-Y*41.59f,2.44f,2.37f,2.81f,Shale);
+                Box(q-Y*1.66f,1.55f,.272f,1.678f,Iron);
+                // Transverse ribs and the rear bearing meet the exposed rock.
+                Box(q-X*4.894f-Y*1.488f,.793f,3.41f,1.603f,Shale);
+                Box(q-X*2.477f-Y*.606f,4.28f,.71f,.947f,Recess);
             }
         }
     }

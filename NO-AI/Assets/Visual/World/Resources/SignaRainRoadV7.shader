@@ -109,7 +109,7 @@ Shader "Signa/RainRoadV7"
                        * (1-smoothstep(.07,.28,abs(i.worldPos.y-_Contact.y)));
             float verge = smoothstep(1.65,3.18,abs(q.x)+.41*(flow-.5));
             float flank = smoothstep(.14,3.32,q.y)*verge;
-            float ao = (1-.49*feet)*(1-.26*flank)*(1-.075*wheels);
+            float ao = (1-.49*feet)*(1-.34*flank)*(1-.075*wheels);
             o.Albedo = lerp(float3(.087,.111,.129),dry*(1+.16*lip)*ao,top);
 
             // One existing low-resolution street probe. Break the image into
@@ -126,9 +126,12 @@ Shader "Signa/RainRoadV7"
             float3 sky = lerp(float3(.21,.31,.36),float3(.61,.72,.78),saturate(ray.y+.21));
             float3 captured = texCUBElod(_StreetCube,float4(reflected,.18+1.74*(1-wet))).rgb;
             float3 scene = saturate((captured-.31)*1.49+.265);
+            // Only lift warm reflections actually present in the market capture.
+            float amber = saturate(3*(captured.r-captured.b));
+            scene *= 1+float3(.32,.18,.04)*amber;
             float3 light = lerp(sky,scene,.966*_Captured);
             float grazing = pow(1-saturate(v.y),3);
-            float reflection = (.096+.398*grazing)*(.045+.955*wet)*(.96+.17*ripple);
+            float reflection = (.114+.441*grazing)*(.045+.955*wet)*(.94+.27*ripple+.24*grit);
 
             // Radiance from the same world-space beacon as the real ring.
             // At the horizon a broad vertical lobe fragments across shallow water.

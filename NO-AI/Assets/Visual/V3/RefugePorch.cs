@@ -263,12 +263,22 @@ namespace Signa.Visual
                 float a=j*2.4f+turn;
                 V stem=new(Cos(a),R(-.518f,1.043f),Sin(a));
                 V tip=root+stem*(r*R(.693f,1.16f));
-                V w=new V(-Sin(a),.252f*Cos(a),Cos(a))*r*(tag==Spring?.198f:.374f);
-                V mid=V.Lerp(root,tip,.49f)+Y*(r*.171f);
+                V w=new V(-Sin(a),.184f*Cos(a),Cos(a))*r*(tag==Spring?.167f:.292f);
+                V mid=V.Lerp(root,tip,.481f)+Y*(r*(.096f+.081f*Sin(a)));
                 uint pigment=Shade(green,R(.734f,1.139f))|tag;
-                uint shade=Shade(pigment,.68f),lit=Shade(pigment,1.167f);
-                Triangle(root,mid-w,tip,shade,shade,pigment);
-                Triangle(root,tip,mid+w,Shade(pigment,.84f),lit,lit);
+                uint shade=Shade(pigment,.593f),lit=Shade(pigment,1.168f);
+                if(tag==LeafBack || root.X<4.85f){
+                    Triangle(root,mid-w,tip,shade,shade,pigment);
+                    Triangle(root,tip,mid+w,Shade(pigment,.84f),lit,lit);
+                }else{
+                    // The nearest leaves fold along their midribs. Keep the
+                    // distant silhouette light and broken around the branches.
+                    V ridge=mid+Y*(.049f*r);
+                    Triangle(root,mid-w,ridge,shade,pigment,lit);
+                    Triangle(ridge,mid-w,tip,lit,shade,pigment);
+                    Triangle(root,ridge,mid+w,shade,pigment,lit);
+                    Triangle(mid+w,ridge,tip,lit,pigment,lit);
+                }
             }
         }
     }

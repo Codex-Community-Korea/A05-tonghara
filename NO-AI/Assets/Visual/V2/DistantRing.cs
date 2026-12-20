@@ -102,21 +102,32 @@ namespace Signa.Visual
         void Valley(bool forest)
         {
             // Keep all tiers away from the landing and do not terminate a deck mid-air.
-            Viaduct(0,-3.85f,39,100,3.45f);
-            Viaduct(5,-9.6f,62,98,2.45f);
-            Viaduct(0,-18.4f,29.6f,94,3.5f);
+            // Route the first crossing through the open gap, not through a tower.
+            float back=CityLayout.Training.z-MarketOrigin.z+CityLayout.TrainingSize.z*.5f;
+            float front=RelayLot.z-CityLayout.FirstRoofSize.z*.5f;
+            float gap=(back+front)*.5f;
+            float far=RecordLot.z+CityLayout.RecordsSize.z*.5f+8;
+            Viaduct(0,-3.85f,forest?gap:39,100,3.45f);
+            Viaduct(5,-9.6f,forest?far:62,98,2.45f);
+            Viaduct(0,-18.4f,forest?back-CityLayout.TrainingSize.z-4.35f:29.6f,94,3.5f);
             Viaduct(-4,-23.5f,75,136,2.64f);
             Viaduct(6,-14.8f,94,154,2.25f);
             for(int s=-1;s<=1;s+=2)
             {
-                V center=new V(s<0?-8.5f:20,-12.2f,50.8f);
-                Box(center,3.7f,.9f,44,Zinc);
+                // The east service viaduct runs between the two full-height cores.
+                float inner=RelayLot.x+CityLayout.FirstRoofSize.x*.5f;
+                float outer=RecordLot.x-CityLayout.RecordsSize.x*.5f;
+                float lane=s<0 ? -TakeoffEdge-2.63f : (inner+outer)*.5f;
+                float span=forest ? far-gap+2.4f : 44;
+                V center=forest ? new V(lane,-12.2f,(gap+far)*.5f)
+                                : new V(s<0?-8.5f:20,-12.2f,50.8f);
+                Box(center,3.7f,.9f,span,Zinc);
                 for(int edge=-1;edge<=1;edge+=2)
-                    Box(center+X*(edge*1.78f)+Y*.48f,.12f,.25f,44,Joint);
-                Box(center+Y*.48f,.09f,.055f,44,Stone);
-                Box(center-Y*.6f,2.8f,.49f,44,Joint);
+                    Box(center+X*(edge*1.78f)+Y*.48f,.12f,.25f,span,Joint);
+                Box(center+Y*.48f,.09f,.055f,span,Stone);
+                Box(center-Y*.6f,2.8f,.49f,span,Joint);
                 for(int k=-2;k<=2;k++)
-                    Box(center+new V(0,-24,10*k),1.35f,47,1.15f,Slate);
+                    Box(center+new V(0,-24,k*(span-4)*.25f),1.35f,47,1.15f,Slate);
                 // Forest has its own poles at the road edge. The old stays would end in mid-air.
                 if (!forest)
                 {
@@ -127,6 +138,7 @@ namespace Signa.Visual
                 for(int i=0;i<7;i++)
                 {
                     V mast=new V(s*(9+i%3*3),-11-i*1.35f,7+i*8);
+                    if(forest && s>0) mast.x=LowerStreetX+(i%3-1)*1.68f;
                     Box(mast-Y*23,.64f,46,.64f,Joint);
                     Box(mast,.68f,.14f,.68f,Pearl);
                     Box(mast+Y*.13f,.68f,.12f,.68f,Iron);

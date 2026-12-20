@@ -43,6 +43,42 @@ namespace Signa.Visual
             fov = 66f+1.5f*near;
         }
 
+        // Look diagonally across both practice lines to keep the receiver on
+        // the right of the first drone. The west wall is just behind the pad.
+        internal static void Drill(Vector3 feet, Vector3 axis, float seconds,
+            out Vector3 eye, out Vector3 target, out float fov)
+        {
+            float lead = Ease(.28f,1.48f,seconds);
+            Vector3 gaze = Quaternion.AngleAxis(-41f+13f*lead,Vector3.up)*axis.normalized;
+            eye = feet - gaze*5.45f + Vector3.Cross(Vector3.up,gaze)*(.60f+.34f*lead)
+                + Vector3.up*(3.13f+.23f*lead);
+            target = eye + gaze*5.45f - Vector3.up*(.69f+.74f*lead);
+            fov = 66f+2f*lead;
+        }
+
+        // Blend the shoulder offset and the viewing direction separately.
+        // Weight the real hook-to-hand separation, leaving the rider free to
+        // drop across the frame during the second swing. No artificial body motion.
+        internal static void Receiver(Vector3 feet, Vector3 axis, Vector3 separation, float time,
+            bool drill, ref Vector3 eye, ref Vector3 target, ref float fov)
+        {
+            float blend = Ease(.08f,.51f,time);
+            if (blend<=0f || axis.sqrMagnitude<.5f) return;
+            float rise = Ease(.61f,1.23f,time);
+            float tension = Ease(.32f,1.80f,separation.y);
+            float side = (drill ? 44f : 31f) - 10f*rise;
+            Vector3 gaze = Quaternion.AngleAxis(-side,Vector3.up)*axis;
+            float distance = 5.55f+.51f*tension-.24f*rise;
+            float high = 3.19f+.69f*tension+.18f*rise;
+            Vector3 follow = feet-gaze*distance+Vector3.Cross(Vector3.up,gaze)*(.86f-.40f*rise)
+                +Vector3.up*high;
+            Vector3 aim = gaze-Vector3.up*Mathf.Tan((15f+4.6f*rise-2.4f*tension)*Mathf.Deg2Rad);
+            Vector3 view = Vector3.Slerp((target-eye).normalized,aim.normalized,blend);
+            eye = Vector3.Lerp(eye,follow,blend);
+            target = eye+view*distance;
+            fov = Mathf.Lerp(fov,68.5f+2.4f*tension-2f*rise,blend);
+        }
+
         public static void Evaluate(float elapsed, Vector3 feet, Vector3 velocity, Vector3 landing,
             out Vector3 eye, out Vector3 target, out float fov, Vector3 suspension = default, bool first = false)
         {

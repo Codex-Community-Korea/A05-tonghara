@@ -42,7 +42,9 @@ Shader "Signa/NorthLightV2"
                 if(profile<.5)
                 {
                     // Backlight is *behind* the moving view of the suspended vanes.
-                    alpha=.536*exp2(-2.56*r);
+                    float opening=exp2(-5.64*r);
+                    alpha=.408*exp2(-1.85*r)+.354*opening;
+                    light=lerp(float3(.771,.845,.888),float3(1,.989,.911),opening);
                 }
                 else if(profile<1.5)
                 {
@@ -50,7 +52,11 @@ Shader "Signa/NorthLightV2"
                     float warm=exp2(-7.3*r);
                     float core=exp2(-92*r);
                     float filament=exp2(-1000*q.x*q.x-103*q.y*q.y);
-                    alpha=.161*warm+.215*exp2(-30*r)+.57*filament;
+                    // The slats split the light close to the source. Keep the
+                    // envelope continuous and attenuate it beyond the metal.
+                    float flute=.5+.5*cos(q.x*126);
+                    float veil=exp2(-12*q.x*q.x-7*q.y*q.y);
+                    alpha=.144*warm+.176*exp2(-30*r)+.48*filament+veil*(.046+.075*flute);
                     alpha+=flight*(.177*warm+.52*core+.31*exp2(-345*r));
                 }
                 else
@@ -61,7 +67,8 @@ Shader "Signa/NorthLightV2"
                     float height=q.y+gust;
                     float density=exp2(-3.3*q.x*q.x-5.4*height*height);
                     float strength=profile<2.5?.52:profile<3.5?.34:profile<4.5?.191:.126;
-                    alpha=density*strength*(1-.84*flight);
+                    float bank=smoothstep(.17,.79,abs(q.x));
+                    alpha=density*strength*(1-.74*flight)*(.88+.49*bank);
                     light=lerp(float3(.858,.922,.93),float3(.62,.717,.742),smoothstep(2,5,profile));
                 }
                 return half4(light,saturate(alpha)*edge*range*smoothstep(14,19,_Unveil));

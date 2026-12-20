@@ -13,7 +13,7 @@ namespace Signa.Visual
         GameObject marketRoot;
         // CityLight can bake all 15 marks directly into its road. This fallback
         // only shades the original renderers when they remain visible.
-        Material roadFinish,waterFinish;
+        Material roadFinish,waterFinish,contactFinish;
         readonly List<(MeshRenderer surface, Material original)> roadPaint =
             new List<(MeshRenderer, Material)>();
         Transform alleyWord;
@@ -40,6 +40,11 @@ namespace Signa.Visual
                     case "Cross-street light paint": case "Intersection crossing stripe":
                         if(roadFinish && item.TryGetComponent(out MeshRenderer inkSurface))
                             roadPaint.Add((inkSurface,inkSurface.sharedMaterial));
+                        break;
+                    case "East-west cross street": case "East arcade":
+                        // Paint directly on the named slab. No marker at the
+                        // airborne handoff, and no duplicate floor or trigger.
+                        g.DrillPaint(id=="East-west cross street",p.y+size.y*.5f);
                         break;
                     case "Market left block": case "Market right block":
                         g.MarketHouse(p,size,item==west,street.Find("East arcade")!=null);
@@ -112,6 +117,13 @@ namespace Signa.Visual
             g.RoofFixings(CityLayout.Training,CityLayout.TrainingSize);
             g.RoofFixings(CityLayout.FirstRoof,CityLayout.FirstRoofSize);
             UploadMarket(g);
+            var contact=Resources.Load<Shader>("SignaContactV4");
+            if(contact && contact.isSupported)
+            {
+                contactFinish=new Material(contact){name="V4 | local bearing shadows"};
+                g.SeatShadows();
+                UploadMarket(g,contactFinish);
+            }
             var wet=Resources.Load<Shader>("SignaPanelWaterV4");
             if(wet && wet.isSupported)
             {
@@ -130,9 +142,16 @@ namespace Signa.Visual
             if(g.points.Count==0) return;
             var mesh=new Mesh { name="Market | steel and masonry" };
             if(g.points.Count>65535) mesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
+            var dimensions=finish?null:g.FaceDimensions();
             for(int j=0;j<g.points.Count;j++) g.points[j]=transform.InverseTransformPoint(g.points[j]);
             mesh.SetVertices(g.points);
+            if(dimensions!=null) mesh.SetUVs(1,dimensions);
             mesh.SetColors(g.paint);
+            if(contactFinish && finish==contactFinish)
+            {
+                mesh.SetUVs(0,g.shadowUV);
+                g.shadowUV.Clear();
+            }
             mesh.SetTriangles(g.index,0);
             mesh.RecalculateNormals();
             mesh.UploadMeshData(true);
@@ -159,6 +178,7 @@ namespace Signa.Visual
         {
             if(roadFinish) Destroy(roadFinish);
             if(waterFinish) Destroy(waterFinish);
+            if(contactFinish) Destroy(contactFinish);
             if(marketRoot) Destroy(marketRoot);
             foreach(var mesh in marketMeshes) if(mesh) Destroy(mesh);
         }
@@ -176,6 +196,91 @@ namespace Signa.Visual
             V u=across.normalized*w, v=V.Cross(b-a,u).normalized*h;
             V p=a-(u+v)*.5f,q=p+(b-a);
             Slab(p,q,q+u,p+u,v,tint);
+        }
+
+        // One batch of receiver-local contact patches. Clip each quad to its
+        // existing walking surface so nothing extends over an open edge.
+        internal List<Vector4> shadowUV;
+        internal void SeatShadows()
+        {
+            shadowUV=new List<Vector4>(224);
+            float left=0,right=0,near=0,far=0,height=0;
+            void Receiver(float x0,float x1,float z0,float z1,float y)
+            {
+                left=x0;right=x1;near=z0;far=z1;height=y+.0027f;
+            }
+            void Seat(float x,float z,float width,float depth,float fade,float weight)
+            {
+                float w=width*.5f,d=depth*.5f;
+                float x0=Mathf.Max(left,x-w-fade),x1=Mathf.Min(right,x+w+fade);
+                float z0=Mathf.Max(near,z-d-fade),z1=Mathf.Min(far,z+d+fade);
+                if(x1<=x0 || z1<=z0)return;
+                V CornerPoint(float u,float v)
+                {
+                    shadowUV.Add(new Vector4(u-x,v-z,w,d));
+                    return new V(u,height,v);
+                }
+                int mask=(int)(fade*255+.5f)<<16 | (int)(weight*255+.5f)<<8;
+                Face(CornerPoint(x0,z0),CornerPoint(x0,z1),CornerPoint(x1,z1),CornerPoint(x1,z0),mask);
+            }
+
+            Receiver(.025f,3.90f,22.05f,29.42f,0);
+            Seat(3.37f,22.646f,.234f,.232f,.335f,.65f);
+            Seat(3.44f,25.62f,.31f,1.07f,.28f,.51f);
+            for(int j=-1;j<=1;j++)
+                Seat(3.70f,27.30f+2.63f*j,.532f,2.41f,.56f,.56f);
+            Receiver(4.4f,16,20.61f,23.49f,.012f);
+            Seat(6.17f,23.066f,4.51f,.396f,.64f,.63f);
+            Seat(13.12f,23.10f,2.98f,.345f,.62f,.60f);
+            Seat(10.03f,23.30f,3.18f,.81f,.95f,.43f);
+            Seat(11.635f,22.95f,.247f,.245f,.418f,.69f);
+            Seat(7.52f,20.58f,.244f,.262f,.34f,.69f);
+            Seat(5.96f,21.55f,.282f,1.96f,.38f,.67f);
+            Seat(6.68f,21.55f,1.28f,1.85f,.61f,.38f);
+            Seat(8.77f,21.55f,2.84f,1.53f,.94f,.22f);
+            Seat(10.91f,21.95f,1.52f,1.66f,.93f,.18f);
+            Receiver(4.4f,12.09f,19.8f,20.61f,0);
+            Seat(7.52f,20.58f,.244f,.262f,.34f,.69f);
+            Seat(5.96f,21.55f,.282f,1.96f,.38f,.67f);
+            Seat(6.68f,21.55f,1.28f,1.85f,.61f,.38f);
+            Seat(8.77f,21.55f,2.84f,1.53f,.94f,.22f);
+            Receiver(14.25f,17.75f,23.49f,31.2f,0);
+            Seat(14.45f,27.41f,.52f,8.16f,.59f,.54f);
+            Seat(17.65f,24.1f,.25f,4.15f,.46f,.46f);
+            Receiver(10.11f,11.71f,20.875f,23.025f,2.8f);
+            Seat(11.66f,21.79f,.12f,1.72f,.34f,.51f);
+            Seat(10.86f,22.65f,1.48f,.09f,.245f,.52f);
+
+            V t=CityLayout.Training,r=CityLayout.FirstRoof;
+            Receiver(t.x-3,t.x+3,t.z-3,t.z+3,t.y);
+            Seat(t.x-2.77f,t.z,.59f,1.52f,.32f,.66f);
+            for(int s=-1;s<=1;s+=2)
+            {
+                Seat(t.x+s*1.896f,t.z+2.436f,.39f,.40f,.44f,.63f);
+                for(int j=-1;j<=1;j+=2)
+                    Seat(t.x+s*2.928f,t.z+j*1.77f,.18f,1.84f,.37f,.58f);
+            }
+            Receiver(r.x-3.5f,r.x+3.5f,r.z-3.5f,r.z+3.5f,r.y);
+            for(int s=-1;s<=1;s+=2)
+            {
+                Seat(r.x-2.952f,r.z+s*2.38f,.391f,.39f,.50f,.64f);
+                for(int j=-1;j<=1;j+=2)
+                    Seat(r.x+j*2.485f,r.z+s*3.43f,1.38f,.18f,.37f,.60f);
+            }
+            Seat(r.x+1.20f,r.z-3.36f,1.11f,.554f,.55f,.66f);
+            Seat(r.x-.40f,r.z+3.08f,1.78f,.09f,.30f,.63f);
+
+            // The umbilicals and the landing stripes are already anchored to
+            // CityLayout. Resolve the service contacts in that same frame.
+            V tools=CityLayout.District(new V(-5.5f,-1,11.9f));
+            V power=CityLayout.District(new V(5.4f,.8f,11.9f));
+            Receiver(tools.x-2.95f,tools.x+2.95f,tools.z-1.55f,tools.z+1.55f,tools.y);
+            Seat(tools.x-.20f,tools.z-.20f,.662f,.955f,.43f,.66f);
+            Seat(tools.x-.10f,tools.z-1.40f,4.88f,.29f,.39f,.52f);
+            Seat(tools.x-1.30f,tools.z+1.40f,1.8f,.28f,.33f,.6f);
+            Receiver(power.x-2.95f,power.x+2.95f,power.z-1.60f,power.z+1.60f,power.y);
+            Seat(power.x+.75f,power.z+.15f,.568f,.726f,.46f,.67f);
+            Seat(power.x,power.z+1.50f,5.68f,.18f,.45f,.59f);
         }
 
         internal void UnderDeck(V centre,V size)
@@ -568,8 +673,8 @@ namespace Signa.Visual
             for(int side=-1;side<=1;side+=2)
             {
                 V rim=u*(side*(width*.5f-.036f));
-                MarketBeam(low+rim-Y*.18f,high+rim-Y*.18f,u,.104f,.236f,Joint);
-                MarketBeam(low+rim-Y*.305f,high+rim-Y*.305f,u,.132f,.027f,Iron);
+                MarketBeam(low+rim-Y*.18f,high+rim-Y*.18f,u,.104f,.236f,BearingSteel|Joint);
+                MarketBeam(low+rim-Y*.305f,high+rim-Y*.305f,u,.132f,.027f,BearingSteel|Iron);
                 // The turning path and the ground-level cut-through share the east end.
                 if(lower && side<0) continue;
                 // The service return runs along the north wall. A south rail would
@@ -600,7 +705,7 @@ namespace Signa.Visual
 
         internal void IronLanding(V centre,V size,bool overVoid=false)
         {
-            Box(centre,size.x,size.y,size.z,Joint);
+            Box(centre,size.x,size.y,size.z,BearingSteel|Joint);
             V top=centre+Y*(size.y*.5f);
             Box(top-Y*.025f,size.x-.021f,.054f,size.z-.021f,GripSteel|0x47565b);
             int count=System.Math.Max(1,(int)(size.z/.384f));
