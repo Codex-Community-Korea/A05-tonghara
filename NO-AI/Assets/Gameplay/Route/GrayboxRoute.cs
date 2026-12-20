@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace Signa
 {
@@ -71,6 +71,7 @@ namespace Signa
         }
 
         public Stage CurrentStage { get; private set; }
+        public bool AtLever => CurrentStage==Stage.Relay && district!=null && district.NearLatch;
         public bool CanLink => CurrentStage is Stage.FirstCrossing or Stage.SecondCrossing or Stage.FinalCrossing;
         public bool IsFinalAttempt => CurrentStage == Stage.FinalCrossing;
 
@@ -481,6 +482,8 @@ namespace Signa
         void OnGUI()
         {
             if (Event.current.type != EventType.Repaint || !crossing) return;
+            if (crossing.TryGetComponent<QuietStreet>(out var crowd) && crowd.Pursuit) return;
+            if (crossing.TryGetComponent<SkyDistrict>(out var sky) && sky.Flying) return;
             string area = "", goal = "", key = "", action = "";
             float progress = -1f;
             bool danger = false, latch = false;

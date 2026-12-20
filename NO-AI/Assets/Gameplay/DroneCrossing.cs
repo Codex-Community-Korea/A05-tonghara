@@ -35,6 +35,8 @@ namespace Signa
         Vector3 droneStart = CityLayout.FirstAnchor;
         Vector3 droneVelocity = CityLayout.FirstVelocity;
         CharacterController player;
+        SkyDistrict sky;
+        public SkyDistrict Sky => sky;
         Camera view;
         Signa.Visual.SignaCamera cameraRig;
         GrayboxRoute route;
@@ -122,6 +124,10 @@ namespace Signa
             view.fieldOfView = 65;
             cameraRig = view.gameObject.AddComponent<Signa.Visual.SignaCamera>();
             cameraRig.Initialize(this);
+            if(route && route.enabled){
+                sky=gameObject.AddComponent<SkyDistrict>();
+                sky.Init(this,view,droneSkin);
+            }
             Light sun = new GameObject("Prototype Sun").AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.transform.rotation = Quaternion.Euler(45, -35, 0);
@@ -138,7 +144,8 @@ namespace Signa
 
         void LateUpdate()
         {
-            cameraRig.Follow();
+            if(sky && sky.Hunting)sky.FrameCapture(Time.deltaTime);
+            else cameraRig.Follow();
         }
 
         void Update()
@@ -149,11 +156,28 @@ namespace Signa
             bool routeActive = route && route.isActiveAndEnabled;
             bool held = Input.GetKey(KeyCode.E);
             float dt = Time.deltaTime;
+            if(sky)sky.RefreshPatrol();
+            var watch=GetComponent<QuietStreet>();
+            if(watch && watch.Pursuit){watch.UpdatePursuit(dt);return;}
+            Vector3 before=FeetPosition;
+            if(sky && State==LinkState.Ready && !Input.GetKeyDown(KeyCode.R) && FeetPosition.y>=-6){
+                Vector3 speed=Velocity;
+                bool reserved=routeActive && (AtPracticePad || route.AtLever || (route.CanLink && IsInLinkRange));
+                bool grab=held && (sky.Flying || !reserved);
+                if(sky.Step(player,move,grab,Input.GetKeyDown(KeyCode.Space),dt,ref speed)){
+                    Velocity=speed;
+                    HasTransferred=true;
+                    if(watch)watch.AfterMotion(before,dt);
+                    if(!sky.Flying)route.Advance(false,false,false,dt);
+                    return;
+                }
+            }
             Tick(
                 new Vector2(move.x, move.z),
                 Input.GetKeyDown(KeyCode.Space), held,
                 Input.GetKeyDown(KeyCode.R), dt,
                 Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
+            if(watch && !Input.GetKeyDown(KeyCode.R))watch.AfterMotion(before,dt);
             if (routeActive)
                 route.Advance(Input.GetKeyDown(KeyCode.F), held, Input.GetKeyDown(KeyCode.T), dt);
         }
@@ -172,6 +196,7 @@ namespace Signa
 
         public void Retry()
         {
+            if(sky)sky.ResetRide();
             player.enabled = false;
             player.transform.position = checkpoint;
             player.enabled = true;
@@ -349,4 +374,3 @@ namespace Signa
         }
     }
 }
-

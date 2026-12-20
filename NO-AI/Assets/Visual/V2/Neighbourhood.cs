@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using V=UnityEngine.Vector3;
 
 namespace Signa.Visual
@@ -258,8 +258,8 @@ namespace Signa.Visual
             Flats(new V(forest?57.4f:54,38,59),13,14,Zinc,8,false);
             Flats(new V(-55,29,60),12,16,Brick,9,false);
             Flush("North ridge",emit,Part.Flats);
-            Flanks();
-            Flush("Outer blocks",emit,Part.Flats);
+            // The streamed, collidable streets replace the distant flank facades.
+
             // Tall, uninterrupted lift cores set a larger scale than domestic windows.
             Core(new V(-24,14,31),10,12,3);
             Core(new V(-42,48,55),12,15,1);

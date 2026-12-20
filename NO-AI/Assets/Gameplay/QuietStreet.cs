@@ -1,0 +1,393 @@
+using UnityEngine;
+using System.Collections.Generic;
+
+namespace Signa {
+public sealed class QuietStreet : MonoBehaviour {
+    DroneCrossing runner;
+    const int MarketCount=3, Count=MarketCount+50;
+    Transform[] heads = new Transform[Count];
+    Material wool, skin, black, red, pale;
+    Mesh coat;
+    float alarm, caught, grace;
+    bool active,droneSeen,gameOver,stopped;
+    public bool Pursuit=>caught>0;
+    public bool GameOver=>gameOver;
+    float crowdTime,cycle,stare,stareAge;
+    bool touched;
+    readonly Transform[] eyes=new Transform[Count];
+    readonly Vector3[] homes=new Vector3[MarketCount];
+    readonly Quaternion[] rest=new Quaternion[MarketCount];
+    SkyDistrict district;
+    static Material Matte(Color c) => new Material(Shader.Find("Standard")) { color=c };
+    static Transform Child(Transform parent,string name,Vector3 p) {
+        var t=new GameObject(name).transform;
+        t.SetParent(parent,false);
+        t.localPosition=p;
+        return t;
+    }
+    static Transform Shape(Transform parent,PrimitiveType type,Vector3 p,Vector3 size,Material m) {
+        var o=GameObject.CreatePrimitive(type);
+        o.GetComponent<Collider>().enabled=false;
+        Destroy(o.GetComponent<Collider>());
+        o.transform.SetParent(parent,false);
+        o.transform.localPosition=p;
+        o.transform.localScale=size;
+        o.GetComponent<Renderer>().sharedMaterial=m;
+        return o.transform;
+    }
+    static Mesh Tailor(){
+        var v=new List<Vector3>();
+        var tri=new List<int>();
+        Vector3[] rings={new(.3f,.38f,.19f),new(.275f,.44f,.18f),new(.205f,.99f,.134f),new(.23f,1.29f,.155f),new(.255f,1.4f,.135f),new(.122f,1.49f,.114f),new(.128f,1.56f,.115f),new(0,1.56f,0)};
+        for(int j=0;j<rings.Length;j++)
+        for(int i=0;i<24;i++){
+            float a=i*Mathf.PI/12;
+            Vector3 r=rings[j];
+            float pleat=1+.055f*Mathf.Sin(a*8)*Mathf.Clamp01(1.35f-r.y);
+            int k=v.Count,l=k+1;
+            if(i==23)l-=24;
+            v.Add(new Vector3(r.x*Mathf.Sin(a)*pleat,r.y,r.z*Mathf.Cos(a)*pleat));
+            if(j>0)tri.AddRange(new[]{k-24,l-24,k,k,l-24,l});
+        }
+        Mesh mesh=new Mesh();
+        mesh.SetVertices(v);mesh.SetTriangles(tri,0);mesh.RecalculateNormals();
+        return mesh;
+    }
+    void Person(int i,float x,float z,float yaw,float height){
+        var t=Child(transform,"Listener "+i,Vector3.zero);
+        t.position=new Vector3(x,.04f,z);
+        t.rotation=Quaternion.Euler(0,yaw,0);
+        t.localScale=Vector3.one*height;
+        var cloth=i%3==1?pale:wool;
+        t.gameObject.AddComponent<MeshFilter>().sharedMesh=coat;
+        t.gameObject.AddComponent<MeshRenderer>().sharedMaterial=cloth;
+        var h=heads[i]=Child(t,"Gaze",new Vector3(0,1.53f,0));
+        Shape(h,PrimitiveType.Sphere,new Vector3(0,.1f,.02f),new Vector3(.196f,.263f,.207f),skin);
+        Shape(h,PrimitiveType.Sphere,new Vector3(0,.155f,-.016f),new Vector3(.222f,.218f,.235f),black);
+        Shape(h,PrimitiveType.Cube,new Vector3(0,.114f,.115f),new Vector3(.143f,.026f,.026f),black);
+        eyes[i]=Shape(h,PrimitiveType.Cube,new Vector3(0,.115f,.13f),new Vector3(.106f,.007f,.006f),red);
+        foreach(int s in new[]{-1,1}){
+            Shape(t,PrimitiveType.Capsule,new Vector3(.115f*s,.333f,.041f*s),new Vector3(.134f,.32f,.142f),black);
+            Shape(t,PrimitiveType.Sphere,new Vector3(.115f*s,.06f,.055f+.041f*s),new Vector3(.15f,.125f,.286f),black);
+            Shape(t,PrimitiveType.Capsule,new Vector3(.255f*s,1.12f,0),new Vector3(.141f,.331f,.16f),cloth).localRotation=Quaternion.Euler(-5,0,5*s);
+            Shape(t,PrimitiveType.Sphere,new Vector3(.28f*s,.782f,.034f),new Vector3(.087f,.174f,.1f),black);
+        }
+    }
+    AudioClip alarmSound;
+    AudioSource siren;
+    Font alertFont;
+    public float ThreatPulse => caught<=0 || gameOver ? 0 :
+        .23f+.7f*Mathf.Exp(-caught*4)+.46f*Mathf.Exp(-Mathf.Abs(caught-.32f)*10);
+
+    void PrepareAlert(){
+        alertFont=Font.CreateDynamicFontFromOSFont(new[]{"Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR","Noto Sans KR"},32);
+        siren=gameObject.AddComponent<AudioSource>();
+        siren.playOnAwake=false;
+        siren.spatialBlend=0;
+        const int rate=24000;
+        float[] samples=new float[rate];
+        for(int i=0;i<samples.Length;i++){
+            float t=i/(float)rate;
+            float u=t<.32f?t:t-.32f;
+            float frequency=t<.32f?660:440;
+            float env=Mathf.Min(1,u*150)*Mathf.Exp(-u*7)*Mathf.Clamp01((1-t)*16);
+            float phase=2*Mathf.PI*frequency*u;
+            samples[i]=env*(.38f*Mathf.Sin(phase)+.1f*Mathf.Sin(phase*2))
+                +.38f*Mathf.Sin(2*Mathf.PI*(119*t-35*t*t))*Mathf.Exp(-t*6);
+        }
+        alarmSound=AudioClip.Create("Pursuit warning",samples.Length,1,rate,false);
+        alarmSound.SetData(samples,0);
+    }
+    void DrawCapture(){
+        float alpha=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.65f,2.35f,caught));
+        if(alpha<=0)return;
+        Color old=GUI.color;
+        float scale=Mathf.Clamp(Screen.height/900f,.67f,1.4f);
+        Rect box=new Rect(Screen.width*.5f-150*scale,Screen.height*.105f,300*scale,78*scale);
+        GUI.color=new Color(.14f,.012f,.018f,.91f*alpha);
+        GUI.DrawTexture(box,Texture2D.whiteTexture);
+        GUI.color=new Color(1,.17f,.1f,alpha);
+        GUI.DrawTexture(new Rect(box.x,box.y,box.width,3*scale),Texture2D.whiteTexture);
+        GUI.color=new Color(1,1,1,alpha);
+        var style=new GUIStyle(GUI.skin.label){font=alertFont,alignment=TextAnchor.MiddleCenter,
+            fontStyle=FontStyle.Bold,fontSize=Mathf.RoundToInt(30*scale)};
+        style.normal.textColor=Color.white;
+        GUI.Label(new Rect(box.x,box.y+4*scale,box.width,44*scale),"발각됨",style);
+        style.fontSize=Mathf.RoundToInt(15*scale);
+        style.normal.textColor=new Color(1,.65f,.51f);
+        GUI.Label(new Rect(box.x,box.y+44*scale,box.width,26*scale),
+            droneSeen?"드론이 위치를 전송했습니다":"잠식자들이 위치를 전송했습니다",style);
+        GUI.color=old;
+    }
+    void Start(){
+        PrepareAlert();
+        runner=GetComponent<DroneCrossing>();
+        district=GetComponent<SkyDistrict>();
+        runner.Retried+=Clear;
+        coat=Tailor();
+        new GameObject("East signal tower").AddComponent<FarBeacon>();
+        wool=Matte(new Color(.16f,.207f,.219f));
+        pale=Matte(new Color(.29f,.314f,.306f));
+        skin=Matte(new Color(.48f,.41f,.36f));
+        black=Matte(new Color(.069f,.08f,.092f));
+        red=Matte(Color.red);
+        red.EnableKeyword("_EMISSION");
+        red.SetColor("_EmissionColor",new Color(4,.06f,.015f));
+        Person(0,2.9f,21.2f,180,1);
+        Person(1,11.6f,16.94f,0,1.06f);
+        Person(2,-4.7f,25.9f,12,.97f);
+        for(int i=0;i<MarketCount;i++){
+            homes[i]=heads[i].parent.position;
+            rest[i]=heads[i].parent.rotation;
+        }
+        for(int i=MarketCount;i<Count;i++)Person(i,0,0,0,.93f+(i%6)*.026f);
+        CreateCones();
+        PlaceCrowd();
+        Debug.Log("QuietStreet ready");
+    }
+    void Clear(){
+        for(int i=0;i<MarketCount;i++)heads[i].parent.SetPositionAndRotation(homes[i],rest[i]);
+        stopped=gameOver=touched=false;stareAge=0;
+        cycle=stare=rise=0;witnessedJump=false;
+        if(district)district.EndPursuit();
+        alarm=humanAlarm=droneAlarm=caught=0;grace=2;lastMove=Vector3.zero;active=false;}
+    void OnDestroy(){
+        if(alarmSound)Destroy(alarmSound);
+        if(alertFont)Destroy(alertFont);
+        if(runner)runner.Retried-=Clear;
+        foreach(var fan in fans)if(fan)Destroy(fan);
+        foreach(var m in new[]{skin,wool,pale,black,red,sight})if(m)Destroy(m);
+        if(coat)Destroy(coat);
+    }
+
+    const int Steps=44;
+    const float Range=7.6f, Angle=33;
+    readonly Mesh[] fans=new Mesh[Count];
+    readonly Vector3[] vertices=new Vector3[Steps+2];
+    Material sight;
+    Vector3 lastMove;
+    float lastWalk;
+    void CreateCones(){
+        sight=new Material(Resources.Load<Shader>("SightZone"));
+        var indices=new int[Steps*3];
+        var uv=new Vector2[Steps+2];
+        uv[0]=new Vector2(.5f,0);
+        for(int k=0;k<=Steps;k++){
+            uv[k+1]=new Vector2((float)k/Steps,1);
+            if(k==Steps)break;
+            indices[3*k]=0;indices[3*k+1]=k+1;indices[3*k+2]=k+2;
+        }
+        for(int i=0;i<heads.Length;i++){
+            var obj=Child(transform,"Sight sector",Vector3.zero);
+            var mesh=fans[i]=new Mesh();
+            mesh.MarkDynamic();mesh.vertices=vertices;mesh.uv=uv;mesh.triangles=indices;
+            obj.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+            obj.gameObject.AddComponent<MeshRenderer>().sharedMaterial=sight;
+        }
+    }
+    void PlaceCrowd(){
+        var p=runner.FeetPosition;
+        for(int i=0;i<MarketCount;i++){
+            var person=heads[i].parent;
+            float distance=i<2?.65f:1.05f;
+            person.position=homes[i]+rest[i]*Vector3.right*(distance*Mathf.Sin(crowdTime*.86f+i));
+            Walk(person,Mathf.Sin(crowdTime*.86f+i)*distance);
+        }
+        int cx=Mathf.RoundToInt(p.x/18),cz=Mathf.RoundToInt(p.z/18);
+        for(int x=cx-2;x<=cx+2;x++)for(int z=cz-2;z<=cz+2;z++){
+            int slot=((x%5+5)%5)*5+(z%5+5)%5;
+            for(int k=0;k<2;k++){
+                int i=MarketCount+slot*2+k;
+                var person=heads[i].parent;
+                bool visible=SkyDistrict.IsExpansion(x,z);
+                if(person.gameObject.activeSelf!=visible)person.gameObject.SetActive(visible);
+                if(!visible)continue;
+                float phase=crowdTime*.29f+x*1.7f+z*2.2f+k*4;
+                float walk=5*Mathf.Sin(phase);
+                var axis=k==0?Vector3.forward:Vector3.right;
+                var curb=k==0?Vector3.right:Vector3.forward;
+                person.position=new Vector3(18*x,.04f,18*z)+curb*7.6f+axis*walk;
+                var facing=Quaternion.LookRotation(axis*Mathf.Cos(phase)+curb*.28f);
+                person.rotation=Quaternion.RotateTowards(person.rotation,facing,Time.deltaTime*130);
+                Walk(person,walk);
+            }
+        }
+    }
+    static void Walk(Transform person,float walk){
+        for(int side=0;side<2;side++){
+            float stride=Mathf.Sin(4*walk+side*Mathf.PI);
+            var boot=person.GetChild(2+side*4);
+            var shin=person.GetChild(1+side*4);
+            var step=boot.localPosition;
+            step.z=.055f+.17f*stride;
+            step.y=.06f+.045f*Mathf.Max(0,Mathf.Cos(4*walk+side*Mathf.PI));
+            boot.localPosition=step;
+            shin.localRotation=Quaternion.Euler(-14*stride,0,0);
+            shin.localPosition=new Vector3(step.x,.333f,.085f*stride);
+        }
+    }
+    void CloseIn(float dt){
+        if(gameOver)return;
+        caught+=dt;
+        Vector3 feet=runner.FeetPosition;
+        bool close=district && district.Pursue(feet+Vector3.up*1.35f,dt,caught);
+        foreach(var head in heads){
+            if(!head.parent.gameObject.activeSelf)continue;
+            var person=head.parent;
+            Vector3 to=feet-person.position;
+            float height=Mathf.Abs(to.y);
+            to.y=0;
+            if(to.sqrMagnitude>22*22)continue;
+            if(caught>.16f && to.sqrMagnitude>.0001f)person.rotation=Quaternion.RotateTowards(person.rotation,Quaternion.LookRotation(to),dt*410);
+            if(caught<1.05f)continue;
+            if(height<1.9f && to.magnitude<.88f){close=true;continue;}
+            if(to.magnitude<.85f || (touched && to.magnitude<1.65f))continue;
+            float step=dt*1.24f;
+            if(!Physics.SphereCast(person.position+Vector3.up,.22f,to.normalized,out var hit,step+.12f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || hit.collider is CharacterController){
+                person.position+=to.normalized*step;
+                Walk(person,caught*1.24f);
+            }
+        }
+        touched|=close;
+        if(touched && caught>=7.35f)gameOver=true;
+    }
+    public static bool BreaksStillness(float phase,bool moving)=>phase>=.58f && phase<2.95f && moving;
+    Vector3 Facing(int i){
+        Vector3 toward=runner.FeetPosition-heads[i].position;
+        toward.y=0;
+        if(stare>0 && toward.sqrMagnitude<225 && toward.sqrMagnitude>.001f)return toward.normalized;
+        float yaw=47*Mathf.Sin(crowdTime*.93f+i*2.65f);
+        return heads[i].parent.rotation*Quaternion.Euler(0,yaw,0)*Vector3.forward;
+    }
+    static float VisibleRange(Vector3 eye,Vector3 dir){
+        if(Physics.Raycast(eye,dir,out var hit,Range,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+           && !(hit.collider is CharacterController))return hit.distance;
+        return Range;
+    }
+    bool Observe(bool draw){
+        var feet=runner.FeetPosition;
+        bool exposed=false;
+        for(int i=0;i<heads.Length;i++){
+            var head=heads[i];
+            var origin=head.parent.position;
+            if(i>=MarketCount){
+                bool nearby=head.parent.gameObject.activeSelf && (feet-origin).sqrMagnitude<900;
+                if(!nearby){
+                    if(draw)fans[i].bounds=new Bounds(Vector3.one*99999,Vector3.zero);
+                    continue;
+                }
+            }
+            Vector3 fwd=Facing(i),offset=feet-origin;
+            offset.y=0;
+            if(offset.sqrMagnitude<=Range*Range && feet.y<2.8f && feet.y>-.5f &&
+               (offset.sqrMagnitude<.16f || Vector3.Angle(fwd,offset)<=Angle) &&
+               offset.magnitude<=VisibleRange(head.position,offset.normalized)+.01f)exposed=true;
+            if(!draw)continue;
+            var gaze=caught>0 && offset.sqrMagnitude<484?feet+Vector3.up*1.3f-head.position:fwd;
+            bool locked=(caught>0 && offset.sqrMagnitude<484) || (stare>0 && offset.sqrMagnitude<225);
+            float age=caught>0?caught:stareAge;
+            float pulse=locked ? Mathf.Exp(-6*Mathf.Max(0,age-.13f)) : 0;
+            if(gaze.sqrMagnitude>.001f){
+                var look=Quaternion.LookRotation(gaze)*Quaternion.Euler(-8*pulse,0,9*pulse);
+                head.rotation=locked?Quaternion.RotateTowards(head.rotation,look,1450*Time.deltaTime):look;
+                if(caught<=0 && locked && age>.16f)
+                    head.parent.rotation=Quaternion.RotateTowards(head.parent.rotation,Quaternion.LookRotation(fwd),Time.deltaTime*400);
+            }
+            eyes[i].localScale=new Vector3(locked?.165f:.106f,locked?.023f+.052f*pulse:.007f,.009f);
+            eyes[i].localPosition=new Vector3(0,.115f,locked?.139f:.13f);
+            if(caught>0)continue;
+            if(offset.sqrMagnitude>900){if(fans[i].vertexCount>0)fans[i].bounds=new Bounds(Vector3.one*99999,Vector3.zero);continue;}
+            origin.y=.075f;
+            vertices[0]=transform.InverseTransformPoint(origin);
+            for(int j=0;j<=Steps;j++){
+                Vector3 dir=Quaternion.Euler(0,Angle*(2f*j/Steps-1),0)*fwd;
+                vertices[j+1]=transform.InverseTransformPoint(origin+dir*VisibleRange(head.position,dir));
+            }
+            fans[i].vertices=vertices;fans[i].RecalculateBounds();
+        }
+        return exposed;
+    }
+    float humanAlarm,droneAlarm;
+    float rise;
+    bool witnessedJump;
+    public void UpdatePursuit(float dt){
+        if(gameOver && Input.GetKeyDown(KeyCode.R))runner.Retry();
+        else CloseIn(dt);
+    }
+    public void AfterMotion(Vector3 before,float dt){
+        if(caught>0 || dt<=0)return;
+        Vector3 delta=runner.FeetPosition-before;
+        Vector3 move=new Vector3(delta.x,0,delta.z)/dt;
+        bool linking=runner.State==DroneCrossing.LinkState.Linked || (district && district.Attached);
+        if(runner.IsGrounded)rise=0;
+        else rise+=Mathf.Max(0,delta.y);
+        bool jump=rise>=.4f;
+        bool inStreet=runner.FeetPosition.y<2.8f && !SkyDistrict.InForest(runner.FeetPosition);
+        cycle=inStreet?(cycle+dt)%12:0;
+        stopped=cycle>=9;
+        stare=Mathf.Max(0,stare-dt);
+        if(!stopped && stare<=0){crowdTime+=dt;PlaceCrowd();}
+        if(!inStreet)stare=0;
+        if(grace<=0 && BreaksStillness(cycle-9,move.sqrMagnitude>.01f || jump || linking))
+            stare=1.65f;
+        stareAge=stare>0?stareAge+dt:0;
+        if(grace>0){float protectedTime=Mathf.Min(dt,grace);grace-=protectedTime;dt-=protectedTime;}
+        droneAlarm=district ? district.DroneExposure(runner.FeetPosition,grace<=0,dt) : 0;
+        bool forest=SkyDistrict.InForest(runner.FeetPosition);
+        if(forest)humanAlarm=0;
+        bool seen=!forest && Observe(false) && dt>0;
+        active=seen || droneAlarm>0 || humanAlarm>0;
+        bool running=move.magnitude>DroneCrossing.WalkSpeed+.5f;
+        bool turn=Time.time-lastWalk<.25f && Vector3.Dot(move.normalized,lastMove)<-.25f;
+        if(move.sqrMagnitude>.01f){lastMove=move.normalized;lastWalk=Time.time;}
+        if(forest || linking)witnessedJump=false;
+        else if(jump && seen)witnessedJump=true;
+        bool landed=witnessedJump && runner.IsGrounded;
+        bool unusual=running || turn || linking;
+        humanAlarm=seen && unusual ? 1 : Mathf.MoveTowards(humanAlarm,seen?1:0,dt*(seen ? .48f : .75f));
+        if(landed){humanAlarm=1;witnessedJump=false;}
+        else if(witnessedJump)humanAlarm=Mathf.Min(.98f,humanAlarm);
+        droneSeen=droneAlarm>humanAlarm;
+        alarm=Mathf.Max(humanAlarm,droneAlarm);
+        if(alarm>=1){
+            caught=.001f;
+            siren.PlayOneShot(alarmSound,.8f);
+            if(district)district.BeginPursuit();
+        }
+    }
+    void LateUpdate(){
+        if(caught>0){
+            foreach(var fan in fans)fan.bounds=new Bounds(Vector3.one*99999,Vector3.zero);
+        }
+        Observe(true);
+        sight.SetFloat("_Alert",humanAlarm);
+        if(district)district.Alert(droneAlarm);
+
+    }
+    void OnGUI(){
+        if(gameOver){
+            Color previous=GUI.color;
+            GUI.color=new Color(1,1,1,.54f);
+            GUI.DrawTexture(new Rect(0,Screen.height*.75f,Screen.width,Screen.height*.25f),Texture2D.blackTexture);
+            GUI.color=previous;
+            var title=new GUIStyle(GUI.skin.label){fontSize=48,alignment=TextAnchor.MiddleCenter};
+            GUI.Label(new Rect(0,Screen.height*.75f,Screen.width,90),"GAME OVER",title);
+            title.fontSize=18;
+            GUI.Label(new Rect(0,Screen.height*.75f+81,Screen.width,38),"[ R ]   경유지에서 다시 시작",title);
+            return;
+        }
+        if(caught>0){DrawCapture();return;}
+        if(stopped)GUI.Box(new Rect(Screen.width/2-112,Screen.height*.31f,224,32),stare>0?"모두가 당신을 보고 있습니다":"움직이지 마세요");
+        if(!active && alarm<=0)return;
+        var old=GUI.color;
+        float x=Screen.width*.5f-106,y=Screen.height*.18f;
+        GUI.color=new Color(.025f,.045f,.05f,.85f);
+        GUI.DrawTexture(new Rect(x,y,212,32),Texture2D.whiteTexture);
+        GUI.color=alarm>0?new Color(1,.35f,.17f):Color.white;
+        GUI.Label(new Rect(x+10,y+4,200,24),alarm>0?(droneSeen?"DRONE    ":"GAZE    ")+Mathf.RoundToInt(alarm*100)+"%":"시선을 피해 시장을 건너세요");
+        GUI.DrawTexture(new Rect(x,y+30,212*alarm,2),Texture2D.whiteTexture);
+        GUI.Box(new Rect(x-75,y+35,362,25),droneSeen?"드론 바로 아래 빈 원으로 이동하세요":"걷기만 허용 · 점프 / 질주 / 급회전 / 연결 즉시 발각");
+        GUI.color=old;
+    }
+}
+}
