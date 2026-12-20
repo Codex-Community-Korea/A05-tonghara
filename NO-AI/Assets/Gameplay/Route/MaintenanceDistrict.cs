@@ -1,0 +1,124 @@
+using UnityEngine;
+
+namespace Signa
+{
+    sealed class MaintenanceDistrict
+    {
+        public static readonly Vector3 LatchPosition = new(0, .45f, 15.8f);
+        public static readonly Vector3[] FilmingCheckpoints =
+        {
+            new(4.5f, -1.42f, 23.8f),
+            new(13, -2.42f, 25),
+            new(9.7f, -1.42f, 27.5f)
+        };
+
+        readonly GrayboxRoute route;
+        readonly Transform root;
+        readonly GameObject[] terminals;
+        readonly GameObject latch;
+        float hold;
+        bool holding;
+
+        public bool Unlocked { get; private set; }
+        public bool NearLatch { get; private set; }
+        public float LatchProgress => Mathf.Clamp01(hold / 1.25f);
+        public bool LatchWindow => hold >= .65f && hold <= 1.05f;
+        public bool MissedLatch { get; private set; }
+
+        public MaintenanceDistrict(GrayboxRoute route, bool filming)
+        {
+            this.route = route;
+            root = new GameObject("Maintenance District").transform;
+            root.SetParent(route.transform, false);
+
+            // Both routes join behind RELAY without placing collision on either landing roof.
+            Level("West service alley", -5.5f, -1, 11.9f, 3.1f, 5.9f);
+            Steps("West entrance stairs", new Vector3(-3f, 0, 10.6f), Vector3.left, 0, -1, 5, 1.8f);
+            Steps("West return stairs", new Vector3(-5.5f, -1, 14.8f), Vector3.forward, -1, 0, 5, 2.2f);
+            Level("East maintenance deck", 5.4f, .8f, 11.9f, 3.2f, 5.9f);
+            Steps("East entrance stairs", new Vector3(3f, 0, 10.6f), Vector3.right, 0, .8f, 4, 1.8f);
+            Steps("East return stairs", new Vector3(5.4f, .8f, 14.8f), Vector3.forward, .8f, 0, 4, 2.2f);
+            Level("Maintenance junction", 0, 0, 17.05f, 13.8f, 1.8f);
+            Level("Latch shelf", 0, 0, 15.8f, 4.8f, 2f);
+            Block("Latch shelf guard", new Vector3(0, .75f, 14.83f), new Vector3(4.8f, 1.5f, .16f), true, .38f);
+            Block("Stopped fan", new Vector3(0, 2.2f, 16.55f), new Vector3(2.4f, 1.1f, .35f), false, .28f);
+            Block("West alley pipe", new Vector3(-6.9f, -.55f, 11.8f), new Vector3(.28f, .28f, 4.9f), false, .38f);
+            Block("East rail", new Vector3(6.9f, 1.28f, 11.9f), new Vector3(.14f, .95f, 5.7f), true, .35f);
+            latch = Block("Manual latch", LatchPosition, new Vector3(.65f, .9f, .55f), false, .34f);
+            route.MakeSign("SERVICE  /  FAN", new Vector3(0, 2.25f, 16.32f), root);
+
+            if (!filming) return;
+            Level("Records top landing", 9.5f, -1.5f, 23.7f, 1.1f, 2.1f);
+            Steps("Records service stairs", new Vector3(9.95f, -1.5f, 23.7f), Vector3.right, -1.5f, -2.5f, 5, 1.9f);
+            Level("Records alley", 12.8f, -2.5f, 26.55f, 3f, 7.5f);
+            Level("Return rooftop landing", 9.7f, -1.5f, 28f, 1.6f, 4.6f);
+            Steps("Short return stairs", new Vector3(11.9f, -2.5f, 27.1f), Vector3.left, -2.5f, -1.5f, 5, 1.8f);
+            Steps("Street-end return stairs", new Vector3(11.9f, -2.5f, 29.65f), Vector3.left, -2.5f, -1.5f, 5, 1.8f);
+            Block("Alley lamp", new Vector3(13.8f, -1.15f, 25.1f), new Vector3(.16f, 2.7f, .16f), false, .88f);
+            Block("Return ventilation tower", new Vector3(10.1f, -.25f, 29.65f), new Vector3(.65f, 2.5f, .65f), false, .3f);
+
+            terminals = new GameObject[FilmingCheckpoints.Length];
+            for (int i = 0; i < terminals.Length; i++)
+                terminals[i] = Block($"Relay {i + 2}", FilmingCheckpoints[i] + Vector3.up * .35f,
+                    new Vector3(.58f, .72f, .58f), false, .34f);
+        }
+
+        public void ReadLatch(bool held, float dt, Vector3 feet, bool grounded)
+        {
+            NearLatch = grounded && Vector3.Distance(feet, LatchPosition) <= 1.45f;
+            if (Unlocked) return;
+            if (!NearLatch)
+            {
+                ResetInput();
+                return;
+            }
+            if (held)
+            {
+                if (!holding) MissedLatch = false;
+                holding = true;
+                hold += dt;
+            }
+            else if (holding)
+            {
+                Unlocked = LatchWindow;
+                MissedLatch = !Unlocked;
+                ResetInput();
+                if (Unlocked) latch.transform.localScale = new Vector3(.65f, .4f, .55f);
+            }
+        }
+
+        public bool TryActivate(int activeCount, Vector3 feet, bool grounded)
+        {
+            int index = activeCount - 1;
+            if (!grounded || index < 0 || index >= FilmingCheckpoints.Length ||
+                Vector3.Distance(feet, FilmingCheckpoints[index]) > 1.25f)
+                return false;
+            terminals[index].transform.localScale = new Vector3(.58f, .34f, .58f);
+            return true;
+        }
+
+        public void ResetInput()
+        {
+            hold = 0;
+            holding = false;
+        }
+
+        void Level(string name, float x, float top, float z, float width, float length) =>
+            Block(name, new Vector3(x, top - .14f, z), new Vector3(width, .28f, length), true, .48f);
+
+        void Steps(string name, Vector3 start, Vector3 direction, float from, float to, int count, float width)
+        {
+            const float run = .34f;
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 position = start + direction * (run * (i + .5f));
+                float top = Mathf.Lerp(from, to, (i + 1f) / count);
+                Level(name, position.x, top, position.z,
+                    direction.x == 0 ? width : run + .035f, direction.z == 0 ? width : run + .035f);
+            }
+        }
+
+        GameObject Block(string name, Vector3 position, Vector3 size, bool solid, float shade) =>
+            route.Box(name, position, size, solid, root, shade);
+    }
+}

@@ -99,12 +99,14 @@ namespace Signa
             Vector3 move = Quaternion.Euler(0, viewYaw, 0) *
                 new Vector3(Input.GetAxisRaw("Horizontal"), 0, Input.GetAxisRaw("Vertical"));
             bool routeActive = route && route.isActiveAndEnabled;
+            bool held = Input.GetKey(KeyCode.E);
+            float dt = Time.deltaTime;
             Tick(
                 new Vector2(move.x, move.z),
-                Input.GetKeyDown(KeyCode.Space), Input.GetKey(KeyCode.E),
-                Input.GetKeyDown(KeyCode.R), Time.deltaTime);
+                Input.GetKeyDown(KeyCode.Space), held,
+                Input.GetKeyDown(KeyCode.R), dt);
             if (routeActive)
-                route.Advance(Input.GetKeyDown(KeyCode.F));
+                route.Advance(Input.GetKeyDown(KeyCode.F), held, Input.GetKeyDown(KeyCode.T), dt);
         }
 
         public void SetCheckpoint(Vector3 feetPosition) => checkpoint = feetPosition;
@@ -225,6 +227,7 @@ namespace Signa
                 LinkState.Linked => Progress >= WarningProgress ? "Release E now" : $"Release E before {HoldSeconds:F2} seconds",
                 LinkState.Recalled => "Recalled. Press R to retry",
                 LinkState.FinalLinked => "Final link complete. Press R to retry",
+                LinkState.Ready when !IsInLinkRange && route && route.IsPublicDemo => "Walk to the stop line",
                 LinkState.Ready when !IsInLinkRange => $"Walk to the stop line   |   Drone {LinkDistance:F1} m / {LinkReach:F1} m",
                 LinkState.Ready when MustReleaseLinkKey => "Release E, then hold it again to connect",
                 LinkState.Ready => "IN RANGE   |   Hold E to connect   |   R retry",
