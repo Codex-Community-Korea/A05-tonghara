@@ -4,11 +4,19 @@ using System.Collections.Generic;
 namespace Signa {
 public sealed class QuietStreet : MonoBehaviour {
     DroneCrossing runner;
-    Transform[] heads = new Transform[9];
+    const int MarketCount=3, Count=MarketCount+50;
+    Transform[] heads = new Transform[Count];
     Material wool, skin, black, red, pale;
     Mesh coat;
     float alarm, caught, grace;
-    bool active,droneSeen;
+    bool active,droneSeen,gameOver,stopped;
+    public bool Pursuit=>caught>0;
+    public bool GameOver=>gameOver;
+    float crowdTime,cycle,stare,stareAge;
+    bool touched;
+    readonly Transform[] eyes=new Transform[Count];
+    readonly Vector3[] homes=new Vector3[MarketCount];
+    readonly Quaternion[] rest=new Quaternion[MarketCount];
     SkyDistrict district;
     static Material Matte(Color c) => new Material(Shader.Find("Standard")) { color=c };
     static Transform Child(Transform parent,string name,Vector3 p) {
@@ -57,7 +65,7 @@ public sealed class QuietStreet : MonoBehaviour {
         Shape(h,PrimitiveType.Sphere,new Vector3(0,.1f,.02f),new Vector3(.196f,.263f,.207f),skin);
         Shape(h,PrimitiveType.Sphere,new Vector3(0,.155f,-.016f),new Vector3(.222f,.218f,.235f),black);
         Shape(h,PrimitiveType.Cube,new Vector3(0,.114f,.115f),new Vector3(.143f,.026f,.026f),black);
-        Shape(h,PrimitiveType.Cube,new Vector3(0,.115f,.13f),new Vector3(.106f,.007f,.006f),red);
+        eyes[i]=Shape(h,PrimitiveType.Cube,new Vector3(0,.115f,.13f),new Vector3(.106f,.007f,.006f),red);
         foreach(int s in new[]{-1,1}){
             Shape(t,PrimitiveType.Capsule,new Vector3(.115f*s,.333f,.041f*s),new Vector3(.134f,.32f,.142f),black);
             Shape(t,PrimitiveType.Sphere,new Vector3(.115f*s,.06f,.055f+.041f*s),new Vector3(.15f,.125f,.286f),black);
@@ -79,18 +87,23 @@ public sealed class QuietStreet : MonoBehaviour {
         red.EnableKeyword("_EMISSION");
         red.SetColor("_EmissionColor",new Color(4,.06f,.015f));
         Person(0,2.9f,21.2f,180,1);
-        Person(1,8.1f,16.94f,0,1.06f);
-        Person(2,-5,24,8,.98f);
-        Person(3,-2,25,166,1.03f);
-        Person(4,-.9f,23,210,.94f);
-        Person(5,-4.2f,26.4f,12,1.06f);
-        Person(6,-8.6f,18,83,1);
-        Person(7,12.9f,20,258,.97f);
-        Person(8,-6.8f,21,40,.91f);
+        Person(1,11.6f,16.94f,0,1.06f);
+        Person(2,-4.7f,25.9f,12,.97f);
+        for(int i=0;i<MarketCount;i++){
+            homes[i]=heads[i].parent.position;
+            rest[i]=heads[i].parent.rotation;
+        }
+        for(int i=MarketCount;i<Count;i++)Person(i,0,0,0,.93f+(i%6)*.026f);
         CreateCones();
+        PlaceCrowd();
         Debug.Log("QuietStreet ready");
     }
-    void Clear(){alarm=caught=0;grace=2;lastMove=Vector3.zero;active=false;}
+    void Clear(){
+        for(int i=0;i<MarketCount;i++)heads[i].parent.SetPositionAndRotation(homes[i],rest[i]);
+        stopped=gameOver=touched=false;stareAge=0;
+        cycle=stare=rise=0;witnessedJump=false;
+        if(district)district.EndPursuit();
+        alarm=humanAlarm=droneAlarm=caught=0;grace=2;lastMove=Vector3.zero;active=false;}
     void OnDestroy(){
         if(runner)runner.Retried-=Clear;
         foreach(var fan in fans)if(fan)Destroy(fan);
@@ -100,7 +113,7 @@ public sealed class QuietStreet : MonoBehaviour {
 
     const int Steps=44;
     const float Range=7.6f, Angle=33;
-    readonly Mesh[] fans=new Mesh[9];
+    readonly Mesh[] fans=new Mesh[Count];
     readonly Vector3[] vertices=new Vector3[Steps+2];
     Material sight;
     Vector3 lastMove;
@@ -123,8 +136,78 @@ public sealed class QuietStreet : MonoBehaviour {
             obj.gameObject.AddComponent<MeshRenderer>().sharedMaterial=sight;
         }
     }
+    void PlaceCrowd(){
+        var p=runner.FeetPosition;
+        for(int i=0;i<MarketCount;i++){
+            var person=heads[i].parent;
+            float distance=i<2?.65f:1.05f;
+            person.position=homes[i]+rest[i]*Vector3.right*(distance*Mathf.Sin(crowdTime*.86f+i));
+            Walk(person,Mathf.Sin(crowdTime*.86f+i)*distance);
+        }
+        int cx=Mathf.RoundToInt(p.x/18),cz=Mathf.RoundToInt(p.z/18);
+        for(int x=cx-2;x<=cx+2;x++)for(int z=cz-2;z<=cz+2;z++){
+            int slot=((x%5+5)%5)*5+(z%5+5)%5;
+            for(int k=0;k<2;k++){
+                int i=MarketCount+slot*2+k;
+                var person=heads[i].parent;
+                bool visible=SkyDistrict.IsExpansion(x,z);
+                if(person.gameObject.activeSelf!=visible)person.gameObject.SetActive(visible);
+                if(!visible)continue;
+                float phase=crowdTime*.29f+x*1.7f+z*2.2f+k*4;
+                float walk=5*Mathf.Sin(phase);
+                var axis=k==0?Vector3.forward:Vector3.right;
+                var curb=k==0?Vector3.right:Vector3.forward;
+                person.position=new Vector3(18*x,.04f,18*z)+curb*7.6f+axis*walk;
+                var facing=Quaternion.LookRotation(axis*Mathf.Cos(phase)+curb*.28f);
+                person.rotation=Quaternion.RotateTowards(person.rotation,facing,Time.deltaTime*130);
+                Walk(person,walk);
+            }
+        }
+    }
+    static void Walk(Transform person,float walk){
+        for(int side=0;side<2;side++){
+            float stride=Mathf.Sin(4*walk+side*Mathf.PI);
+            var boot=person.GetChild(2+side*4);
+            var shin=person.GetChild(1+side*4);
+            var step=boot.localPosition;
+            step.z=.055f+.17f*stride;
+            step.y=.06f+.045f*Mathf.Max(0,Mathf.Cos(4*walk+side*Mathf.PI));
+            boot.localPosition=step;
+            shin.localRotation=Quaternion.Euler(-14*stride,0,0);
+            shin.localPosition=new Vector3(step.x,.333f,.085f*stride);
+        }
+    }
+    void CloseIn(float dt){
+        if(gameOver)return;
+        caught+=dt;
+        Vector3 feet=runner.FeetPosition;
+        bool close=district && district.Pursue(feet+Vector3.up*1.35f,dt,caught);
+        foreach(var head in heads){
+            if(!head.parent.gameObject.activeSelf)continue;
+            var person=head.parent;
+            Vector3 to=feet-person.position;
+            float height=Mathf.Abs(to.y);
+            to.y=0;
+            if(to.sqrMagnitude>22*22)continue;
+            if(caught>.16f && to.sqrMagnitude>.0001f)person.rotation=Quaternion.RotateTowards(person.rotation,Quaternion.LookRotation(to),dt*410);
+            if(caught<1.05f)continue;
+            if(height<1.9f && to.magnitude<.88f){close=true;continue;}
+            if(to.magnitude<.85f || (touched && to.magnitude<1.65f))continue;
+            float step=dt*1.24f;
+            if(!Physics.SphereCast(person.position+Vector3.up,.22f,to.normalized,out var hit,step+.12f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || hit.collider is CharacterController){
+                person.position+=to.normalized*step;
+                Walk(person,caught*1.24f);
+            }
+        }
+        touched|=close;
+        if(touched && caught>=7.35f)gameOver=true;
+    }
+    public static bool BreaksStillness(float phase,bool moving)=>phase>=.58f && phase<2.95f && moving;
     Vector3 Facing(int i){
-        float yaw=47*Mathf.Sin(Time.time*.93f+i*2.65f);
+        Vector3 toward=runner.FeetPosition-heads[i].position;
+        toward.y=0;
+        if(stare>0 && toward.sqrMagnitude<225 && toward.sqrMagnitude>.001f)return toward.normalized;
+        float yaw=47*Mathf.Sin(crowdTime*.93f+i*2.65f);
         return heads[i].parent.rotation*Quaternion.Euler(0,yaw,0)*Vector3.forward;
     }
     static float VisibleRange(Vector3 eye,Vector3 dir){
@@ -138,14 +221,32 @@ public sealed class QuietStreet : MonoBehaviour {
         for(int i=0;i<heads.Length;i++){
             var head=heads[i];
             var origin=head.parent.position;
+            if(i>=MarketCount){
+                bool nearby=head.parent.gameObject.activeSelf && (feet-origin).sqrMagnitude<900;
+                if(!nearby){
+                    if(draw)fans[i].bounds=new Bounds(Vector3.one*99999,Vector3.zero);
+                    continue;
+                }
+            }
             Vector3 fwd=Facing(i),offset=feet-origin;
             offset.y=0;
             if(offset.sqrMagnitude<=Range*Range && feet.y<2.8f && feet.y>-.5f &&
                (offset.sqrMagnitude<.16f || Vector3.Angle(fwd,offset)<=Angle) &&
                offset.magnitude<=VisibleRange(head.position,offset.normalized)+.01f)exposed=true;
             if(!draw)continue;
-            var gaze=caught>0?feet+Vector3.up*1.3f-head.position:fwd;
-            if(gaze.sqrMagnitude>.001f)head.rotation=Quaternion.LookRotation(gaze);
+            var gaze=caught>0 && offset.sqrMagnitude<484?feet+Vector3.up*1.3f-head.position:fwd;
+            bool locked=(caught>0 && offset.sqrMagnitude<484) || (stare>0 && offset.sqrMagnitude<225);
+            float age=caught>0?caught:stareAge;
+            float pulse=locked ? Mathf.Exp(-6*Mathf.Max(0,age-.13f)) : 0;
+            if(gaze.sqrMagnitude>.001f){
+                var look=Quaternion.LookRotation(gaze)*Quaternion.Euler(-8*pulse,0,9*pulse);
+                head.rotation=locked?Quaternion.RotateTowards(head.rotation,look,1450*Time.deltaTime):look;
+                if(caught<=0 && locked && age>.16f)
+                    head.parent.rotation=Quaternion.RotateTowards(head.parent.rotation,Quaternion.LookRotation(fwd),Time.deltaTime*400);
+            }
+            eyes[i].localScale=new Vector3(locked?.165f:.106f,locked?.023f+.052f*pulse:.007f,.009f);
+            eyes[i].localPosition=new Vector3(0,.115f,locked?.139f:.13f);
+            if(caught>0)continue;
             if(offset.sqrMagnitude>900){if(fans[i].vertexCount>0)fans[i].bounds=new Bounds(Vector3.one*99999,Vector3.zero);continue;}
             origin.y=.075f;
             vertices[0]=transform.InverseTransformPoint(origin);
@@ -157,42 +258,83 @@ public sealed class QuietStreet : MonoBehaviour {
         }
         return exposed;
     }
-    public static float Exposure(float current,bool seen,bool unusual,bool air,float dt){
-        if(seen && unusual && !air)return 1;
-        float rate=seen?(air?1.25f:.48f):.75f;
-        return Mathf.MoveTowards(current,seen?1:0,dt*rate);
+    float humanAlarm,droneAlarm;
+    float rise;
+    bool witnessedJump;
+    public void UpdatePursuit(float dt){
+        if(gameOver && Input.GetKeyDown(KeyCode.R))runner.Retry();
+        else CloseIn(dt);
     }
-    public bool CheckAction(Vector3 move,bool linking,bool jump,float dt){
-        if(caught>0)return true;
-        grace-=dt;
-        droneSeen=district && district.DroneSees(runner.FeetPosition);
-        bool seen=(Observe(false) || droneSeen) && grace<=0;
-        active=seen || alarm>0;
-        bool running=move.sqrMagnitude>.01f && (Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift));
+    public void AfterMotion(Vector3 before,float dt){
+        if(caught>0 || dt<=0)return;
+        Vector3 delta=runner.FeetPosition-before;
+        Vector3 move=new Vector3(delta.x,0,delta.z)/dt;
+        bool linking=runner.State==DroneCrossing.LinkState.Linked || (district && district.Attached);
+        if(runner.IsGrounded)rise=0;
+        else rise+=Mathf.Max(0,delta.y);
+        bool jump=rise>=.4f;
+        bool inStreet=runner.FeetPosition.y<2.8f && !SkyDistrict.InForest(runner.FeetPosition);
+        cycle=inStreet?(cycle+dt)%12:0;
+        stopped=cycle>=9;
+        stare=Mathf.Max(0,stare-dt);
+        if(!stopped && stare<=0){crowdTime+=dt;PlaceCrowd();}
+        if(!inStreet)stare=0;
+        if(grace<=0 && BreaksStillness(cycle-9,move.sqrMagnitude>.01f || jump || linking))
+            stare=1.65f;
+        stareAge=stare>0?stareAge+dt:0;
+        if(grace>0){float protectedTime=Mathf.Min(dt,grace);grace-=protectedTime;dt-=protectedTime;}
+        droneAlarm=district ? district.DroneExposure(runner.FeetPosition,grace<=0,dt) : 0;
+        bool forest=SkyDistrict.InForest(runner.FeetPosition);
+        if(forest)humanAlarm=0;
+        bool seen=!forest && Observe(false) && dt>0;
+        active=seen || droneAlarm>0 || humanAlarm>0;
+        bool running=move.magnitude>DroneCrossing.WalkSpeed+.5f;
         bool turn=Time.time-lastWalk<.25f && Vector3.Dot(move.normalized,lastMove)<-.25f;
         if(move.sqrMagnitude>.01f){lastMove=move.normalized;lastWalk=Time.time;}
-        bool unusual=running || turn || linking || jump || runner.Velocity.y>2.5f || (runner.TryGetComponent<SkyDistrict>(out var sky) && sky.Flying);
-        alarm=Exposure(alarm,seen,unusual,droneSeen && district.Airborne,dt);
-        if(alarm>=1)caught=.95f;
-        return caught>0;
-    }
-    void LateUpdate(){
-        Observe(true);
-        sight.SetFloat("_Alert",alarm);
-        if(district)district.Alert(droneSeen ? alarm : 0);
-        if(caught>0){
-            caught-=Time.deltaTime;
-            if(caught<=0)runner.Retry();
+        if(forest || linking)witnessedJump=false;
+        else if(jump && seen)witnessedJump=true;
+        bool landed=witnessedJump && runner.IsGrounded;
+        bool unusual=running || turn || linking;
+        humanAlarm=seen && unusual ? 1 : Mathf.MoveTowards(humanAlarm,seen?1:0,dt*(seen ? .48f : .75f));
+        if(landed){humanAlarm=1;witnessedJump=false;}
+        else if(witnessedJump)humanAlarm=Mathf.Min(.98f,humanAlarm);
+        droneSeen=droneAlarm>humanAlarm;
+        alarm=Mathf.Max(humanAlarm,droneAlarm);
+        if(alarm>=1){
+            caught=.001f;
+            if(district)district.BeginPursuit();
         }
     }
+    void LateUpdate(){
+        if(caught>0){
+            foreach(var fan in fans)fan.bounds=new Bounds(Vector3.one*99999,Vector3.zero);
+        }
+        Observe(true);
+        sight.SetFloat("_Alert",humanAlarm);
+        if(district)district.Alert(droneAlarm);
+
+    }
     void OnGUI(){
+        if(gameOver){
+            Color previous=GUI.color;
+            GUI.color=new Color(1,1,1,.54f);
+            GUI.DrawTexture(new Rect(0,Screen.height*.75f,Screen.width,Screen.height*.25f),Texture2D.blackTexture);
+            GUI.color=previous;
+            var title=new GUIStyle(GUI.skin.label){fontSize=48,alignment=TextAnchor.MiddleCenter};
+            GUI.Label(new Rect(0,Screen.height*.75f,Screen.width,90),"GAME OVER",title);
+            title.fontSize=18;
+            GUI.Label(new Rect(0,Screen.height*.75f+81,Screen.width,38),"[ R ]   경유지에서 다시 시작",title);
+            return;
+        }
+        if(caught>0)return;
+        if(stopped)GUI.Box(new Rect(Screen.width/2-112,Screen.height*.31f,224,32),stare>0?"모두가 당신을 보고 있습니다":"움직이지 마세요");
         if(!active && alarm<=0)return;
         var old=GUI.color;
         float x=Screen.width*.5f-106,y=Screen.height*.18f;
         GUI.color=new Color(.025f,.045f,.05f,.85f);
         GUI.DrawTexture(new Rect(x,y,212,32),Texture2D.whiteTexture);
         GUI.color=alarm>0?new Color(1,.35f,.17f):Color.white;
-        GUI.Label(new Rect(x+10,y+4,200,24),caught>0?"SIGNAL LOST":alarm>0?(droneSeen?"DRONE    ":"GAZE    ")+Mathf.RoundToInt(alarm*100)+"%":"시선을 피해 시장을 건너세요");
+        GUI.Label(new Rect(x+10,y+4,200,24),alarm>0?(droneSeen?"DRONE    ":"GAZE    ")+Mathf.RoundToInt(alarm*100)+"%":"시선을 피해 시장을 건너세요");
         GUI.DrawTexture(new Rect(x,y+30,212*alarm,2),Texture2D.whiteTexture);
         GUI.Box(new Rect(x-75,y+35,362,25),droneSeen?"드론 바로 아래 빈 원으로 이동하세요":"걷기만 허용 · 점프 / 질주 / 급회전 / 연결 즉시 발각");
         GUI.color=old;

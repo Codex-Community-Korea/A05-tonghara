@@ -3,6 +3,7 @@ using System.Collections.Generic;
 namespace Signa {
 public sealed class SkyDistrict : MonoBehaviour {
     const int Width=9, Pitch=18;
+    StreetBlocks architecture;
     readonly Transform[,] blocks=new Transform[Width,Width];
     readonly Transform[,] patrol=new Transform[5,5];
     readonly List<Material> palette=new();
@@ -16,6 +17,8 @@ public sealed class SkyDistrict : MonoBehaviour {
     Camera lens;
     DroneCrossing game;
     float length, lockout, fov;
+    Vector3 lastAnchor;
+    float takeUp;
     bool unlocked, flying, pressed;
     public bool Flying=>flying;
     public bool Attached=>hook!=null;
@@ -36,21 +39,26 @@ public sealed class SkyDistrict : MonoBehaviour {
     public void Init(DroneCrossing owner,Camera cam,GameObject skin){
         game=owner;lens=cam;
         contact=owner.Hand.parent.gameObject.AddComponent<WallContact>();
-        var concrete=Paint(new Color(.32f,.38f,.4f));
-        var glass=Paint(new Color(.103f,.155f,.18f));
-        var roof=Paint(new Color(.42f,.46f,.45f));
-        var amber=Paint(new Color(1,.55f,.13f),true);
+        architecture=new StreetBlocks();
         var ice=Paint(new Color(.52f,.93f,1),true);
         var road=Paint(new Color(.15f,.176f,.18f));
         for(int i=0;i<Width;i++)for(int j=0;j<Width;j++){
             var b=blocks[i,j]=new GameObject("Sky district").transform;
             b.SetParent(transform,false);
             Box(b,new Vector3(0,-.1f,0),new Vector3(18,.2f,18),road,true);
-            Box(b,new Vector3(0,.49f,0),new Vector3(12,.98f,12),concrete,true);
-            Box(b,new Vector3(0,.99f,0),new Vector3(12.4f,.02f,12.4f),roof,true);
-            for(int k=1;k<5;k++)Box(b,new Vector3(0,k*.19f,0),new Vector3(12.06f,.09f,12.06f),glass);
-            Box(b,new Vector3(-4,1.065f,-4),new Vector3(2,.13f,2),glass,true);
-            for(int s=-1;s<=1;s+=2)Box(b,new Vector3(0,1.003f,5.8f*s),new Vector3(8,.005f,.11f),(i+j)%3==0?amber:ice);
+            int type=Mod(i*5+j*7+i*j,6);
+            float h=StreetBlocks.Height(type);
+            b.gameObject.AddComponent<MeshFilter>().sharedMesh=architecture.Get(type);
+            b.gameObject.AddComponent<MeshRenderer>().sharedMaterial=architecture.finish;
+            void Solid(Vector3 center,Vector3 size){
+                var col=b.gameObject.AddComponent<BoxCollider>();
+                col.center=center;col.size=size;
+            }
+            Solid(Vector3.up*(h*.5f),new Vector3(12,h,12));
+            Solid(Vector3.up*(h-.12f),new Vector3(12.4f,.24f,12.4f));
+            Solid(new Vector3(-4,h+.68f,-4),new Vector3(2,1.36f,2));
+            Solid(Vector3.up*2.58f,new Vector3(13.6f,.2f,11));
+            Solid(Vector3.up*2.58f,new Vector3(11,.2f,13.6f));
         }
         for(int i=0;i<5;i++)for(int j=0;j<5;j++){
             var t=patrol[i,j]=new GameObject("Transit drone").transform;
@@ -61,21 +69,25 @@ public sealed class SkyDistrict : MonoBehaviour {
         }
         cable=new GameObject("Tow line").AddComponent<LineRenderer>();
         cable.transform.SetParent(transform,false);
-        cable.sharedMaterial=ice;cable.widthMultiplier=.045f;cable.positionCount=2;
+        cable.sharedMaterial=ice;cable.widthMultiplier=.045f;cable.positionCount=13;
         ResetRide();
         MakeBands();
         Stream(CityLayout.Spawn);
         Debug.Log("SkyDistrict ready");
     }
     public void ResetRide(){
+        System.Array.Clear(trackedSeconds,0,trackedSeconds.Length);
         Bank=Impact=0;unlocked=false;flying=pressed=false; hook=previous=target=null;lockout=0;
         if(cable)cable.enabled=false;
     }
+    public static bool IsExpansion(int x,int z)=>x < -1 || x>3 || z< -1 || z>3;
     static int Mod(int n,int m)=>(n%m+m)%m;
     const float Blind=3.25f, Reach=7.5f;
     Mesh band;
     Material scan;
     readonly Transform[,] rings=new Transform[5,5];
+    // The soil under the cabin, the western glade and both paths ends at the market.
+    public static bool InForest(Vector3 p) => p.x>=-18.5f && p.x<=13.5f && p.z>=-11.8f && p.z<=16f;
     public bool Airborne => game.FeetPosition.y>2.8f && !game.IsGrounded;
     static float ScaleAt(float y,float height)=>y>=height?0:Mathf.Lerp(1,.52f,y/height);
     public static bool InsideScan(Vector3 feet,Vector3 center,bool air=false){
@@ -112,15 +124,27 @@ public sealed class SkyDistrict : MonoBehaviour {
             obj.AddComponent<MeshRenderer>().sharedMaterial=scan;
         }
     }
-    public bool DroneSees(Vector3 feet){
+    const float LockSeconds=1.25f;
+    readonly float[] trackedSeconds=new float[25];
+    public static float Track(float seconds,bool visible,float dt) =>
+        visible ? Mathf.Min(LockSeconds,seconds+dt) : 0f;
+
+    public float DroneExposure(Vector3 feet,bool enabledScan,float dt){
+        enabledScan &= !InForest(feet);
         bool air=Airborne;
+        int i=0;
+        float longest=0;
         foreach(var drone in patrol){
-            if(!InsideScan(feet,drone.position,air))continue;
-            Vector3 ray=feet+Vector3.up*.9f-drone.position;
-            if(!Physics.Raycast(drone.position,ray,out var hit,ray.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-                || hit.collider is CharacterController)return true;
+            bool visible=false;
+            if(enabledScan && InsideScan(feet,drone.position,air)){
+                Vector3 ray=feet+Vector3.up*.9f-drone.position;
+                visible=!Physics.Raycast(drone.position,ray,out var hit,ray.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                    || hit.collider is CharacterController;
+            }
+            trackedSeconds[i]=Track(trackedSeconds[i],visible,dt);
+            longest=Mathf.Max(longest,trackedSeconds[i++]);
         }
-        return false;
+        return longest/LockSeconds;
     }
     public void Alert(float amount){scan.SetFloat("_Alert",amount);}
     void Stream(Vector3 p){
@@ -130,11 +154,11 @@ public sealed class SkyDistrict : MonoBehaviour {
             for(int x=cell.x-4;x<=cell.x+4;x++)for(int z=cell.y-4;z<=cell.y+4;z++){
                 var b=blocks[Mod(x,Width),Mod(z,Width)];
                 int a=x*Pitch,d=z*Pitch;
-                bool outside=a < -27 || a>54 || d< -18 || d>63;
+                bool outside=IsExpansion(x,z);
                 b.gameObject.SetActive(outside);
                 if(!outside)continue;
                 b.position=new Vector3(a,0,d);
-                b.localScale=new Vector3(1,6+Mod(x*37+z*19+x*z,9),1);
+
                 b.rotation=Quaternion.Euler(0,90*Mod(x+z,4),0);
             }
             Physics.SyncTransforms();
@@ -145,6 +169,8 @@ public sealed class SkyDistrict : MonoBehaviour {
             // The shelter stays inside its patrol's blind spot.
             float radius=x==0 && z==0 ? 1.65f : 5;
             var pos=new Vector3(x*Pitch+radius*Mathf.Cos(phase),21+2*Mathf.Sin(phase*.65f),z*Pitch+radius*Mathf.Sin(phase));
+            if(x==2 && z==3)pos=new Vector3(30+1.75f*Mathf.Cos(phase),24,52+1.75f*Mathf.Sin(phase));
+            if(x==1 && z==3)pos=new Vector3(23+1.5f*Mathf.Cos(phase),19,44+1.5f*Mathf.Sin(phase));
             if(t==hook && (pos-p).sqrMagnitude>40*40){previous=hook;hook=null;}
             t.position=pos;
             var ring=rings[Mod(x,5),Mod(z,5)];
@@ -160,14 +186,88 @@ public sealed class SkyDistrict : MonoBehaviour {
         foreach(var t in patrol){
             var diff=t.position-origin;
             float d=diff.magnitude;
-            if(d>34 || diff.y< -3 || d<3 || (previous==t && lockout>0))continue;
-            float score=Vector3.Dot(aim,Vector3.ProjectOnPlane(diff,Vector3.up).normalized)*18-Mathf.Abs(d-21);
+            if(d>27 || diff.y<3 || d<4 || (previous==t && lockout>0))continue;
+            float alignment=Vector3.Dot(aim,Vector3.ProjectOnPlane(diff,Vector3.up).normalized);
+            if(alignment<-.1f || diff.y/d<.39f)continue;
+            float drop=d-diff.y;
+            float score=alignment*10-Mathf.Abs(drop-3)*2-Mathf.Max(0,drop-origin.y+2)*4;
             if(score<=best || Physics.Raycast(origin,diff,d-.4f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
             pick=t;best=score;
         }
         return pick;
     }
+    bool hunting;
+    Vector3 shotStart,shotEnd,focus;
+    Quaternion shotRotation;
+    float shotTime,shotFov;
+    public bool Hunting=>hunting;
+    public void FrameCapture(float dt){
+        shotTime+=dt;
+        float u=Mathf.SmoothStep(0,1,Mathf.Clamp01((shotTime-2f)/5f));
+        if(shotTime<=2f)return;
+        Vector3 offset=Vector3.Slerp(shotStart-focus,shotEnd-focus,u);
+        offset=SafeOffset(offset);
+        lens.nearClipPlane=.065f;
+        lens.fieldOfView=Mathf.Lerp(shotFov,69,u);
+        lens.transform.SetPositionAndRotation(focus+offset,
+            Quaternion.Slerp(shotRotation,Quaternion.LookRotation(-offset),Mathf.Min(1,3*u)));
+    }
+    Vector3 SafeOffset(Vector3 offset){
+        float d=offset.magnitude;
+        if(Physics.SphereCast(focus,.22f,offset.normalized,out var hit,d,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+          && !(hit.collider is CharacterController))d=Mathf.Max(.5f,hit.distance-.18f);
+        return offset.normalized*d;
+    }
+    public void BeginPursuit(){
+        hunting=true;
+        fov=shotTime=0;
+        shotStart=lens.transform.position;
+        shotRotation=lens.transform.rotation;
+        shotFov=lens.fieldOfView;
+        focus=game.FeetPosition+Vector3.up*1.45f;
+        Vector3 back=Vector3.ProjectOnPlane(-lens.transform.forward,Vector3.up).normalized;
+        Vector3 best=Vector3.zero;
+        float high=-1;
+        foreach(float angle in new float[]{0,40,-40,80,-80,125,-125}){
+            var v=SafeOffset(Quaternion.Euler(0,angle,0)*back*10+Vector3.up*12);
+            float score=v.magnitude-Mathf.Abs(angle)*.021f;
+            if(score>high){best=v;high=score;}
+        }
+        shotEnd=focus+best;
+        cable.enabled=false;
+        hook=null;
+        foreach(var ring in rings)ring.gameObject.SetActive(false);
+    }
+    public void EndPursuit(){
+        if(hunting){lens.fieldOfView=shotFov;Stream(game.FeetPosition);}
+        hunting=false;
+        foreach(var ring in rings)ring.gameObject.SetActive(true);
+    }
+    public bool Pursue(Vector3 target,float dt,float age){
+        bool contact=false;
+        foreach(var drone in patrol){
+            Vector3 to=target-drone.position;
+            if(to.sqrMagnitude>36*36)continue;
+            Vector3 flat=new Vector3(to.x,0,to.z);
+            if(flat.sqrMagnitude>.001f)
+                drone.rotation=Quaternion.RotateTowards(drone.rotation,Quaternion.LookRotation(flat,Vector3.up),dt*680);
+            if(age<1.1f)continue;
+            if(to.magnitude<1.12f){contact=true;continue;}
+            if(contact && to.magnitude<3.4f)continue;
+            float step=dt*Mathf.Lerp(2.1f,5.3f,Mathf.InverseLerp(2,15,to.magnitude));
+            Vector3 dir=to.normalized;
+            if(Physics.SphereCast(drone.position,.24f,dir,out var hit,step+.1f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && !(hit.collider is CharacterController)){
+                // Clear the roof before descending into the player's street.
+                var above=target+Vector3.up*21;
+                dir=(above-drone.position).normalized;
+                if(Physics.SphereCast(drone.position,.22f,dir,out _,step,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))dir=Vector3.up;
+            }
+            drone.position+=dir*step;
+        }
+        return contact;
+    }
     public void RefreshPatrol(){
+        if(hunting)return;
         Stream(game.FeetPosition);
         Impact=Mathf.MoveTowards(Impact,0,Time.deltaTime*3.5f);
         if(!flying)Bank=Mathf.MoveTowards(Bank,0,Time.deltaTime*5);
@@ -198,30 +298,56 @@ public sealed class SkyDistrict : MonoBehaviour {
         target=hook?hook:Choose(game.Hand.position,aim);
         if(down && !pressed && target){
             hook=target;flying=true;
-            length=Vector3.Distance(game.Hand.position,hook.position);
-            velocity=Vector3.ClampMagnitude(velocity+aim*5,27);
-            velocity.y=Mathf.Max(velocity.y,12);
+            lastAnchor=hook.position;
+            length=Vector3.Distance(game.Hand.position,lastAnchor);
+            takeUp=body.isGrounded?0:Mathf.Min(2.6f,Mathf.Max(0,length-5));
+            // A short jump clears the parapet. Airborne catches preserve momentum.
+            if(body.isGrounded){
+                Vector3 run=Vector3.ProjectOnPlane(velocity,Vector3.up);
+                velocity=Vector3.ClampMagnitude(run+aim*7.5f,13)+Vector3.up*6.2f;
+            }
         }
         pressed=down;
         if(!flying)return false;
         if(hook && (!down || boost || Physics.Linecast(game.Hand.position,hook.position,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))){
             previous=hook;hook=null;lockout=.48f;
-            velocity+=aim*2+Vector3.up*(boost?6:2);
-        }
-        for(float remaining=Mathf.Min(dt,.12f);remaining>0;){
-            float h=Mathf.Min(.012f,remaining);remaining-=h;
-            velocity=Steer(velocity,steer,hook,h,out float bank);
-            Bank=Mathf.Lerp(Bank,bank,1-Mathf.Exp(-8*h));
-            velocity.y-=17*h;
-            if(hook){
-                Vector3 ray=hook.position-game.Hand.position;
-                float dist=ray.magnitude;
-                Vector3 n=ray.normalized;
-                length=Mathf.MoveTowards(length,5,h*11);
-                float tension=Mathf.Max(0,(dist-length)*48-Vector3.Dot(velocity,n)*6);
-                velocity+=n*Mathf.Min(88,tension)*h;
+            if(!down || boost){
+                // Release along the existing tangent, never along a newly aimed camera.
+                Vector3 travel=Vector3.ProjectOnPlane(velocity,Vector3.up);
+                float kick=Mathf.Min(travel.magnitude*.19f,4.2f);
+                velocity+=travel.normalized*kick;
+                if(boost)velocity+=Vector3.up*4;
             }
-            velocity=Vector3.ClampMagnitude(velocity,30);
+        }
+        float frame=Mathf.Min(dt,.12f);
+        Vector3 pivotVelocity=hook && frame>.0001f?(hook.position-lastAnchor)/frame:Vector3.zero;
+        for(float remaining=frame;remaining>0;){
+            float h=Mathf.Min(.01f,remaining);remaining-=h;
+            float bank;
+            if(hook){
+                lastAnchor+=pivotVelocity*h;
+                // A short, bounded take-up on a mid-air transfer arrests the fall.
+                float reel=Mathf.Min(takeUp,4*h);
+                length-=reel;takeUp-=reel;
+                Vector3 radius=game.Hand.position-lastAnchor;
+                Vector3 normal=radius.normalized;
+                // Pump along the tangent only. Gravity supplies the downswing.
+                Vector3 effort=Vector3.ProjectOnPlane(Vector3.ClampMagnitude(steer,1),normal);
+                Vector3 relative=velocity-pivotVelocity;
+                bank=Mathf.Clamp(Vector3.Cross(relative,effort).y/9,-1,1);
+                float lowArc=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.55f,.98f,-normal.y));
+                float drive=Mathf.Lerp(11,22,lowArc);
+                velocity+=(effort*drive+Vector3.down*15-relative*.026f)*h;
+                velocity=Vector3.ClampMagnitude(velocity,36);
+                Vector3 predicted=radius+velocity*h;
+                if(predicted.sqrMagnitude>length*length)
+                    velocity=(predicted.normalized*length-radius)/h;
+            }else{
+                velocity=Steer(velocity,steer,false,h,out bank);
+                velocity.y-=15*h;
+                velocity=Vector3.ClampMagnitude(velocity,36);
+            }
+            Bank=Mathf.Lerp(Bank,bank,1-Mathf.Exp(-8*h));
             contact.Begin(velocity);
             var flags=body.Move(velocity*h);
             velocity=contact.Outgoing;
@@ -231,6 +357,11 @@ public sealed class SkyDistrict : MonoBehaviour {
                     previous=hook;hook=null;lockout=.38f;
                 }
             }
+            if(hook && (flags&CollisionFlags.Below)!=0 && velocity.y<=0){
+                // Take up only the slack created by contact with a roof.
+                length=Mathf.Min(length,Vector3.Distance(game.Hand.position,lastAnchor));
+                velocity.y=0;
+            }
             if((flags&CollisionFlags.Above)!=0)velocity.y=Mathf.Min(0,velocity.y);
             if((flags&CollisionFlags.Below)!=0 && !hook && velocity.y<=0){
                 flying=false;velocity=Vector3.down*2;break;
@@ -239,21 +370,29 @@ public sealed class SkyDistrict : MonoBehaviour {
         return true;
     }
     void LateUpdate(){
+        if(hunting)return;
         cable.enabled=hook;
-        if(hook){cable.SetPosition(0,game.Hand.position);cable.SetPosition(1,hook.position);}
-        fov=Mathf.Lerp(fov,flying?Mathf.Min(16,game.Velocity.magnitude*.65f):0,Time.deltaTime*5);
+        if(hook){
+            float distance=Vector3.Distance(game.Hand.position,hook.position);
+            float sag=Mathf.Min(2,Mathf.Sqrt(Mathf.Max(0,length*length-distance*distance))*.38f);
+            for(int i=0;i<=12;i++){
+                float u=i/12f;
+                cable.SetPosition(i,Vector3.Lerp(game.Hand.position,hook.position,u)+Vector3.down*(4*sag*u*(1-u)));
+            }
+        }
+        fov=Mathf.Lerp(fov,flying?Mathf.Min(19,game.Velocity.magnitude*.88f):0,Time.deltaTime*5);
         if(fov>.1f)lens.fieldOfView=Mathf.Lerp(lens.fieldOfView,65+fov,Mathf.Clamp01(fov/4))-Impact*4;
     }
     void OnGUI(){
-        if(!unlocked)return;
+        if(!unlocked || hunting)return;
         Vector3 home=CityLayout.Training-game.FeetPosition;
         var local=lens.transform.InverseTransformDirection(home);
         GUI.Box(new Rect(Screen.width/2-195,Screen.height-84,390,28),
-          $"Q 매달리기 · 놓기   SPACE 도약     {(local.x<0?"◀":"▶")} 출발 옥상 {home.magnitude:0}m");
+          $"E 매달리기 · 놓기   SPACE 도약     {(local.x<0?"◀":"▶")} 출발 옥상 {home.magnitude:0}m");
         if(!target)return;
         var screen=lens.WorldToScreenPoint(target.position);
-        if(screen.z>0)GUI.Box(new Rect(Mathf.Clamp(screen.x-20,4,Screen.width-44),Mathf.Clamp(Screen.height-screen.y-12,42,Screen.height-36),40,24),hook?"◆":"Q");
+        if(screen.z>0)GUI.Box(new Rect(Mathf.Clamp(screen.x-20,4,Screen.width-44),Mathf.Clamp(Screen.height-screen.y-12,42,Screen.height-36),40,24),hook?"◆":"E");
     }
-    void OnDestroy(){if(band)Destroy(band);foreach(var m in palette)Destroy(m);}
+    void OnDestroy(){architecture?.Dispose();if(band)Destroy(band);foreach(var m in palette)Destroy(m);}
 }
 }

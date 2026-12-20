@@ -141,7 +141,8 @@ namespace Signa
 
         void LateUpdate()
         {
-            cameraRig.Follow();
+            if(sky && sky.Hunting)sky.FrameCapture(Time.deltaTime);
+            else cameraRig.Follow();
         }
 
         void Update()
@@ -154,12 +155,16 @@ namespace Signa
             float dt = Time.deltaTime;
             if(sky)sky.RefreshPatrol();
             var watch=GetComponent<QuietStreet>();
-            if(watch && watch.CheckAction(move,held || Input.GetKey(KeyCode.Q),Input.GetKeyDown(KeyCode.Space),dt))return;
+            if(watch && watch.Pursuit){watch.UpdatePursuit(dt);return;}
+            Vector3 before=FeetPosition;
             if(sky && State==LinkState.Ready && !Input.GetKeyDown(KeyCode.R) && FeetPosition.y>=-6){
                 Vector3 speed=Velocity;
-                if(sky.Step(player,move,Input.GetKey(KeyCode.Q),Input.GetKeyDown(KeyCode.Space),dt,ref speed)){
+                bool reserved=routeActive && (route.AtLever || (route.CanLink && IsInLinkRange));
+                bool grab=held && (sky.Flying || !reserved);
+                if(sky.Step(player,move,grab,Input.GetKeyDown(KeyCode.Space),dt,ref speed)){
                     Velocity=speed;
                     HasTransferred=true;
+                    if(watch)watch.AfterMotion(before,dt);
                     if(!sky.Flying)route.Advance(false,false,false,dt);
                     return;
                 }
@@ -169,6 +174,7 @@ namespace Signa
                 Input.GetKeyDown(KeyCode.Space), held,
                 Input.GetKeyDown(KeyCode.R), dt,
                 Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
+            if(watch && !Input.GetKeyDown(KeyCode.R))watch.AfterMotion(before,dt);
             if (routeActive)
                 route.Advance(Input.GetKeyDown(KeyCode.F), held, Input.GetKeyDown(KeyCode.T), dt);
         }

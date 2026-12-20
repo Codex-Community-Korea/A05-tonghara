@@ -33,15 +33,6 @@ public sealed class FarBeacon:MonoBehaviour {
             float width=.16f+1.45f*Mathf.Pow(1-Mathf.Abs(i)/10f,2);
             Box(center+Vector3.up*i*.6f,new Vector3(1,.62f,width),2);
         }
-        for(int i=0;i<16;i++){
-            float h=13+(i*17)%24;
-            float x=52+7*(i/2),z=20+(i%2==0?-1:1)*(15+(i*13)%12);
-            Box(new Vector3(x,h/2-3,z),new Vector3(6,h,6),.12f+.03f*(i%4));
-            Box(new Vector3(x,h-2,z),new Vector3(3,2,4),.19f);
-            Box(new Vector3(x,h,z+1),new Vector3(.12f,6,.12f),.12f);
-            for(int j=1;j<h-3;j+=2)
-                Box(new Vector3(x-3,j,z),new Vector3(.24f,.4f,5.75f),.042f);
-        }
         mesh=new Mesh();
         mesh.SetVertices(v);mesh.SetColors(c);mesh.SetTriangles(id,0);mesh.RecalculateNormals();
         mat=new Material(Resources.Load<Shader>("FarBeacon"));
