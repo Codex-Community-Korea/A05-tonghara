@@ -218,7 +218,8 @@ namespace Signa
             }
             AddReference(building, $"{name}RoofArtAnchor", roof, Quaternion.identity);
             if (name == "Training") return;
-            Vector3 signPosition = roof + new Vector3(0, .95f, size.y * .5f - .38f);
+            float signSide = name == "Relay" ? -1.9f : 1.9f;
+            Vector3 signPosition = roof + new Vector3(signSide, 1.65f, size.y * .5f - .38f);
             Box($"{name} Sign Back", signPosition, new Vector3(2.55f, .57f, .15f), false, building, .22f);
             var label = new GameObject($"{name} Roof Label").AddComponent<TextMesh>();
             label.transform.SetParent(building, false);
