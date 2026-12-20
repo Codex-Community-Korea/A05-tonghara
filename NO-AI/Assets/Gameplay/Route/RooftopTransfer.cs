@@ -4,9 +4,8 @@ namespace Signa
 {
     sealed class RooftopTransfer
     {
-        static readonly Vector3 Offset = new(3.25f, -.12f, 1.5f);
-        static readonly Vector3 ReceiverVelocity = new(-6.2f, 0, 2f);
-        static readonly Vector3 RelayDrop = new(0, 3.4f, 11.6f);
+        static readonly Vector3 Offset = new(3.6f, -.14f, 1.35f);
+        static readonly Vector3 ReceiverVelocity = new(-5.7f, 0, 3.2f);
         readonly Transform receiver;
         readonly GameObject scanner;
 
@@ -57,7 +56,7 @@ namespace Signa
 
         public Vector3 MoveTowardRoof(float dt)
         {
-            Vector3 next = Vector3.MoveTowards(receiver.position, RelayDrop, 5.8f * dt);
+            Vector3 next = Vector3.MoveTowards(receiver.position, CityLayout.TransferDrop, 5.8f * dt);
             Vector3 velocity = dt > 0 ? (next - receiver.position) / dt : Vector3.zero;
             receiver.position = next;
             return velocity;

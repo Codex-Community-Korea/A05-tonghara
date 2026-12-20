@@ -30,10 +30,10 @@ namespace Signa
         public event Action<LinkState> StateChanged;
         public event Action Retried;
 
-        static readonly Vector3 DefaultSpawn = new(0, 2, -2);
+        static readonly Vector3 DefaultSpawn = CityLayout.TrainingStop;
         Vector3 checkpoint = DefaultSpawn;
-        Vector3 droneStart = new(0, 3.7f, 0);
-        Vector3 droneVelocity = Vector3.forward * 6f;
+        Vector3 droneStart = CityLayout.FirstAnchor;
+        Vector3 droneVelocity = CityLayout.FirstVelocity;
         CharacterController player;
         Camera view;
         GrayboxRoute route;
@@ -51,8 +51,8 @@ namespace Signa
             TryGetComponent(out route);
             if (route && route.enabled)
                 checkpoint = GrayboxRoute.StartSpawn;
-            MakePlatform("Departure", new Vector3(0, 1.75f, -2), new Vector3(5, .5f, 5));
-            MakePlatform("Landing", new Vector3(0, -.25f, 11), new Vector3(6, .5f, 6));
+            MakePlatform("Departure", CityLayout.Training - Vector3.up * .25f, CityLayout.TrainingSize);
+            MakePlatform("Landing", CityLayout.FirstRoof - Vector3.up * .25f, CityLayout.FirstRoofSize);
             player = new GameObject("Player").AddComponent<CharacterController>();
             player.height = 1.8f;
             player.radius = .32f;
@@ -64,7 +64,9 @@ namespace Signa
             DroneAnchor.SetParent(transform, false);
             DroneAnchor.position = droneStart;
             primaryAnchor = DroneAnchor;
-            Instantiate(worldArt, transform);
+            GameObject visualWorld = Instantiate(worldArt, transform);
+            foreach (var previousCity in visualWorld.GetComponentsInChildren<Signa.Visual.CityVista>(true))
+                previousCity.enabled = false;
             Instantiate(droneSkin, DroneAnchor, false);
             if (route && route.enabled)
                 handoff = new RooftopTransfer(transform, droneSkin);

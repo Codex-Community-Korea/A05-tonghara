@@ -6,17 +6,22 @@ namespace Signa
     {
         public enum Preparation { None, Tools, Power }
 
-        public static readonly Vector3 LatchPosition = new(0, .45f, 15.8f);
-        public static readonly Vector3 FirstRelayPosition = new(-5.05f, .45f, 19.35f);
-        public static readonly Vector3 FirstRelayCheckpoint = new(-5.45f, .08f, 19.25f);
-        static readonly Vector3 ToolStation = new(-5.7f, -.56f, 11.7f);
-        static readonly Vector3 PowerStation = new(5.55f, 1.23f, 12.65f);
-        public static readonly Vector3[] FilmingCheckpoints =
+        static readonly Vector3 LatchLocal = new(0, .45f, 15.8f);
+        public static readonly Vector3 LatchPosition = CityLayout.District(LatchLocal);
+        public static readonly Vector3 FirstRelayPosition = CityLayout.District(new Vector3(-5.05f, .45f, 19.35f));
+        public static readonly Vector3 FirstRelayCheckpoint = CityLayout.District(new Vector3(-5.45f, .08f, 19.25f));
+        static readonly Vector3 ToolLocal = new(-5.7f, -.56f, 11.7f);
+        static readonly Vector3 ToolStation = CityLayout.District(ToolLocal);
+        static readonly Vector3 PowerLocal = new(5.55f, 1.23f, 12.65f);
+        static readonly Vector3 PowerStation = CityLayout.District(PowerLocal);
+        static readonly Vector3[] FilmingLocal =
         {
             new(4.5f, -1.42f, 23.8f),
             new(13, -2.42f, 25),
             new(9.7f, -1.42f, 27.5f)
         };
+
+        public static readonly Vector3[] FilmingCheckpoints = System.Array.ConvertAll(FilmingLocal, CityLayout.District);
 
         readonly GrayboxRoute route;
         readonly Transform root;
@@ -59,18 +64,20 @@ namespace Signa
             Block("Stopped fan", new Vector3(0, 2.2f, 16.55f), new Vector3(2.4f, 1.1f, .35f), false, .28f);
             Block("West alley pipe", new Vector3(-6.9f, -.55f, 11.8f), new Vector3(.28f, .28f, 4.9f), false, .38f);
             Block("East rail", new Vector3(6.9f, 1.28f, 11.9f), new Vector3(.14f, .95f, 5.7f), true, .35f);
-            tools = Block("Tool locker", ToolStation, new Vector3(.95f, .88f, .65f), false, .3f);
-            power = Block("Manual power panel", PowerStation, new Vector3(.7f, .86f, .55f), false, .3f);
-            route.MakeSign("TOOLS", ToolStation + new Vector3(0, .62f, -.35f), root);
-            route.MakeSign("POWER", PowerStation + new Vector3(0, .62f, -.3f), root);
-            latch = Block("Manual latch", LatchPosition, new Vector3(.65f, .9f, .55f), false, .34f);
-            route.MakeSign("SERVICE  /  FAN", new Vector3(0, 2.25f, 16.32f), root);
+            tools = Block("Tool locker", ToolLocal, new Vector3(.95f, .88f, .65f), false, .3f);
+            power = Block("Manual power panel", PowerLocal, new Vector3(.7f, .86f, .55f), false, .3f);
+            Sign("TOOLS", ToolLocal + new Vector3(0, .62f, -.35f));
+            Sign("POWER", PowerLocal + new Vector3(0, .62f, -.3f));
+            if (route.PlaceUrbanProp(route.powerCabinetArt, "CC0 Manual power cabinet", PowerStation - Vector3.up * .43f, 90, .92f, root))
+                power.GetComponent<Renderer>().enabled = false;
+            latch = Block("Manual latch", LatchLocal, new Vector3(.65f, .9f, .55f), false, .34f);
+            Sign("SERVICE  /  FAN", new Vector3(0, 2.25f, 16.32f));
             Level("Relay alcove floor", -5.35f, 0, 19.1f, 3.25f, 2.75f);
             Block("Relay alcove screen", new Vector3(-4.65f, 1.03f, 17.94f), new Vector3(1.92f, 2.06f, .25f), true, .31f);
             Block("Relay alcove west wall", new Vector3(-6.93f, 1.03f, 19.18f), new Vector3(.18f, 2.06f, 2.5f), true, .37f);
             Block("Relay alcove east wall", new Vector3(-3.83f, 1.03f, 19.18f), new Vector3(.18f, 2.06f, 2.5f), true, .36f);
             Block("Relay alcove end wall", new Vector3(-5.35f, 1.03f, 20.38f), new Vector3(3.25f, 2.06f, .18f), true, .36f);
-            route.MakeSign("RELAY", new Vector3(-5.2f, 1.65f, 20.26f), root);
+            Sign("RELAY", new Vector3(-5.2f, 1.65f, 20.26f));
 
             if (!filming) return;
             Level("Records top landing", 9.5f, -1.5f, 23.7f, 1.1f, 2.1f);
@@ -79,12 +86,13 @@ namespace Signa
             Level("Return rooftop landing", 9.7f, -1.5f, 28f, 1.6f, 4.6f);
             Steps("Short return stairs", new Vector3(11.9f, -2.5f, 27.1f), Vector3.left, -2.5f, -1.5f, 5, 1.8f);
             Steps("Street-end return stairs", new Vector3(11.9f, -2.5f, 29.65f), Vector3.left, -2.5f, -1.5f, 5, 1.8f);
-            Block("Alley lamp", new Vector3(13.8f, -1.15f, 25.1f), new Vector3(.16f, 2.7f, .16f), false, .88f);
+            if (!route.PlaceUrbanProp(route.streetLampArt, "CC0 Records alley lamp", CityLayout.District(new Vector3(13.8f, -2.5f, 25.1f)), 90, 2.7f, root))
+                Block("Alley lamp", new Vector3(13.8f, -1.15f, 25.1f), new Vector3(.16f, 2.7f, .16f), false, .88f);
             Block("Return ventilation tower", new Vector3(10.1f, -.25f, 29.65f), new Vector3(.65f, 2.5f, .65f), false, .3f);
 
             terminals = new GameObject[FilmingCheckpoints.Length];
             for (int i = 0; i < terminals.Length; i++)
-                terminals[i] = Block($"Relay {i + 2}", FilmingCheckpoints[i] + Vector3.up * .35f,
+                terminals[i] = Block($"Relay {i + 2}", FilmingLocal[i] + Vector3.up * .35f,
                     new Vector3(.58f, .72f, .58f), false, .34f);
         }
 
@@ -163,7 +171,9 @@ namespace Signa
             }
         }
 
+        void Sign(string text, Vector3 position) => route.MakeSign(text, CityLayout.District(position), root, 90);
+
         GameObject Block(string name, Vector3 position, Vector3 size, bool solid, float shade) =>
-            route.Box(name, position, size, solid, root, shade);
+            route.Box(name, CityLayout.District(position), CityLayout.DistrictSize(size), solid, root, shade);
     }
 }

@@ -26,7 +26,7 @@ public static class G1Smoke
         {
             DroneCrossing crossing = UnityEngine.Object.FindAnyObjectByType<DroneCrossing>();
             crossing.GetComponent<GrayboxRoute>().enabled = false;
-            crossing.SetCheckpoint(new Vector3(0, 2, -2));
+            crossing.SetCheckpoint(CityLayout.TrainingStop);
             crossing.Retry();
             Require(crossing.Hand && crossing.DroneAnchor &&
                 crossing.DroneAnchor.Find("DroneSkin(Clone)"), "scene anchors and skin");
@@ -57,11 +57,11 @@ public static class G1Smoke
             float releaseZ = crossing.Hand.position.z;
             Tick(false);
             Require(crossing.State == DroneCrossing.LinkState.Released &&
-                crossing.Velocity.z == 6f, "release inherits drone velocity");
+                Mathf.Approximately(crossing.Velocity.z, CityLayout.FirstVelocity.z), "release inherits drone velocity");
             Tick(true, 48);
             Require(crossing.Hand.position.z > releaseZ + 2f &&
                 crossing.State == DroneCrossing.LinkState.Ready &&
-                Mathf.Abs(crossing.Hand.position.y - 1.25f) < .1f,
+                CityLayout.OnRoof(crossing.FeetPosition, CityLayout.FirstRoof, CityLayout.FirstRoofSize),
                 $"lands on the far platform after release ({crossing.State}, {crossing.Hand.position})");
 
             crossing.Retry();
@@ -69,12 +69,13 @@ public static class G1Smoke
             Tick(true, 16);
             Tick(false, 90);
             Require(crossing.State == DroneCrossing.LinkState.Ready &&
-                crossing.Hand.position.z == -2f, "missed landing automatically retries");
+                crossing.FeetPosition == CityLayout.TrainingStop, "missed landing automatically retries");
 
-            crossing.SetCheckpoint(new Vector3(0, 2, -1));
+            Vector3 finalCheckpoint = CityLayout.TrainingStop + Vector3.right;
+            crossing.SetCheckpoint(finalCheckpoint);
             crossing.Retry();
-            Require(crossing.Hand.position.z == -1f, "retry uses route checkpoint");
-            Vector3 finalAnchor = new(0, 3.7f, -1);
+            Require(crossing.FeetPosition == finalCheckpoint, "retry uses route checkpoint");
+            Vector3 finalAnchor = finalCheckpoint + Vector3.up * 1.65f;
             Require(crossing.TrySetDronePath(finalAnchor, Vector3.zero),
                 "route configures a stationary final anchor");
             crossing.SetFinalArmed(true);

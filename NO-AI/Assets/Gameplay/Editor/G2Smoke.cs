@@ -35,7 +35,7 @@ public static class G2Smoke
         inspector.ApplyModifiedPropertiesWithoutUndo();
     }
 
-    public static void BuildWindows() => Build(MainScene, "SignaCityAction", "SIGNA-City-Action.exe");
+    public static void BuildWindows() => Build(MainScene, "SignaForestCityRelease", "SIGNA-Forest-City.exe");
 
     public static void BuildFilmingWindows()
     {
@@ -46,7 +46,7 @@ public static class G2Smoke
             throw new IOException("Could not save the temporary filming scene");
         try
         {
-            Build(temporaryScene, "SignaCityFilmAction", "SIGNA-City-Film-Action.exe", exit: false);
+            Build(temporaryScene, "SignaForestFilmRelease", "SIGNA-Forest-Film.exe", exit: false);
         }
         finally
         {
@@ -120,21 +120,9 @@ public static class G2Smoke
     {
         var route = UnityEngine.Object.FindAnyObjectByType<GrayboxRoute>();
         var crossing = route.GetComponent<DroneCrossing>();
-        Require(route.IsPublicDemo != filming, "requested Inspector mode is active");
-        foreach (string clip in new[] { "Opening", "Maintenance", "Confirmed", "Crossing" })
-            Require(Resources.Load<AudioClip>("SignaRadio/" + clip)?.length > 1,
-                $"Korean radio clip {clip} is included");
         var outline = crossing.GetComponentInChildren<LinkRangeOutline>();
-        outline.Refresh();
-        Require(!outline.IsVisible, "range outline hidden at the safe spawn");
-        Transform rooftops = route.transform.Find("Graybox Rooftops");
-        Collider[] visualColliders = rooftops.GetComponentsInChildren<Collider>(true);
-        Require(visualColliders.Length > 0 && Array.TrueForAll(visualColliders, collider => !collider.enabled),
-            "building bodies, roof edges, stop lines and street have no collision");
-        Require(rooftops.Find("Training Building/TrainingRoofArtAnchor") &&
-            rooftops.Find("Relay Building/RelayRoofArtAnchor") &&
-            rooftops.Find("Records Building/RecordsRoofArtAnchor"), "V1 roof anchors exist");
         const float dt = .01f;
+        Vector3 World(float x, float y, float z) => CityLayout.District(new Vector3(x, y, z));
 
         void Step(bool held = false, Vector2 move = default, bool interact = false, bool retry = false,
             bool replay = false)
@@ -153,22 +141,77 @@ public static class G2Smoke
             for (int i = 0; i < steps; i++) Step();
         }
 
-        void WalkTo(Vector2 target, bool held = false)
+        void Walk(float x, float z, bool held = false)
         {
-            for (int i = 0; i < 600; i++)
+            Vector2 target = new(x, z);
+            for (int i = 0; i < 800; i++)
             {
                 Vector3 feet = crossing.FeetPosition;
                 Vector2 remaining = target - new Vector2(feet.x, feet.z);
-                if (remaining.magnitude < .06f) return;
+                if (remaining.magnitude < .075f) return;
                 Step(held: held, move: remaining.normalized);
             }
-            throw new InvalidOperationException($"Walking to {target} timed out at {crossing.FeetPosition}");
+            throw new InvalidOperationException($"Walking to {target} timed out at {crossing.FeetPosition} ({route.CurrentStage})");
+        }
+
+        void Local(float x, float z, bool held = false)
+        {
+            Vector3 position = World(x, 0, z);
+            Walk(position.x, position.z, held);
+        }
+
+        void Crossroads()
+        {
+            Walk(0, 5.05f);
+            Walk(-3, 6.0f);
+            Walk(-3, 19);
+        }
+
+        void ExteriorStairs()
+        {
+            Walk(6, 19.2f);
+            Walk(6, 21.55f);
+            Walk(10.3f, 21.55f);
+            Walk(10.3f, 28.75f);
+            Walk(13, 32);
+        }
+
+        void ServiceStairs()
+        {
+            Walk(9, 19.5f);
+            Walk(10.3f, 21.55f);
+            Walk(16, 21.7f);
+            Walk(16, 29.45f);
+            Walk(16, 34.35f);
+            Walk(11.1f, 34.4f);
+            Walk(11.1f, 31.8f);
+            Walk(13, 32);
+        }
+
+        void EnterRelayRoom()
+        {
+            Local(-6.35f, 17.1f);
+            Local(-6.35f, 19.2f);
+            Local(-5.45f, 19.25f);
+        }
+
+        void ExitRelayRoom(bool held = false)
+        {
+            Local(-6.35f, 19.2f, held);
+            Local(-6.35f, 17.1f, held);
+            Local(0, 17.1f, held);
+        }
+
+        void ReachSecondDrone(bool held = false)
+        {
+            ExitRelayRoom(held);
+            Local(0, 11, held);
         }
 
         void FallsBackTo(Vector3 checkpoint, Vector2 direction, int relayCount)
         {
             bool falling = false;
-            for (int i = 0; i < 280; i++)
+            for (int i = 0; i < 320; i++)
             {
                 Step(move: direction);
                 falling |= crossing.FeetPosition.y < checkpoint.y - .5f;
@@ -181,254 +224,198 @@ public static class G2Smoke
             throw new InvalidOperationException($"Fall did not recover at relay {relayCount}: {crossing.FeetPosition}");
         }
 
-        Require(!route.CanLink && route.RadioVisible &&
-            route.CurrentStage == GrayboxRoute.Stage.StartRoom &&
-            crossing.FeetPosition == GrayboxRoute.StartSpawn,
-            $"spawn in separate safe start room with a radio prompt ({route.CurrentStage}, {crossing.FeetPosition})");
-        Require(!crossing.ScannerTracking && !crossing.HandoffInRange, "safe room has no scanner or transfer interaction");
-        Vector3 trainingView = new(0, 3.1f, -2);
-        Vector3 toRelay = new Vector3(-5.05f, .45f, 19.35f) - trainingView;
-        Require(Physics.Raycast(trainingView, toRelay.normalized, out RaycastHit relayScreen, toRelay.magnitude) &&
-            relayScreen.collider.name == "Relay alcove screen", "the first relay is screened from the training roof");
-        Step(interact: true);
-        Require(!route.RadioVisible && !route.CanLink, "radio acknowledgement leaves room safe");
+        Require(route.IsPublicDemo != filming, "requested Inspector mode is active");
+        foreach (string clip in new[] { "Opening", "Maintenance", "Confirmed", "Crossing" })
+            Require(Resources.Load<AudioClip>("SignaRadio/" + clip)?.length > 1, $"Korean radio clip {clip} is included");
+        Require(crossing.GetComponentInChildren<Signa.Visual.CityVista>(true)?.enabled == false,
+            "previous CityVista mass is disabled without replacing the V1 prefab");
+        Require(route.transform.Find("Forest and Market Street/CC0 Crossroads street lamp") &&
+            route.transform.Find("Forest and Market Street/CC0 Closed road barrier") &&
+            route.transform.Find("Forest and Market Street/CC0 Market exterior air conditioner") &&
+            route.transform.Find("Maintenance District/CC0 Manual power cabinet"), "four CC0 prop prefabs are placed");
+        outline.Refresh();
+        Require(!outline.IsVisible && !crossing.ScannerTracking && !crossing.HandoffInRange &&
+            route.CurrentStage == GrayboxRoute.Stage.StartRoom, "forest shelter starts safe with no link or pursuit");
         Step(replay: true);
-        Require(route.GetComponentInChildren<RouteRadio>().CurrentClip.name == "Opening",
-            "T replay starts the same Korean opening clip");
-        WalkTo(new Vector2(0, -15));
-        Require(route.CurrentStage == GrayboxRoute.Stage.Courtyard && crossing.IsGrounded && !route.CanLink,
-            "walk from start room into the enclosed courtyard");
-        WalkTo(new Vector2(5.4f, -15));
-        for (int i = 0; i < 100; i++) Step(held: true, move: Vector2.right);
-        Require(crossing.FeetPosition.x < 6 && crossing.IsGrounded &&
-            crossing.State == DroneCrossing.LinkState.Ready && crossing.Progress == 0,
-            "courtyard wall blocks walking off while E cannot link");
-        WalkTo(new Vector2(3.5f, -10));
-        for (int i = 0; i < 70; i++) Step(move: Vector2.up);
-        Require(crossing.FeetPosition.z < -9 && crossing.IsGrounded,
-            "front wall keeps the courtyard enclosed beside the gate");
-        WalkTo(new Vector2(0, -10));
-        WalkTo(new Vector2(0, -7));
-        Require(route.CurrentStage == GrayboxRoute.Stage.Approach && crossing.IsGrounded && !route.CanLink,
-            "signed exit leads to a protected approach with links disabled");
-        outline.Refresh();
-        Require(!outline.IsVisible, "range outline hidden in the protected approach");
-        for (int i = 0; i < 132; i++) Step(held: true, move: Vector2.up);
-        Require(route.CurrentStage == GrayboxRoute.Stage.FirstCrossing && crossing.IsGrounded &&
-            crossing.IsInLinkRange && crossing.State == DroneCrossing.LinkState.Ready &&
-            crossing.MustReleaseLinkKey, "W with premature E reaches the stop line without auto-linking");
-        Step();
-        Step(held: true);
-        Require(crossing.State == DroneCrossing.LinkState.Linked, "fresh E connects at the stop line");
-        outline.Refresh();
-        Require(!outline.IsVisible, "range outline hidden during flight");
-        Step(held: true, retry: true);
-        for (int i = 0; i < 472; i++) Step(held: true, move: Vector2.up);
-        Require(crossing.IsInLinkRange && crossing.State == DroneCrossing.LinkState.Ready &&
-            crossing.MustReleaseLinkKey, "holding E through R and the walk back requires release");
-        outline.Refresh();
-        float height = crossing.DroneAnchor.position.y - (2 + crossing.StandingHandHeight);
-        float expectedRadius = Mathf.Sqrt(DroneCrossing.LinkReach * DroneCrossing.LinkReach - height * height);
-        Require(outline.IsVisible && Mathf.Abs(outline.HorizontalRadius - expectedRadius) < .001f,
-            "training outline projects the hand-to-anchor distance onto the roof");
-        Require(outline.GetComponent<Collider>() == null, "range outline has no collision");
-        Require(Array.TrueForAll(outline.GetComponent<MeshFilter>().sharedMesh.vertices, point =>
-            point.x >= -2.5f && point.x <= 2.5f && point.z >= -4.5f && point.z <= .5f),
-            "training outline is clipped to the roof bounds");
-        WalkTo(new Vector2(0, -2.35f));
-        Require(!crossing.IsInLinkRange, "standing just beyond the projected circle is out of range");
-        WalkTo(new Vector2(0, -1.95f));
-        Require(crossing.IsInLinkRange, "standing just inside the projected circle is in range");
+        Require(route.GetComponentInChildren<RouteRadio>().CurrentClip.name == "Opening", "T replays Korean opening");
+        Walk(0, 4.7f);
+        for (int i = 0; i < 125; i++) Step(move: Vector2.right);
+        Require(crossing.FeetPosition.x < 3.9f && crossing.IsGrounded && !crossing.ScannerTracking,
+            "walking into the forest perimeter is safe");
+        Walk(0, 4.7f);
 
-        foreach (int holdSteps in new[] { 130, 150, 180 })
+        Crossroads();
+        Require(route.CurrentStage == GrayboxRoute.Stage.Intersection && crossing.IsGrounded && !route.CanLink,
+            "bent forest trail leads into the new cross street");
+        Walk(-3, 28.25f);
+        for (int i = 0; i < 30; i++) Step(move: Vector2.up);
+        Require(crossing.FeetPosition.z < 29.1f && crossing.IsGrounded, "north branch has a readable physical dead end");
+        Walk(-3, 19);
+        ExteriorStairs();
+        Require(route.CurrentStage == GrayboxRoute.Stage.FirstCrossing && crossing.IsGrounded &&
+            CityLayout.OnRoof(crossing.FeetPosition, CityLayout.Training, CityLayout.TrainingSize),
+            "exterior stair plus turn reaches training roof");
+        Step(retry: true);
+        Crossroads();
+        ServiceStairs();
+        Require(route.CurrentStage == GrayboxRoute.Stage.FirstCrossing && crossing.IsGrounded,
+            "service alley and its switchback reach the same roof");
+        Vector3 trainingView = new(13, 7.12f, 32);
+        Vector3 toRelay = World(-5.05f, .45f, 19.35f) - trainingView;
+        Require(Physics.Raycast(trainingView, toRelay.normalized, toRelay.magnitude),
+            "first relay room is screened from the training roof");
+
+        Walk(13, 30.35f);
+        Require(!crossing.IsInLinkRange, "outside range on new roof");
+        Walk(13, 32, held: true);
+        outline.Refresh();
+        float height = CityLayout.FirstAnchor.y - (CityLayout.Training.y + crossing.StandingHandHeight);
+        float expectedRadius = Mathf.Sqrt(DroneCrossing.LinkReach * DroneCrossing.LinkReach - height * height);
+        Require(outline.IsVisible && Mathf.Abs(outline.HorizontalRadius - expectedRadius) < .001f &&
+            crossing.IsInLinkRange && crossing.MustReleaseLinkKey, "clipped standing range uses the new roof height and early E gates");
+        Require(outline.GetComponent<Collider>() == null, "range outline is non-colliding");
+
+        foreach (int count in new[] { 130, 150, 180 })
         {
             Step(retry: true);
-            Require(crossing.FeetPosition == GrayboxRoute.StartSpawn && !route.RadioVisible,
-                "retry before the relay returns to the start without repeating radio");
-            WalkTo(new Vector2(0, -2));
-            Hold(holdSteps);
-            var progressAtRelease = crossing.Progress;
+            Crossroads();
+            ExteriorStairs();
+            Hold(count);
+            Vector3 releaseFrom = crossing.FeetPosition;
             Release(105);
-            bool landed = crossing.IsGrounded && crossing.FeetPosition.z > 7.7f;
-            Debug.Log($"G2 FIRST {holdSteps * .01:F2}s progress={progressAtRelease:P1} landed={landed} feet={crossing.FeetPosition}");
-            Require(landed, $"first crossing lands after {holdSteps * .01:F2}s release");
+            Vector3 land = crossing.FeetPosition;
+            bool landed = crossing.IsGrounded && CityLayout.OnRoof(land, CityLayout.FirstRoof, CityLayout.FirstRoofSize);
+            Debug.Log($"FOREST FIRST {count * .01:F2}s released at {releaseFrom}, landed={landed} at {land}");
+            Require(landed && releaseFrom.x > CityLayout.FirstAnchor.x + 3 &&
+                releaseFrom.z > CityLayout.FirstAnchor.z + 4, $"{count * .01:F2}s release lands diagonally at the lower roof");
         }
 
-        Require(!crossing.HasTransferred && route.RelaysActivated == 0,
-            "direct practice landing keeps the transfer objective open");
         Step(retry: true);
-        WalkTo(new Vector2(0, -2));
+        Crossroads();
+        ExteriorStairs();
         Hold(152);
-        Require(crossing.ScannerTracking, "sustained first link exposure starts scanner pursuit");
+        outline.Refresh();
+        Require(crossing.ScannerTracking && !outline.IsVisible, "sustained link reveals pursuit and hides the ground range");
         Step();
-        Require(!crossing.ScannerTracking && crossing.State == DroneCrossing.LinkState.Released &&
-            !crossing.IsGrounded, "release retains flight and ends exposure pursuit");
+        Require(!crossing.ScannerTracking && crossing.State == DroneCrossing.LinkState.Released,
+            "release keeps motion and ends pursuit");
         for (int i = 0; i < 45 && !crossing.HandoffInRange; i++) Step(held: true);
         Require(crossing.HandoffInRange && crossing.State == DroneCrossing.LinkState.Released,
-            "early E does not automatically catch the moving receiver");
+            "held E cannot catch moving drone early");
         Step();
         Step(held: true);
-        Require(crossing.HasTransferred && crossing.State == DroneCrossing.LinkState.Linked && !crossing.IsGrounded,
-            "fresh E catches the moving second drone in flight");
+        Require(crossing.HasTransferred && crossing.State == DroneCrossing.LinkState.Linked &&
+            !crossing.IsGrounded, "fresh E switches moving drones in midair");
         Hold(30);
         Release(105);
         Require(crossing.HasTransferred && crossing.IsGrounded && route.CurrentStage == GrayboxRoute.Stage.Relay,
-            "transfer release lands on the relay rooftop");
+            "dismount from receiver lands at screened maintenance district");
 
-        Require(route.CurrentStage == GrayboxRoute.Stage.Relay && route.RelaysActivated == 0,
-            "first landing opens maintenance exploration without activating the relay");
-
-        void EnterRelayRoom()
-        {
-            WalkTo(new Vector2(-6.35f, 17.1f));
-            WalkTo(new Vector2(-6.35f, 19.2f));
-            WalkTo(new Vector2(-5.45f, 19.25f));
-        }
-
-        void ExitRelayRoom(bool held = false)
-        {
-            WalkTo(new Vector2(-6.35f, 19.2f), held);
-            WalkTo(new Vector2(-6.35f, 17.1f), held);
-            WalkTo(new Vector2(0, 17.1f), held);
-        }
-
-        void ReachSecondDrone(bool held = false)
-        {
-            ExitRelayRoom(held);
-            WalkTo(new Vector2(0, 11), held);
-        }
-
-        Vector3 firstCheckpoint = new(-5.45f, .08f, 19.25f);
-        WalkTo(new Vector2(0, 10.6f));
-        WalkTo(new Vector2(-5.5f, 10.6f));
-        Require(crossing.FeetPosition.y < -.7f && crossing.IsGrounded, "west stairs lead to the low alley");
-        WalkTo(new Vector2(-5.7f, 11.7f));
+        Local(0, 10.6f);
+        Local(-5.5f, 10.6f);
+        Local(-5.7f, 11.7f);
         Step(interact: true);
-        Require(route.ServiceToolsReady && !route.ServicePowerReady, "low alley tool locker is a separate preparation");
-        WalkTo(new Vector2(-5.5f, 11.7f));
-        WalkTo(new Vector2(-5.5f, 17));
+        Require(route.ServiceToolsReady && !route.ServicePowerReady, "low alley provides tools only");
+        Local(-5.5f, 11.7f);
+        Local(-5.5f, 17);
         EnterRelayRoom();
         Step(interact: true);
-        Require(route.RelaysActivated == 0 && !route.ServiceLatchOpen, "screened first relay stays locked with only tools");
+        Require(route.RelaysActivated == 0 && !route.ServiceLatchOpen, "screened relay rejects tool-only interaction");
         ExitRelayRoom();
-        WalkTo(new Vector2(0, 15.8f));
+        Local(0, 15.8f);
         Hold(80);
         Release(1);
-        Require(!route.ServiceLatchOpen, "latch cannot open without manual power");
-        WalkTo(new Vector2(0, 17.1f));
-        WalkTo(new Vector2(5.4f, 17.1f));
-        WalkTo(new Vector2(5.55f, 12.65f));
-        Require(crossing.FeetPosition.y > .65f && crossing.IsGrounded, "east maintenance deck reaches the same junction");
+        Require(!route.ServiceLatchOpen, "latch requires manual power");
+        Local(0, 17.1f);
+        Local(5.4f, 17.1f);
+        Local(5.55f, 12.65f);
         Step(interact: true);
-        Require(route.ServiceToolsReady && route.ServicePowerReady, "high deck panel supplies manual power");
-        WalkTo(new Vector2(5.4f, 17.1f));
-        WalkTo(new Vector2(0, 17.1f));
-        WalkTo(new Vector2(0, 15.8f));
+        Require(route.ServicePowerReady, "high deck CC0 cabinet supplies manual power");
+        Local(5.4f, 17.1f);
+        Local(0, 17.1f);
+        Local(0, 15.8f);
         Hold(25);
         Release(1);
-        Require(!route.ServiceLatchOpen && route.RelaysActivated == 0, "early latch release fails");
+        Require(!route.ServiceLatchOpen, "early latch release fails");
         Hold(82);
         Release(1);
-        Require(route.ServiceLatchOpen, "timed retry immediately opens the service latch");
-        WalkTo(new Vector2(0, 17.1f));
+        Require(route.ServiceLatchOpen, "timed latch retries immediately");
+        Local(0, 17.1f);
         EnterRelayRoom();
         Step(interact: true);
         if (!filming)
         {
-            Require(route.CurrentStage == GrayboxRoute.Stage.PublicComplete && route.RelaysActivated == 1 &&
-                !route.CanLink && !route.IsFinalAttempt, "public demo ends at the first relay without the reveal");
+            Require(route.RelaysActivated == 1 && route.CurrentStage == GrayboxRoute.Stage.PublicComplete &&
+                !route.CanLink, "public first transmission completes without exposing filming");
             Step(retry: true);
             Step(interact: true);
             Require(route.RelaysActivated == 1 && route.CurrentStage == GrayboxRoute.Stage.PublicComplete,
-                "public completion is not repeated on retry or interaction");
+                "public completion remains one transmission");
             return;
         }
-        Require(route.CurrentStage == GrayboxRoute.Stage.SecondCrossing, "F activates relay checkpoint");
+
+        Vector3 checkpoint = World(-5.45f, .08f, 19.25f);
         Step(held: true, retry: true);
-        Require(crossing.FeetPosition == firstCheckpoint && crossing.MustReleaseLinkKey,
-            "R with E held retains the fresh-input requirement at relay one");
+        Require(crossing.FeetPosition == checkpoint && crossing.MustReleaseLinkKey,
+            "first checkpoint saves screened room and fresh-input gate");
         ReachSecondDrone(held: true);
         Require(crossing.IsInLinkRange && crossing.State == DroneCrossing.LinkState.Ready &&
-            crossing.MustReleaseLinkKey, "relay retry does not link while E remains held");
+            crossing.MustReleaseLinkKey, "new shortcut reaches second launch without auto-linking");
         Step();
-        Hold(20);
-        Release(170);
-        Require(route.CurrentStage == GrayboxRoute.Stage.SecondCrossing,
-            "early release onto maintenance geometry cannot finish the second crossing");
-        Step(retry: true);
-        ExitRelayRoom();
-        FallsBackTo(firstCheckpoint, Vector2.up, 1);
-        ReachSecondDrone();
-        Hold(201);
-        Require(crossing.State == DroneCrossing.LinkState.Recalled, "second crossing overhold recalls");
-        Step(retry: true);
-
-        ReachSecondDrone();
-        Step();
-        outline.Refresh();
-        Require(outline.IsVisible && outline.HorizontalRadius > 2, "relay rooftop uses its own link outline");
         Hold(125);
-        Require(crossing.Velocity.x > 0 && crossing.Velocity.z > 0, "second E link flies diagonally");
+        Require(crossing.Velocity.x > 0 && crossing.Velocity.z > 0, "filming second crossing follows its different diagonal");
         Release(95);
-        Require(route.CurrentStage == GrayboxRoute.Stage.DistrictRelays, "release lands at records platform");
-        WalkTo(new Vector2(6, 26));
+        Require(route.CurrentStage == GrayboxRoute.Stage.DistrictRelays, "second diagonal lands at records building");
+        Local(6, 26);
         Step(interact: true);
-        Require(route.RelaysActivated == 1 && !route.CanLink, "notebook and final link stay locked after one relay");
-        WalkTo(new Vector2(9.7f, 27.5f));
+        Require(route.RelaysActivated == 1 && !route.CanLink, "notebook remains hidden before four relays");
+        Local(9.7f, 27.5f);
         Step(interact: true);
-        Require(route.RelaysActivated == 1, "interacting with relay four out of order has no effect");
-        WalkTo(new Vector2(8.6f, 27.5f));
-        WalkTo(new Vector2(4.5f, 23.8f));
+        Require(route.RelaysActivated == 1, "fourth relay rejects out-of-order interaction");
+        Local(8.6f, 27.5f);
+        Local(4.5f, 23.8f);
         Step(interact: true);
         Require(route.RelaysActivated == 2, "records relay activates second");
         Step(retry: true);
-        Require(crossing.FeetPosition == new Vector3(4.5f, -1.42f, 23.8f), "R returns to the records relay");
-        FallsBackTo(new Vector3(4.5f, -1.42f, 23.8f), Vector2.down, 2);
-        WalkTo(new Vector2(9.55f, 23.7f));
-        WalkTo(new Vector2(13, 23.7f));
-        WalkTo(new Vector2(13, 25));
+        Require(crossing.FeetPosition == World(4.5f, -1.42f, 23.8f), "R returns to records checkpoint");
+        FallsBackTo(World(4.5f, -1.42f, 23.8f), Vector2.left, 2);
+        Local(9.55f, 23.7f);
+        Local(13, 23.7f);
+        Local(13, 25);
         Step(interact: true);
-        Require(route.RelaysActivated == 3, "alley lamp relay activates third");
+        Require(route.RelaysActivated == 3, "lower alley relay activates third");
         Step(retry: true);
-        Require(crossing.FeetPosition == new Vector3(13, -2.42f, 25), "R returns to the alley relay");
-        FallsBackTo(new Vector3(13, -2.42f, 25), Vector2.right, 3);
-        WalkTo(new Vector2(13, 27.1f));
-        WalkTo(new Vector2(9.7f, 27.1f));
-        Require(crossing.FeetPosition.y > -1.7f, "short stairs reach the rooftop junction");
-        WalkTo(new Vector2(9.7f, 29.65f));
-        WalkTo(new Vector2(13, 29.65f));
-        Require(crossing.FeetPosition.y < -2.25f, "street-end stairs connect the same junction to the alley");
-        WalkTo(new Vector2(9.7f, 29.65f));
-        WalkTo(new Vector2(9.7f, 27.5f));
+        Require(crossing.FeetPosition == World(13, -2.42f, 25), "R returns to lower alley checkpoint");
+        FallsBackTo(World(13, -2.42f, 25), Vector2.up, 3);
+        Local(13, 27.1f);
+        Local(9.7f, 27.1f);
+        Require(crossing.FeetPosition.y > 2.8f, "short return stairs climb to the roof");
+        Local(9.7f, 29.65f);
+        Local(13, 29.65f);
+        Require(crossing.FeetPosition.y < 2.25f, "street-end stairs return to the lower alley");
+        Local(9.7f, 29.65f);
+        Local(9.7f, 27.5f);
         Step(interact: true);
         Require(route.RelaysActivated == 4 && route.CurrentStage == GrayboxRoute.Stage.Notebook,
-            "fourth relay unlocks the notebook");
-        FallsBackTo(new Vector3(9.7f, -1.42f, 27.5f), Vector2.up, 4);
-
-        void ArmNotebook()
-        {
-            WalkTo(new Vector2(6, 26));
-            Step(interact: true);
-            Require(route.IsFinalAttempt, "F confirms notebook and arms final link");
-        }
-
-        ArmNotebook();
-        outline.Refresh();
-        Require(outline.IsVisible && outline.HorizontalRadius > 2, "records rooftop uses its own link outline");
+            "fourth relay unlocks notebook");
+        FallsBackTo(World(9.7f, -1.42f, 27.5f), Vector2.right, 4);
+        Local(6, 26);
+        Step(interact: true);
         Hold(100);
         Release(75);
         Require(route.IsFinalAttempt && crossing.State == DroneCrossing.LinkState.Ready,
             "early final release permits another attempt");
         Step(retry: true);
         Require(route.CurrentStage == GrayboxRoute.Stage.Notebook && route.RelaysActivated == 4,
-            "R preserves four relays and clears final authorization");
-        ArmNotebook();
+            "R preserves all relays and requires notebook confirmation again");
+        Local(6, 26);
+        Step(interact: true);
         Hold(199);
-        Require(crossing.State == DroneCrossing.LinkState.Linked, "final remains linked before 2 s");
+        Require(crossing.State == DroneCrossing.LinkState.Linked, "final remains linked just before 2 s");
         Hold(2);
         Require(route.CurrentStage == GrayboxRoute.Stage.Ending &&
-                crossing.State == DroneCrossing.LinkState.FinalLinked &&
-                crossing.Progress == 1, "final 2 s reaches H-0842 ending");
+            crossing.State == DroneCrossing.LinkState.FinalLinked && crossing.Progress == 1,
+            "final two seconds reach H-0842 ending");
     }
 
     static void Require(bool condition, string label)

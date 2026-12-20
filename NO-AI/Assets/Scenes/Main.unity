@@ -155,6 +155,13 @@ MonoBehaviour:
   m_Enabled: 1
   m_Script: {fileID: 11500000, guid: 7e31a101ad6343b0a488a8449c9a07b3, type: 3}
   playMode: 0
+  powerCabinetArt: {fileID: 2915040224180670527, guid: af2453281d88dad42ae73886d3b8acc9, type: 3}
+  airconArt: {fileID: 1777268940892947793, guid: ddb1194c0126d7f4290fed0a7036a093, type: 3}
+  streetLampArt: {fileID: 1613550511252217287, guid: 45dafcace6730a4479303415766846c3, type: 3}
+  roadBarrierArt: {fileID: 1334687803215684698, guid: 9718d94e3b174154c83caf83bba7e321, type: 3}
+  pavementArt: {fileID: 2100000, guid: a3c115998714a0e4fb0602cc429114f9, type: 2}
+  brickArt: {fileID: 2100000, guid: 3df81813ec9d57c43b3b15b4bf7f4ec7, type: 2}
+  cedarArt: {fileID: 2100000, guid: 625ca452172bc31439959c9e53952709, type: 2}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

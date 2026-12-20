@@ -6,18 +6,17 @@ namespace Signa
     public sealed class GrayboxRoute : MonoBehaviour
     {
         public enum SessionMode { Public, Filming }
-        public enum Stage { StartRoom, Courtyard, Approach, FirstCrossing, Relay, SecondCrossing, DistrictRelays, Notebook, FinalCrossing, Ending, PublicComplete }
+        public enum Stage { StartRoom, Courtyard, Intersection, Approach, FirstCrossing, Relay, SecondCrossing, DistrictRelays, Notebook, FinalCrossing, Ending, PublicComplete }
 
         [SerializeField] SessionMode playMode;
+        [SerializeField] internal GameObject powerCabinetArt, airconArt, streetLampArt, roadBarrierArt;
+        [SerializeField] internal Material pavementArt, brickArt, cedarArt;
 
-        public static readonly Vector3 StartSpawn = new(0, 2.08f, -20.6f);
-        const float CourtyardEntrance = -19f;
-        const float ExitPlane = -9f;
-        const float PracticeEntrance = -4.5f;
-        static readonly Vector3 SecondAnchor = new(0, 1.7f, 12.5f);
-        static readonly Vector3 SecondVelocity = new(3, 0, 6);
-        static readonly Vector3 NotebookMarker = new(6, -1.05f, 26f);
-        static readonly Vector3 FinalAnchor = new(6, .2f, 27f);
+        public static readonly Vector3 StartSpawn = CityLayout.Spawn;
+        static readonly Vector3 SecondAnchor = CityLayout.District(new Vector3(0, 1.7f, 12.5f));
+        static readonly Vector3 SecondVelocity = CityLayout.DistrictDirection(new Vector3(3, 0, 6));
+        static readonly Vector3 NotebookMarker = CityLayout.District(new Vector3(6, -1.05f, 26f));
+        static readonly Vector3 FinalAnchor = CityLayout.District(new Vector3(6, .2f, 27f));
         DroneCrossing crossing;
         GameObject relayMarker;
         GameObject notebookMarker;
@@ -42,7 +41,7 @@ namespace Signa
         public bool ServiceLatchOpen => district.Unlocked;
         public bool ServiceToolsReady => district.ToolsReady;
         public bool ServicePowerReady => district.PowerReady;
-        public const string DemoVersion = "CITY 0.6";
+        public const string DemoVersion = "FOREST 0.7";
 
         public Stage CurrentStage { get; private set; }
         public bool CanLink => CurrentStage is Stage.FirstCrossing or Stage.SecondCrossing or Stage.FinalCrossing;
@@ -52,15 +51,14 @@ namespace Signa
         {
             crossing = GetComponent<DroneCrossing>();
             grayboxColor = new MaterialPropertyBlock();
-            BuildCourtyard();
+            new ForestCityGeometry(this);
             BuildRooftops();
             district = new MaintenanceDistrict(this, !IsPublicDemo);
             var voice = new GameObject("Route voice");
             voice.transform.SetParent(transform, false);
             radio = voice.AddComponent<RouteRadio>();
             radio.Initialize(transform);
-            Box("Distant City Landmark", new Vector3(0, 3, 42), new Vector3(3, 13, 3), false, shade: .38f);
-            Box("Graybox Second Landing", new Vector3(6, -1.75f, 25), new Vector3(6, .5f, 7), true);
+            Box("Graybox Second Landing", CityLayout.Records - Vector3.up * .25f, CityLayout.RecordsSize, true);
             relayMarker = Box("Graybox Relay", MaintenanceDistrict.FirstRelayPosition, new Vector3(.65f, .9f, .65f), false);
             notebookMarker = Box("Graybox Notebook", NotebookMarker, new Vector3(.85f, .25f, .65f), false);
             Physics.SyncTransforms();
@@ -98,28 +96,30 @@ namespace Signa
             if (replayRadio) ReplayRadio();
             if (CurrentStage <= Stage.FirstCrossing)
             {
-                float z = crossing.FeetPosition.z;
-                if (interacted || z >= CourtyardEntrance) RadioVisible = false;
+                Vector3 feet = crossing.FeetPosition;
+                if (interacted || feet.z >= 3.5f) RadioVisible = false;
                 if (OnFirstLanding())
                 {
                     CurrentStage = Stage.Relay;
                     ReplayRadio();
                 }
-                else if (z < CourtyardEntrance)
-                    CurrentStage = Stage.StartRoom;
-                else if (z < ExitPlane)
-                    CurrentStage = Stage.Courtyard;
-                else if (z < PracticeEntrance)
-                    CurrentStage = Stage.Approach;
-                else
+                else if (CityLayout.OnRoof(feet, CityLayout.Training, CityLayout.TrainingSize) ||
+                         (CurrentStage == Stage.FirstCrossing && crossing.State != DroneCrossing.LinkState.Ready))
                     CurrentStage = Stage.FirstCrossing;
+                else if (feet.z < 3.5f)
+                    CurrentStage = Stage.StartRoom;
+                else if (feet.z < 15.7f)
+                    CurrentStage = Stage.Courtyard;
+                else if (feet.y < .8f && feet.x < 5.5f)
+                    CurrentStage = Stage.Intersection;
+                else
+                    CurrentStage = Stage.Approach;
                 ReadPractice(held, dt);
                 if (CurrentStage == Stage.Courtyard && interacted)
                 {
-                    Vector3 feet = crossing.FeetPosition;
-                    if (Vector3.Distance(feet, new Vector3(4.7f, 2, -15)) < 1.6f)
+                    if (Vector3.Distance(feet, new Vector3(1.7f, 0, 4.5f)) < 1.6f)
                         Signal("창턱에 물을 주던 컵이 놓여 있다. 안뜰에서 지낸 흔적이 아직 남아 있다.");
-                    else if (Vector3.Distance(feet, new Vector3(-4, 2, -14)) < 1.7f)
+                    else if (Vector3.Distance(feet, new Vector3(-2.3f, 0, 5.7f)) < 1.7f)
                         Signal("화분 곁에 정비 근무표가 끼워져 있다. 마지막 줄에 환풍기 점검이 적혀 있다.");
                 }
             }
@@ -210,7 +210,7 @@ namespace Signa
             }
         }
 
-        const string Opening = "안뜰 밖 높은 곳에서 큰 고리가 보일 거예요. 그쪽 오래된 정비 구역에 아직 응답하는 장비가 하나 있어요.";
+        const string Opening = "옹벽이 끝나면 길이 십자로 만나요. 셔터 있는 상가 뒤 골목과 밖에 붙은 철계단이 같은 지붕으로 올라가요.";
         const string Maintenance = "도착했어요? 낮은 골목의 공구함과 높은 데크의 전력함을 살펴봐요. 멈춘 환풍기 아래에 점검 레버가 있어요.";
         const string Confirmation = "들려요. 방금 신호, 잡혔어요. 잠깐만요. 다시 연락할게요.";
 
@@ -235,7 +235,7 @@ namespace Signa
         {
             string key = CurrentStage switch
             {
-                Stage.StartRoom or Stage.Courtyard or Stage.Approach or Stage.FirstCrossing => "Opening",
+                Stage.StartRoom or Stage.Courtyard or Stage.Intersection or Stage.Approach or Stage.FirstCrossing => "Opening",
                 Stage.Relay => "Maintenance",
                 Stage.SecondCrossing => "Crossing",
                 Stage.PublicComplete => "Confirmed",
@@ -246,7 +246,7 @@ namespace Signa
 
         string RadioLine() => CurrentStage switch
         {
-            Stage.StartRoom or Stage.Courtyard or Stage.Approach or Stage.FirstCrossing => Opening,
+            Stage.StartRoom or Stage.Courtyard or Stage.Intersection or Stage.Approach or Stage.FirstCrossing => Opening,
             Stage.Relay => Maintenance,
             Stage.SecondCrossing => "지붕이 한 층 낮은 쪽으로 비스듬히 건너요. 착지하면 왼쪽 설비부터 살펴봐요.",
             Stage.DistrictRelays when RelaysActivated == 1 => "기록동 왼쪽 설비에 단말이 남아 있어요.",
@@ -291,81 +291,31 @@ namespace Signa
             };
         }
 
-        bool OnFirstLanding()
-        {
-            Vector3 feet = crossing.FeetPosition;
-            return crossing.IsGrounded && Mathf.Abs(feet.y) < .3f &&
-                Mathf.Abs(feet.x) < 3.3f && feet.z >= 7.7f && feet.z <= 14.3f;
-        }
+        bool OnFirstLanding() => crossing.IsGrounded &&
+            CityLayout.OnRoof(crossing.FeetPosition, CityLayout.FirstRoof, CityLayout.FirstRoofSize);
 
-        bool OnSecondLanding()
-        {
-            Vector3 feet = crossing.FeetPosition;
-            return crossing.IsGrounded && Mathf.Abs(feet.y + 1.5f) < .3f &&
-                Mathf.Abs(feet.x - 6) < 3.3f && feet.z >= 21.2f && feet.z <= 28.8f;
-        }
+        bool OnSecondLanding() => crossing.IsGrounded &&
+            CityLayout.OnRoof(crossing.FeetPosition, CityLayout.Records, CityLayout.RecordsSize);
 
         bool Near(Vector3 marker, float radius) =>
             crossing.IsGrounded && Vector3.Distance(crossing.FeetPosition, marker) <= radius;
-
-        void BuildCourtyard()
-        {
-            Transform root = new GameObject("Graybox Courtyard").transform;
-            root.SetParent(transform, false);
-            Box("Start Room Floor", new Vector3(0, 1.75f, -20.75f), new Vector3(4.4f, .5f, 3.6f), true, root, .38f);
-            Box("Start Room Back Wall", new Vector3(0, 3.5f, -22.5f), new Vector3(4.4f, 3, .4f), true, root);
-            Box("Start Room West Wall", new Vector3(-2.2f, 3.5f, -20.75f), new Vector3(.4f, 3, 3.5f), true, root);
-            Box("Start Room East Wall", new Vector3(2.2f, 3.5f, -20.75f), new Vector3(.4f, 3, 3.5f), true, root);
-            var courtyardFloor = Box("Courtyard Floor", new Vector3(0, 1.75f, -14), new Vector3(12, .5f, 10), true, root, .5f);
-            SetTint(courtyardFloor, new Color(.39f, .53f, .38f));
-            Box("Courtyard South West Wall", new Vector3(-3.8f, 3.5f, CourtyardEntrance), new Vector3(4.4f, 3, .4f), true, root);
-            Box("Courtyard South East Wall", new Vector3(3.8f, 3.5f, CourtyardEntrance), new Vector3(4.4f, 3, .4f), true, root);
-            Box("West Wall", new Vector3(-6, 3.5f, -14), new Vector3(.4f, 3, 10), true, root);
-            Box("Window Wall", new Vector3(6, 3.5f, -14), new Vector3(.4f, 3, 10), true, root);
-            Box("Window Recess Marker", new Vector3(5.76f, 3.8f, -15), new Vector3(.09f, 1.5f, 3), false, root, .25f);
-            Box("Window Ledge", new Vector3(5.45f, 3f, -15), new Vector3(.8f, .12f, 3.2f), false, root);
-            Box("West Planter Marker", new Vector3(-4, 2.25f, -14), new Vector3(1.4f, .5f, 2.2f), false, root, .32f);
-            Box("East Planter Marker", new Vector3(4, 2.25f, -12), new Vector3(1.4f, .5f, 2.2f), false, root, .32f);
-            var bench = Box("Log Bench Proxy", new Vector3(3.8f, 2.22f, -16.8f), new Vector3(2.1f, .44f, .45f), false, root);
-            SetTint(bench, new Color(.44f, .3f, .19f));
-            Box("West Exit Wall", new Vector3(-3.8f, 3.5f, ExitPlane), new Vector3(4.4f, 3, .4f), true, root);
-            Box("East Exit Wall", new Vector3(3.8f, 3.5f, ExitPlane), new Vector3(4.4f, 3, .4f), true, root);
-            Box("Exit Header", new Vector3(0, 4.7f, ExitPlane), new Vector3(3.2f, .6f, .4f), true, root, .28f);
-            Box("Protected Approach Floor", new Vector3(0, 1.75f, -6.75f), new Vector3(3.2f, .5f, 4.6f), true, root, .44f);
-            Box("Approach West Rail", new Vector3(-1.6f, 3.5f, -6.75f), new Vector3(.25f, 3, 4.6f), true, root);
-            Box("Approach East Rail", new Vector3(1.6f, 3.5f, -6.75f), new Vector3(.25f, 3, 4.6f), true, root);
-            AddReference(root, "WindowAnchor", new Vector3(5.7f, 3.8f, -15), Quaternion.Euler(0, -90, 0));
-            AddReference(root, "WestPlanterAnchor", new Vector3(-4, 2, -14), Quaternion.identity);
-            AddReference(root, "EastPlanterAnchor", new Vector3(4, 2, -12), Quaternion.identity);
-            AddReference(root, "GateAnchor", new Vector3(0, 2, ExitPlane), Quaternion.identity);
-            AddReference(root, "LogBenchAnchor", new Vector3(3.8f, 2, -16.8f), Quaternion.identity);
-
-            var sign = new GameObject("Practice Exit Sign").AddComponent<TextMesh>();
-            sign.transform.SetParent(root, false);
-            sign.transform.position = new Vector3(0, 4.68f, -9.23f);
-            sign.anchor = TextAnchor.MiddleCenter;
-            sign.fontSize = 48;
-            sign.characterSize = .08f;
-            sign.color = Color.white;
-            sign.text = "EXIT  /  TRAINING";
-        }
 
         void BuildRooftops()
         {
             Transform root = new GameObject("Graybox Rooftops").transform;
             root.SetParent(transform, false);
-            Box("Street Below", new Vector3(2, -10.15f, 11), new Vector3(30, .3f, 41), false, root, .28f);
+            Box("Street Below", new Vector3(23, -11.15f, 41), new Vector3(52, .3f, 39), false, root, .28f);
             for (int i = 0; i < 6; i++)
-                Box("Alley Stripe", new Vector3(0, -9.98f, 2 + i * 5), new Vector3(.14f, .03f, 1.5f), false, root, .52f);
+                Box("Alley Stripe", new Vector3(10 + i * 6, -10.98f, 39), new Vector3(.14f, .03f, 1.5f), false, root, .52f);
 
-            Rooftop(root, "Training", new Vector3(0, 2, -2), new Vector2(5, 5), .50f);
-            Rooftop(root, "Relay", new Vector3(0, 0, 11), new Vector2(6, 6), .64f);
-            Rooftop(root, "Records", new Vector3(6, -1.5f, 25), new Vector2(6, 7), .55f);
-            firstStopLine = Box("Training Link Stop Line", new Vector3(0, 2.014f, -1.7f),
+            Rooftop(root, "Training", CityLayout.Training, new Vector2(6, 6), .50f);
+            Rooftop(root, "Relay", CityLayout.FirstRoof, new Vector2(7, 7), .64f);
+            Rooftop(root, "Records", CityLayout.Records, new Vector2(7, 6), .55f);
+            firstStopLine = Box("Training Link Stop Line", new Vector3(13, 6.014f, 32),
                 new Vector3(2.4f, .025f, .16f), false, root, .7f);
-            relayStopLine = Box("Relay Link Stop Line", new Vector3(0, .014f, 11f),
-                new Vector3(2.4f, .025f, .16f), false, root, .7f);
-            finalStopLine = Box("Records Link Stop Line", new Vector3(6, -1.486f, 26f),
+            relayStopLine = Box("Relay Link Stop Line", CityLayout.District(new Vector3(0, .014f, 11f)),
+                new Vector3(.16f, .025f, 2.4f), false, root, .7f);
+            finalStopLine = Box("Records Link Stop Line", CityLayout.District(new Vector3(6, -1.486f, 26f)),
                 new Vector3(2.4f, .025f, .16f), false, root, .7f);
             firstStopLine.SetActive(false);
             relayStopLine.SetActive(false);
@@ -411,7 +361,7 @@ namespace Signa
             label.color = Color.white;
         }
 
-        static void AddReference(Transform parent, string label, Vector3 position, Quaternion rotation)
+        internal static void AddReference(Transform parent, string label, Vector3 position, Quaternion rotation)
         {
             Transform marker = new GameObject(label).transform;
             marker.SetParent(parent, false);
@@ -431,17 +381,17 @@ namespace Signa
             return box;
         }
 
-        void SetTint(GameObject box, Color color)
+        internal void SetTint(GameObject box, Color color)
         {
             grayboxColor.SetColor("_Color", color);
             box.GetComponent<Renderer>().SetPropertyBlock(grayboxColor);
         }
 
-        internal void MakeSign(string text, Vector3 position, Transform parent)
+        internal void MakeSign(string text, Vector3 position, Transform parent, float yaw = 0)
         {
             var sign = new GameObject(text).AddComponent<TextMesh>();
             sign.transform.SetParent(parent, false);
-            sign.transform.position = position;
+            sign.transform.SetPositionAndRotation(position, Quaternion.Euler(0, yaw, 0));
             sign.anchor = TextAnchor.MiddleCenter;
             sign.fontSize = 46;
             sign.characterSize = .075f;
@@ -449,14 +399,49 @@ namespace Signa
             sign.text = text;
         }
 
+        internal bool PlaceUrbanProp(GameObject prefab, string label, Vector3 ground, float yaw, float height, Transform parent)
+        {
+            if (!prefab) return false;
+            Transform pivot = new GameObject(label).transform;
+            pivot.SetParent(parent, false);
+            pivot.SetPositionAndRotation(ground, Quaternion.Euler(0, yaw, 0));
+            GameObject instance = Instantiate(prefab, pivot, false);
+            foreach (Collider collider in instance.GetComponentsInChildren<Collider>())
+                collider.enabled = false;
+            Renderer[] renderers = instance.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return false;
+            Bounds bounds = renderers[0].bounds;
+            foreach (Renderer renderer in renderers)
+                bounds.Encapsulate(renderer.bounds);
+            if (bounds.size.y < .001f) return false;
+            pivot.localScale = Vector3.one * (height / bounds.size.y);
+            bounds = renderers[0].bounds;
+            foreach (Renderer renderer in renderers)
+                bounds.Encapsulate(renderer.bounds);
+            pivot.position += ground - new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
+            return true;
+        }
+
+        internal static void ApplyUrbanSurface(GameObject target, Material material, float across, float depth)
+        {
+            if (!material) return;
+            var renderer = target.GetComponent<Renderer>();
+            renderer.sharedMaterial = material;
+            var tiling = new MaterialPropertyBlock();
+            tiling.SetVector("_MainTex_ST", new Vector4(across, depth, 0, 0));
+            tiling.SetVector("_BumpMap_ST", new Vector4(across, depth, 0, 0));
+            renderer.SetPropertyBlock(tiling);
+        }
+
         void OnGUI()
         {
             string message = CurrentStage switch
             {
                 Stage.StartRoom => RadioVisible
-                    ? "녹지 구조실 · 무전을 들으며 이동하세요.   화면 [F10 / F11]"
-                    : "녹지 구조실 · 안뜰에서 나갈 길을 살펴보세요.",
-                Stage.Courtyard => "안뜰 · 창가와 화분 살피기 [F]  /  둘러보기 [마우스 오른쪽 드래그]",
+                    ? "숲 구조 쉼터 · 무전을 들으며 이동하세요.   화면 [F10 / F11]"
+                    : "숲 구조 쉼터 · 옹벽을 따라 나갈 길을 살펴보세요.",
+                Stage.Courtyard => "숲길 · 통나무와 장작 살피기 [F]  /  둘러보기 [마우스 오른쪽 드래그]",
+                Stage.Intersection => "시장 교차로 · 짐 싣는 골목과 외벽 계단이 같은 지붕으로 이어집니다.",
                 Stage.Approach => practiceResult ?? "안전 통로 · [E]를 누르고 놓아 경고 시점을 연습할 수 있습니다.",
                 Stage.FirstCrossing when crossing.HasTransferred => "갈아타기 성공. 중계기 옥상 위에서 [E]를 놓으세요.",
                 Stage.FirstCrossing when crossing.State == DroneCrossing.LinkState.Released =>
@@ -491,7 +476,7 @@ namespace Signa
             if (CurrentStage == Stage.StartRoom)
             {
                 string mode = IsPublicDemo ? "공개 도시 데모" : "촬영 모드";
-                GUI.Box(new Rect(18, 18, width, 54), $"SIG:NA  |  {mode}  |  {DemoVersion}\n녹지 구조실", routeLabel);
+                GUI.Box(new Rect(18, 18, width, 54), $"SIG:NA  |  {mode}  |  {DemoVersion}\n숲 구조 쉼터", routeLabel);
             }
             GUI.Box(new Rect(18, 80, width, 46), message, routeLabel);
             bool captionVisible = captionUntil > Time.unscaledTime;
