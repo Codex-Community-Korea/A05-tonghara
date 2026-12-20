@@ -35,7 +35,7 @@ public static class G2Smoke
         inspector.ApplyModifiedPropertiesWithoutUndo();
     }
 
-    public static void BuildWindows() => Build(MainScene, "SignaCityDemo", "SIGNA-City-Demo.exe");
+    public static void BuildWindows() => Build(MainScene, "SignaCityAction", "SIGNA-City-Action.exe");
 
     public static void BuildFilmingWindows()
     {
@@ -46,7 +46,7 @@ public static class G2Smoke
             throw new IOException("Could not save the temporary filming scene");
         try
         {
-            Build(temporaryScene, "SignaCityFilm", "SIGNA-City-Film.exe", exit: false);
+            Build(temporaryScene, "SignaCityFilmAction", "SIGNA-City-Film-Action.exe", exit: false);
         }
         finally
         {
@@ -185,6 +185,7 @@ public static class G2Smoke
             route.CurrentStage == GrayboxRoute.Stage.StartRoom &&
             crossing.FeetPosition == GrayboxRoute.StartSpawn,
             $"spawn in separate safe start room with a radio prompt ({route.CurrentStage}, {crossing.FeetPosition})");
+        Require(!crossing.ScannerTracking && !crossing.HandoffInRange, "safe room has no scanner or transfer interaction");
         Step(interact: true);
         Require(!route.RadioVisible && !route.CanLink, "radio acknowledgement leaves room safe");
         Step(replay: true);
@@ -248,6 +249,27 @@ public static class G2Smoke
             Debug.Log($"G2 FIRST {holdSteps * .01:F2}s progress={progressAtRelease:P1} landed={landed} feet={crossing.FeetPosition}");
             Require(landed, $"first crossing lands after {holdSteps * .01:F2}s release");
         }
+
+        Require(!crossing.HasTransferred && route.RelaysActivated == 0,
+            "direct practice landing keeps the transfer objective open");
+        Step(retry: true);
+        WalkTo(new Vector2(0, -2));
+        Hold(152);
+        Require(crossing.ScannerTracking, "sustained first link exposure starts scanner pursuit");
+        Step();
+        Require(!crossing.ScannerTracking && crossing.State == DroneCrossing.LinkState.Released &&
+            !crossing.IsGrounded, "release retains flight and ends exposure pursuit");
+        for (int i = 0; i < 45 && !crossing.HandoffInRange; i++) Step(held: true);
+        Require(crossing.HandoffInRange && crossing.State == DroneCrossing.LinkState.Released,
+            "early E does not automatically catch the moving receiver");
+        Step();
+        Step(held: true);
+        Require(crossing.HasTransferred && crossing.State == DroneCrossing.LinkState.Linked && !crossing.IsGrounded,
+            "fresh E catches the moving second drone in flight");
+        Hold(30);
+        Release(105);
+        Require(crossing.HasTransferred && crossing.IsGrounded && route.CurrentStage == GrayboxRoute.Stage.Relay,
+            "transfer release lands on the relay rooftop");
 
         Require(route.CurrentStage == GrayboxRoute.Stage.Relay, "first landing exposes relay");
         WalkTo(new Vector2(0, 12));

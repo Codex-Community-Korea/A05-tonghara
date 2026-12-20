@@ -24,6 +24,9 @@ namespace Signa
         public bool IsInLinkRange => LinkDistance <= LinkReach;
         public bool MustReleaseLinkKey => needsRelease;
         public float StandingHandHeight => Hand.localPosition.y + player.skinWidth;
+        public bool HasTransferred { get; private set; }
+        public bool HandoffInRange => handoff != null && handoff.IsReachable(Hand.position);
+        public bool ScannerTracking => handoff?.IsTracking ?? false;
         public event Action<LinkState> StateChanged;
         public event Action Retried;
 
@@ -34,6 +37,8 @@ namespace Signa
         CharacterController player;
         Camera view;
         GrayboxRoute route;
+        Transform primaryAnchor;
+        RooftopTransfer handoff;
         double linkedSeconds;
         float trip;
         bool needsRelease;
@@ -58,8 +63,11 @@ namespace Signa
             DroneAnchor = new GameObject("Drone Anchor").transform;
             DroneAnchor.SetParent(transform, false);
             DroneAnchor.position = droneStart;
+            primaryAnchor = DroneAnchor;
             Instantiate(worldArt, transform);
             Instantiate(droneSkin, DroneAnchor, false);
+            if (route && route.enabled)
+                handoff = new RooftopTransfer(transform, droneSkin);
             view = new GameObject("Main Camera").AddComponent<Camera>();
             view.tag = "MainCamera";
             view.gameObject.AddComponent<AudioListener>();
@@ -74,6 +82,7 @@ namespace Signa
                 var outline = new GameObject("Link Range Outline");
                 outline.transform.SetParent(transform, false);
                 outline.AddComponent<LinkRangeOutline>().Initialize(this, route);
+                gameObject.AddComponent<CityDisplayControls>();
             }
         }
 
@@ -126,6 +135,9 @@ namespace Signa
             player.enabled = false;
             player.transform.position = checkpoint;
             player.enabled = true;
+            handoff?.Reset();
+            HasTransferred = false;
+            DroneAnchor = primaryAnchor;
             DroneAnchor.position = droneStart;
             Velocity = Vector3.zero;
             linkedSeconds = 0;
@@ -153,6 +165,23 @@ namespace Signa
                 needsRelease = false;
 
             bool canLink = !route || !route.isActiveAndEnabled || route.CanLink;
+            bool isTraining = handoff != null && route.isActiveAndEnabled &&
+                route.CurrentStage == GrayboxRoute.Stage.FirstCrossing;
+            if (State == LinkState.Released && isTraining && handoff.Receiving)
+            {
+                handoff.MoveReceiver(dt);
+                if (held && !HandoffInRange)
+                    needsRelease = true;
+                if (held && !needsRelease && HandoffInRange)
+                {
+                    handoff.Catch();
+                    HasTransferred = true;
+                    DroneAnchor = handoff.Anchor;
+                    linkedSeconds = 0;
+                    Progress = 0;
+                    SetState(LinkState.Linked);
+                }
+            }
             if (State == LinkState.Ready && held && (!canLink || !IsInLinkRange))
                 needsRelease = true;
 
@@ -164,7 +193,12 @@ namespace Signa
             }
 
             if (State == LinkState.Linked && !held)
+            {
+                if (isTraining && !HasTransferred)
+                    handoff.ReceiveFrom(primaryAnchor.position);
+                handoff?.Track(false, Hand.position, dt);
                 SetState(LinkState.Released);
+            }
 
             if (State == LinkState.Linked)
             {
@@ -173,13 +207,22 @@ namespace Signa
                 Progress = Mathf.Clamp01((float)(linkedSeconds / limit));
                 if (linkedSeconds >= limit)
                 {
+                    handoff?.Track(false, Hand.position, dt);
                     SetState(finalArmed ? LinkState.FinalLinked : LinkState.Recalled);
                     return;
                 }
-                trip += dt;
-                Velocity = droneVelocity;
-                DroneAnchor.position = droneStart + Velocity * trip;
-                player.Move(DroneAnchor.position - Hand.position);
+                if (DroneAnchor != primaryAnchor)
+                    Velocity = handoff.MoveTowardRoof(dt);
+                else
+                {
+                    trip += dt;
+                    Velocity = droneVelocity;
+                    DroneAnchor.position = droneStart + Velocity * trip;
+                    if (isTraining) handoff.Preview(primaryAnchor.position);
+                }
+                Vector3 pull = DroneAnchor.position - Hand.position;
+                player.Move(DroneAnchor == primaryAnchor ? pull : Vector3.ClampMagnitude(pull, 14f * dt));
+                handoff?.Track(isTraining && Progress >= WarningProgress, Hand.position, dt);
                 return;
             }
 
@@ -194,6 +237,8 @@ namespace Signa
 
             if (State == LinkState.Released && player.isGrounded)
             {
+                handoff?.Reset();
+                DroneAnchor = primaryAnchor;
                 DroneAnchor.position = droneStart;
                 Progress = 0;
                 needsRelease = held;
@@ -224,7 +269,11 @@ namespace Signa
                 ? $"Keep holding E for {HoldSeconds:F2} seconds"
                 : State switch
             {
+                LinkState.Linked when ScannerTracking => "SCANNER LOCKING ON   |   Release E",
+                LinkState.Linked when DroneAnchor != primaryAnchor => "TRANSFER CONFIRMED   |   Release E over RELAY",
                 LinkState.Linked => Progress >= WarningProgress ? "Release E now" : $"Release E before {HoldSeconds:F2} seconds",
+                LinkState.Released when HandoffInRange && needsRelease => "SECOND DRONE IN RANGE   |   Release E, then press again",
+                LinkState.Released when HandoffInRange => "SECOND DRONE IN RANGE   |   Hold E now",
                 LinkState.Recalled => "Recalled. Press R to retry",
                 LinkState.FinalLinked => "Final link complete. Press R to retry",
                 LinkState.Ready when !IsInLinkRange && route && route.IsPublicDemo => "Walk to the stop line",

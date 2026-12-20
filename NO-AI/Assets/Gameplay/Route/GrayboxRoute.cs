@@ -42,7 +42,7 @@ namespace Signa
         public bool IsPublicDemo => playMode == SessionMode.Public;
         public int RelaysActivated { get; private set; }
         public bool ServiceLatchOpen => district.Unlocked;
-        public const string DemoVersion = "CITY 0.5";
+        public const string DemoVersion = "CITY 0.6";
 
         public Stage CurrentStage { get; private set; }
         public bool CanLink => CurrentStage is Stage.FirstCrossing or Stage.SecondCrossing or Stage.FinalCrossing;
@@ -122,14 +122,19 @@ namespace Signa
             }
             else if (CurrentStage == Stage.Relay)
             {
-                district.ReadLatch(held, dt, crossing.FeetPosition, crossing.IsGrounded);
-                if (interacted && Near(RelayMarker, 1.35f))
+                if (crossing.HasTransferred)
                 {
-                    if (district.Unlocked)
-                        ActivateFirstRelay();
-                    else
-                        Signal("중계기의 수동 잠금이 닫혀 있다. 멈춘 환풍기 아래 점검 레버를 찾아보자.");
+                    district.ReadLatch(held, dt, crossing.FeetPosition, crossing.IsGrounded);
+                    if (interacted && Near(RelayMarker, 1.35f))
+                    {
+                        if (district.Unlocked)
+                            ActivateFirstRelay();
+                        else
+                            Signal("중계기의 수동 잠금이 닫혀 있다. 멈춘 환풍기 아래 점검 레버를 찾아보자.");
+                    }
                 }
+                else if (interacted)
+                    Signal("연습 착지에 성공했습니다. [R]로 돌아가 날아오는 두 번째 드론으로 갈아타세요.");
             }
             else if (CurrentStage == Stage.SecondCrossing && secondFlightReleased && OnSecondLanding())
                 CurrentStage = Stage.DistrictRelays;
@@ -187,7 +192,7 @@ namespace Signa
                 practiceResult = practiceHold >= crossing.HoldSeconds
                     ? "연습 회수. 위험 신호가 켜지면 더 일찍 놓아 보세요."
                     : practiceHold >= crossing.HoldSeconds * DroneCrossing.WarningProgress
-                        ? "연습 해제 성공. 실제 옥상에서는 건너편 지붕을 보고 놓으세요."
+                        ? "연습 해제 성공. 실제 옥상에서 놓은 뒤 두 번째 드론에 새로 연결하세요."
                         : "연습 해제. 다음에는 위험 신호가 켜질 때 놓아 보세요.";
                 practiceHold = 0;
             }
@@ -299,7 +304,8 @@ namespace Signa
             Box("Start Room Back Wall", new Vector3(0, 3.5f, -22.5f), new Vector3(4.4f, 3, .4f), true, root);
             Box("Start Room West Wall", new Vector3(-2.2f, 3.5f, -20.75f), new Vector3(.4f, 3, 3.5f), true, root);
             Box("Start Room East Wall", new Vector3(2.2f, 3.5f, -20.75f), new Vector3(.4f, 3, 3.5f), true, root);
-            Box("Courtyard Floor", new Vector3(0, 1.75f, -14), new Vector3(12, .5f, 10), true, root, .5f);
+            var courtyardFloor = Box("Courtyard Floor", new Vector3(0, 1.75f, -14), new Vector3(12, .5f, 10), true, root, .5f);
+            SetTint(courtyardFloor, new Color(.39f, .53f, .38f));
             Box("Courtyard South West Wall", new Vector3(-3.8f, 3.5f, CourtyardEntrance), new Vector3(4.4f, 3, .4f), true, root);
             Box("Courtyard South East Wall", new Vector3(3.8f, 3.5f, CourtyardEntrance), new Vector3(4.4f, 3, .4f), true, root);
             Box("West Wall", new Vector3(-6, 3.5f, -14), new Vector3(.4f, 3, 10), true, root);
@@ -308,6 +314,8 @@ namespace Signa
             Box("Window Ledge", new Vector3(5.45f, 3f, -15), new Vector3(.8f, .12f, 3.2f), false, root);
             Box("West Planter Marker", new Vector3(-4, 2.25f, -14), new Vector3(1.4f, .5f, 2.2f), false, root, .32f);
             Box("East Planter Marker", new Vector3(4, 2.25f, -12), new Vector3(1.4f, .5f, 2.2f), false, root, .32f);
+            var bench = Box("Log Bench Proxy", new Vector3(3.8f, 2.22f, -16.8f), new Vector3(2.1f, .44f, .45f), false, root);
+            SetTint(bench, new Color(.44f, .3f, .19f));
             Box("West Exit Wall", new Vector3(-3.8f, 3.5f, ExitPlane), new Vector3(4.4f, 3, .4f), true, root);
             Box("East Exit Wall", new Vector3(3.8f, 3.5f, ExitPlane), new Vector3(4.4f, 3, .4f), true, root);
             Box("Exit Header", new Vector3(0, 4.7f, ExitPlane), new Vector3(3.2f, .6f, .4f), true, root, .28f);
@@ -318,6 +326,7 @@ namespace Signa
             AddReference(root, "WestPlanterAnchor", new Vector3(-4, 2, -14), Quaternion.identity);
             AddReference(root, "EastPlanterAnchor", new Vector3(4, 2, -12), Quaternion.identity);
             AddReference(root, "GateAnchor", new Vector3(0, 2, ExitPlane), Quaternion.identity);
+            AddReference(root, "LogBenchAnchor", new Vector3(3.8f, 2, -16.8f), Quaternion.identity);
 
             var sign = new GameObject("Practice Exit Sign").AddComponent<TextMesh>();
             sign.transform.SetParent(root, false);
@@ -406,9 +415,14 @@ namespace Signa
             box.transform.SetPositionAndRotation(position, Quaternion.identity);
             box.transform.localScale = scale;
             box.GetComponent<Collider>().enabled = solid;
-            grayboxColor.SetColor("_Color", new Color(shade, shade, shade));
-            box.GetComponent<Renderer>().SetPropertyBlock(grayboxColor);
+            SetTint(box, new Color(shade, shade, shade));
             return box;
+        }
+
+        void SetTint(GameObject box, Color color)
+        {
+            grayboxColor.SetColor("_Color", color);
+            box.GetComponent<Renderer>().SetPropertyBlock(grayboxColor);
         }
 
         internal void MakeSign(string text, Vector3 position, Transform parent)
@@ -428,11 +442,15 @@ namespace Signa
             string message = CurrentStage switch
             {
                 Stage.StartRoom => RadioVisible
-                    ? "녹지 구조실 · 무전을 들으며 안뜰로 이동하세요."
+                    ? "녹지 구조실 · 무전을 들으며 이동하세요.   화면 [F10 / F11]"
                     : "녹지 구조실 · 안뜰에서 나갈 길을 살펴보세요.",
                 Stage.Courtyard => "안뜰 · 창가와 화분 살피기 [F]  /  둘러보기 [마우스 오른쪽 드래그]",
                 Stage.Approach => practiceResult ?? "안전 통로 · [E]를 누르고 놓아 경고 시점을 연습할 수 있습니다.",
-                Stage.FirstCrossing => "정지선이 청록색이면 [E]를 누르고 건너편 지붕을 보며 놓으세요.",
+                Stage.FirstCrossing when crossing.HasTransferred => "갈아타기 성공. 중계기 옥상 위에서 [E]를 놓으세요.",
+                Stage.FirstCrossing when crossing.State == DroneCrossing.LinkState.Released =>
+                    "관성으로 이동 중. 두 번째 드론이 범위에 들어오면 [E]를 새로 누르세요.",
+                Stage.FirstCrossing => "정지선에서 [E]로 연결하고 놓은 뒤, 옆에서 오는 드론으로 갈아타세요.",
+                Stage.Relay when !crossing.HasTransferred => "연습 착지 완료. [R]로 돌아가 두 번째 드론으로 갈아타세요.",
                 Stage.Relay when district.Unlocked => "잠금 해제. 중계기로 돌아가 [F]로 송신하세요.",
                 Stage.Relay when district.NearLatch => district.MissedLatch
                     ? "놓는 시점을 놓쳤습니다. [E]로 곧바로 다시 시도하세요."
