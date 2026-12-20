@@ -19,7 +19,7 @@ public static class G2Smoke
 
     public static void BuildWindows()
     {
-        string location = Path.Combine("Build", "SignaGraybox", "SIGNA.exe");
+        string location = Path.Combine("Build", "SignaCourtyard", "SIGNA.exe");
         Directory.CreateDirectory(Path.GetDirectoryName(location));
         BuildReport report = BuildPipeline.BuildPlayer(
             new[] { "Assets/Scenes/Main.unity" }, location,
@@ -69,7 +69,7 @@ public static class G2Smoke
 
         void WalkTo(Vector2 target)
         {
-            for (int i = 0; i < 200; i++)
+            for (int i = 0; i < 600; i++)
             {
                 Vector3 feet = crossing.FeetPosition;
                 Vector2 remaining = target - new Vector2(feet.x, feet.z);
@@ -79,15 +79,38 @@ public static class G2Smoke
             throw new InvalidOperationException($"Walking to {target} timed out at {crossing.FeetPosition}");
         }
 
-        Require(!route.CanMove && route.CurrentStage == GrayboxRoute.Stage.Radio,
-            "start in green zone with radio prompt");
+        Require(!route.CanLink && route.RadioVisible &&
+            route.CurrentStage == GrayboxRoute.Stage.StartRoom &&
+            crossing.FeetPosition == GrayboxRoute.StartSpawn,
+            $"spawn in separate safe start room with a radio prompt ({route.CurrentStage}, {crossing.FeetPosition})");
         Step(interact: true);
-        Require(route.CanMove, "radio acknowledgement enables movement");
+        Require(!route.RadioVisible && !route.CanLink, "radio acknowledgement leaves room safe");
+        WalkTo(new Vector2(0, -15));
+        Require(route.CurrentStage == GrayboxRoute.Stage.Courtyard && crossing.IsGrounded && !route.CanLink,
+            "walk from start room into the enclosed courtyard");
+        WalkTo(new Vector2(5.4f, -15));
+        for (int i = 0; i < 100; i++) Step(held: true, move: Vector2.right);
+        Require(crossing.FeetPosition.x < 6 && crossing.IsGrounded &&
+            crossing.State == DroneCrossing.LinkState.Ready && crossing.Progress == 0,
+            "courtyard wall blocks walking off while E cannot link");
+        WalkTo(new Vector2(3.5f, -10));
+        for (int i = 0; i < 70; i++) Step(move: Vector2.up);
+        Require(crossing.FeetPosition.z < -9 && crossing.IsGrounded,
+            "front wall keeps the courtyard enclosed beside the gate");
+        WalkTo(new Vector2(0, -10));
+        WalkTo(new Vector2(0, -7));
+        Require(route.CurrentStage == GrayboxRoute.Stage.Approach && crossing.IsGrounded && !route.CanLink,
+            "signed exit leads to a protected approach with links disabled");
+        WalkTo(new Vector2(0, -2));
+        Require(route.CurrentStage == GrayboxRoute.Stage.FirstCrossing && crossing.IsGrounded &&
+            route.CanLink, "reach the separate practice platform on foot");
 
         foreach (int holdSteps in new[] { 130, 150, 180 })
         {
             Step(retry: true);
-            Step();
+            Require(crossing.FeetPosition == GrayboxRoute.StartSpawn && !route.RadioVisible,
+                "retry before the relay returns to the start without repeating radio");
+            WalkTo(new Vector2(0, -2));
             Hold(holdSteps);
             var progressAtRelease = crossing.Progress;
             Release(105);
