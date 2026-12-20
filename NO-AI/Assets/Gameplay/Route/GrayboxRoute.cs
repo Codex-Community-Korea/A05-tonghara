@@ -41,7 +41,7 @@ namespace Signa
         public bool ServiceLatchOpen => district.Unlocked;
         public bool ServiceToolsReady => district.ToolsReady;
         public bool ServicePowerReady => district.PowerReady;
-        public const string DemoVersion = "FOREST R2 0.8";
+        public const string DemoVersion = "FOREST R2/R5 0.8";
 
         public Stage CurrentStage { get; private set; }
         public bool CanLink => CurrentStage is Stage.FirstCrossing or Stage.SecondCrossing or Stage.FinalCrossing;

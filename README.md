@@ -8,7 +8,7 @@
 
 ## 실행
 
-Unity Hub에서 이 저장소의 `NO-AI` 폴더를 Unity **6000.7.1f1**로 연다. `Assets/Scenes/Main.unity`를 열고 **Play**를 누른다. 카메라는 재생할 때 생성된다. Windows 공개 실행 파일은 `SIGNA-Forest-R2.exe`이며 첫 화면에 **FOREST R2 0.8**이 표시된다.
+Unity Hub에서 이 저장소의 `NO-AI` 폴더를 Unity **6000.7.1f1**로 연다. `Assets/Scenes/Main.unity`를 열고 **Play**를 누른다. 카메라는 재생할 때 생성된다. Windows 공개 실행 파일은 `SIGNA-Forest-R2.exe`이며 첫 화면에 **FOREST R2/R5 0.8**이 표시된다.
 
 - **마우스**로 시점을 돌린다. 에디터에서는 Game 창을 먼저 클릭한다. **Esc**로 커서를 풀고 다시 클릭하면 시점 조작을 재개한다.
 - **WASD** 이동 · **Space** 점프 · **E** 연결 또는 레버 조작 · **F** 조사 및 송신 · **T** 무전 다시 듣기 · **R** 재시도

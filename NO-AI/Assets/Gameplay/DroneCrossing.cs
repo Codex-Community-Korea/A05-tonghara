@@ -66,6 +66,8 @@ namespace Signa
             GameObject visualWorld = Instantiate(worldArt, transform);
             foreach (var previousCity in visualWorld.GetComponentsInChildren<Signa.Visual.CityVista>(true))
                 previousCity.enabled = false;
+            foreach (var previousAlley in visualWorld.GetComponentsInChildren<Signa.Visual.AlleyWalk>(true))
+                previousAlley.enabled = false;
             Instantiate(droneSkin, DroneAnchor, false);
             if (route && route.enabled)
                 handoff = new RooftopTransfer(transform, droneSkin);

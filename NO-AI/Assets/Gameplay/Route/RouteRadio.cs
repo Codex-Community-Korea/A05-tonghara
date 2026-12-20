@@ -7,7 +7,7 @@ namespace Signa
     public sealed class RouteRadio : MonoBehaviour
     {
         AudioSource voice;
-        AudioSource ambient, canopy, street, rush;
+        AudioSource ambient, canopy, leaves, street, rush;
         AudioSource breath;
         Transform audioRoot;
 
@@ -64,6 +64,7 @@ namespace Signa
                     {
                         case "AirWell": ambient = source; break;
                         case "Canopy": canopy = source; break;
+                        case "Leaves": leaves = source; break;
                         case "Ring": street = source; break;
                         case "Rush": rush = source; break;
                         case "Breath841": breath = source; break;
@@ -78,7 +79,9 @@ namespace Signa
             {
                 // R2's bed levels are authored by V7. Translate the blend to the new forest gate.
                 float streetGain = street.volume;
-                canopy.volume = streetGain / .82f * Mathf.Sqrt(1 - city) * gain;
+                float forestBed = streetGain / .94f * Mathf.Sqrt(1 - city) * gain;
+                canopy.volume = forestBed;
+                if (leaves) leaves.volume = forestBed * .42f;
                 street.volume = streetGain * Mathf.Sqrt(city) * gain;
             }
             if (ambient) ambient.volume *= (.24f + .76f * city) * gain;
