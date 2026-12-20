@@ -49,6 +49,9 @@ public static class G2Smoke
     {
         var route = UnityEngine.Object.FindAnyObjectByType<GrayboxRoute>();
         var crossing = route.GetComponent<DroneCrossing>();
+        var outline = crossing.GetComponentInChildren<LinkRangeOutline>();
+        outline.Refresh();
+        Require(!outline.IsVisible, "range outline hidden at the safe spawn");
         Transform rooftops = route.transform.Find("Graybox Rooftops");
         Collider[] visualColliders = rooftops.GetComponentsInChildren<Collider>(true);
         Require(visualColliders.Length > 0 && Array.TrueForAll(visualColliders, collider => !collider.enabled),
@@ -108,6 +111,8 @@ public static class G2Smoke
         WalkTo(new Vector2(0, -7));
         Require(route.CurrentStage == GrayboxRoute.Stage.Approach && crossing.IsGrounded && !route.CanLink,
             "signed exit leads to a protected approach with links disabled");
+        outline.Refresh();
+        Require(!outline.IsVisible, "range outline hidden in the protected approach");
         for (int i = 0; i < 132; i++) Step(held: true, move: Vector2.up);
         Require(route.CurrentStage == GrayboxRoute.Stage.FirstCrossing && crossing.IsGrounded &&
             crossing.IsInLinkRange && crossing.State == DroneCrossing.LinkState.Ready &&
@@ -115,10 +120,25 @@ public static class G2Smoke
         Step();
         Step(held: true);
         Require(crossing.State == DroneCrossing.LinkState.Linked, "fresh E connects at the stop line");
+        outline.Refresh();
+        Require(!outline.IsVisible, "range outline hidden during flight");
         Step(held: true, retry: true);
         for (int i = 0; i < 472; i++) Step(held: true, move: Vector2.up);
         Require(crossing.IsInLinkRange && crossing.State == DroneCrossing.LinkState.Ready &&
             crossing.MustReleaseLinkKey, "holding E through R and the walk back requires release");
+        outline.Refresh();
+        float height = crossing.DroneAnchor.position.y - (2 + crossing.StandingHandHeight);
+        float expectedRadius = Mathf.Sqrt(DroneCrossing.LinkReach * DroneCrossing.LinkReach - height * height);
+        Require(outline.IsVisible && Mathf.Abs(outline.HorizontalRadius - expectedRadius) < .001f,
+            "training outline projects the hand-to-anchor distance onto the roof");
+        Require(outline.GetComponent<Collider>() == null, "range outline has no collision");
+        Require(Array.TrueForAll(outline.GetComponent<MeshFilter>().sharedMesh.vertices, point =>
+            point.x >= -2.5f && point.x <= 2.5f && point.z >= -4.5f && point.z <= .5f),
+            "training outline is clipped to the roof bounds");
+        WalkTo(new Vector2(0, -2.35f));
+        Require(!crossing.IsInLinkRange, "standing just beyond the projected circle is out of range");
+        WalkTo(new Vector2(0, -1.95f));
+        Require(crossing.IsInLinkRange, "standing just inside the projected circle is in range");
 
         foreach (int holdSteps in new[] { 130, 150, 180 })
         {
