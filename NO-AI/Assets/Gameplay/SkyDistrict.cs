@@ -228,7 +228,7 @@ public sealed class SkyDistrict : MonoBehaviour {
         }
         return pick;
     }
-    bool hunting;
+    bool hunting, marketShot;
     Vector3 shotStart,shotEnd,focus;
     Quaternion shotRotation;
     float shotTime,shotFov;
@@ -237,7 +237,10 @@ public sealed class SkyDistrict : MonoBehaviour {
         shotTime+=dt;
         float u=Mathf.SmoothStep(0,1,Mathf.Clamp01((shotTime-2f)/5f));
         if(shotTime<=2f)return;
-        Vector3 offset=Vector3.Slerp(shotStart-focus,shotEnd-focus,u);
+        // Avoid bowing out through the trees as the camera rises. The
+        // market's canopies and foliage don't have gameplay colliders.
+        Vector3 offset=marketShot ? Vector3.Lerp(shotStart,shotEnd,u)-focus :
+            Vector3.Slerp(shotStart-focus,shotEnd-focus,u);
         offset=SafeOffset(offset);
         lens.nearClipPlane=.065f;
         lens.fieldOfView=Mathf.Lerp(shotFov,69,u);
@@ -264,6 +267,18 @@ public sealed class SkyDistrict : MonoBehaviour {
             var v=SafeOffset(Quaternion.Euler(0,angle,0)*back*10+Vector3.up*12);
             float score=v.magnitude-Mathf.Abs(angle)*.021f;
             if(score>high){best=v;high=score;}
+        }
+        Vector3 feet=game.FeetPosition;
+        marketShot=feet.y<2.8f && feet.x>=-4.6f && feet.x<=13.5f && feet.z>16 && feet.z<28.2f;
+        if(marketShot){
+            // Pull back along the street and bias towards its centre line.
+            // This preserves the shot's direction even on a turn at the gate.
+            bool north=feet.z>22;
+            var eye=focus+back*4.5f;
+            eye.x=north ? Mathf.Clamp(eye.x,-4.65f,-1.38f) : Mathf.Clamp(eye.x,-8.32f,5.44f);
+            eye.z=north ? Mathf.Clamp(eye.z,19.2f,27.9f) : Mathf.Clamp(eye.z,18.47f,20.55f);
+            eye.y=focus.y+8.45f;
+            best=SafeOffset(eye-focus);
         }
         shotEnd=focus+best;
         cable.enabled=false;
