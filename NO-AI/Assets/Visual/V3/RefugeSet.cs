@@ -1,0 +1,161 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Shot = Signa.Visual.RefugeArt.Shot;
+
+namespace Signa.Visual
+{
+    [DisallowMultipleComponent]
+    public sealed class RefugeSet : MonoBehaviour
+    {
+        readonly Dictionary<string,Transform> nodes = new();
+        readonly List<Mesh> meshes = new();
+        RefugeArt art;
+        Material paint;
+        Transform stage;
+        readonly Dictionary<string,Transform> origins = new();
+        DroneCrossing crossing;
+        GrayboxRoute route;
+        Shot shot;
+        float elapsed;
+        bool explicitSelection;
+        static readonly string[] anchors={"WindowAnchor","WestPlanterAnchor","EastPlanterAnchor","GateAnchor"};
+
+        // The route owns every decision. Explicit calls let V1 choose visual timing instead.
+        public void ShowOpening()=>Select(Shot.Opening);
+        public void ShowLaptop()=>Select(Shot.Laptop);
+        public void ShowLocked()=>Select(Shot.Locked);
+        public void HideAll()=>Select(Shot.Hidden);
+
+        void Start()
+        {
+            crossing=GetComponentInParent<DroneCrossing>();
+            if(!crossing) return;
+            route=crossing.GetComponent<GrayboxRoute>();
+            var courtyard=crossing.transform.Find("Graybox Courtyard");
+            if(!courtyard) return;
+            foreach(string key in anchors){
+                var origin=courtyard.Find(key);
+                if(!origin) return;
+                origins.Add(key,origin);
+            }
+            var notebook=crossing.transform.Find("Graybox Notebook");
+            if(notebook) origins.Add("Graybox Notebook",notebook);
+            if(!Build()) return;
+            stage.SetParent(transform,false);
+            stage.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
+            if(!explicitSelection) shot=Shot.Opening;
+            Present();
+        }
+        void Select(Shot next)
+        {
+            if(next==Shot.Locked && (!crossing || crossing.State!=DroneCrossing.LinkState.FinalLinked))return;
+            if((next==Shot.Opening || next==Shot.Laptop) && crossing && crossing.State==DroneCrossing.LinkState.FinalLinked)return;
+            explicitSelection=true;
+            if(next!=shot) elapsed=0;
+            shot=next;
+            if(stage) Present();
+        }
+        void LateUpdate()
+        {
+            if(!stage || !crossing) return;
+            if(!explicitSelection && route){
+                Shot next=crossing.State==DroneCrossing.LinkState.FinalLinked ? Shot.Locked :
+                    route.CurrentStage==GrayboxRoute.Stage.FinalCrossing ? Shot.Laptop : Shot.Opening;
+                if(next!=shot){ shot=next; elapsed=0; }
+            }
+            if(shot==Shot.Locked && crossing.State!=DroneCrossing.LinkState.FinalLinked) ShowOpening();
+            if(shot==Shot.Laptop && route && route.CurrentStage<GrayboxRoute.Stage.Notebook) ShowOpening();
+            if(shot==Shot.Hidden)return;
+            elapsed+=Time.deltaTime;
+            Present();
+        }
+        static Vector3 Position(System.Numerics.Vector3 v)=>new(v.X,v.Y,v.Z);
+        void Present()
+        {
+            if(shot==Shot.Hidden){
+                stage.gameObject.SetActive(false);
+                return;
+            }
+            bool final=crossing && crossing.State==DroneCrossing.LinkState.FinalLinked;
+            art.Pose(shot,elapsed,final,out float wave);
+            foreach(var pair in art.parts){
+                var part=pair.Value;
+                var node=nodes[pair.Key];
+                Transform origin=null;
+                bool visible=part.visible && (part.anchor==null ||
+                    (origins.TryGetValue(part.anchor,out origin) && origin));
+                if(node.gameObject.activeSelf!=visible) node.gameObject.SetActive(visible);
+                if(!visible)continue;
+                Vector3 p=Position(part.pivot);
+                Quaternion q=Quaternion.Euler(part.xAngle,0,0);
+                if(origin){
+                    Quaternion orientation=origin.rotation;
+                    if(part.anchor=="WindowAnchor") orientation*=Quaternion.Euler(0,180,0);
+                    if(part.anchor=="Graybox Notebook") p+=new Vector3(0,.721f,-1.74f);
+                    node.SetPositionAndRotation(origin.position+orientation*p,orientation*q);
+                } else node.SetPositionAndRotation(p,q);
+            }
+            paint.SetFloat("_Clock",Time.time);
+            paint.SetFloat("_Wave",wave);
+            paint.SetFloat("_Locked",shot==Shot.Locked && final?1:0);
+            if(!stage.gameObject.activeSelf) stage.gameObject.SetActive(true);
+        }
+        bool Build()
+        {
+            var shader=Resources.Load<Shader>("SignaRefuge");
+            if(!shader || !shader.isSupported){
+                Debug.LogWarning("RefugeSet requires Runtime/Resources/SignaRefuge.shader",this);
+                HideAll();
+                return false;
+            }
+            if(paint) Release();
+            paint=new Material(shader){name="Refuge | afternoon"};
+            stage=new GameObject("Refuge | set").transform;
+            stage.gameObject.SetActive(false);
+            art=new RefugeArt();
+            foreach(var pair in art.parts){
+                var part=pair.Value;
+                var node=new GameObject(pair.Key).transform;
+                node.SetParent(stage,false);
+                nodes.Add(pair.Key,node);
+                int count=part.vertices.Count;
+                var mesh=new Mesh{name=pair.Key,indexFormat=count>65535?IndexFormat.UInt32:IndexFormat.UInt16};
+                meshes.Add(mesh);
+                var points=new Vector3[count];
+                var colors=new Color32[count];
+                for(int i=0;i<count;i++){
+                    points[i]=Position(part.vertices[i]);
+                    uint c=part.colors[i];
+                    colors[i]=new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,(byte)(c>>24));
+                }
+                mesh.vertices=points;
+                mesh.colors32=colors;
+                mesh.SetTriangles(part.indices,0);
+                var bounds=mesh.bounds;
+                bounds.Expand(.48f);
+                mesh.bounds=bounds;
+                mesh.UploadMeshData(true);
+                part.FreeGeometry();
+                node.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+                var renderer=node.gameObject.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial=paint;
+                renderer.shadowCastingMode=ShadowCastingMode.Off;
+                renderer.receiveShadows=false;
+                renderer.lightProbeUsage=LightProbeUsage.Off;
+                renderer.reflectionProbeUsage=ReflectionProbeUsage.Off;
+            }
+            return true;
+        }
+        void OnDisable(){ if(stage) stage.gameObject.SetActive(false); }
+        void OnDestroy()=>Release();
+        void Release()
+        {
+            if(stage) Destroy(stage.gameObject);
+            if(paint) Destroy(paint);
+            foreach(var mesh in meshes) if(mesh) Destroy(mesh);
+            meshes.Clear(); nodes.Clear();
+            art=null;
+        }
+    }
+}

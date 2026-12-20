@@ -24,8 +24,62 @@ namespace Signa.Visual
             surface = new Material(shader) { name = "Vista | wet alloy" };
             district = new GameObject("City | V2");
             district.transform.SetParent(transform, false);
-            new VistaGeometry().Build(Install);
+            var geometry = new VistaGeometry();
+            geometry.Build(Install);
+            BindRoofs(geometry);
         }
+
+        readonly List<MeshRenderer> proxies = new List<MeshRenderer>();
+
+        void Cover(Transform part)
+        {
+            if (part && part.TryGetComponent(out MeshRenderer r) && !r.forceRenderingOff)
+            {
+                proxies.Add(r);
+                r.forceRenderingOff = true;
+            }
+        }
+
+        void BindRoofs(VistaGeometry geometry)
+        {
+            Transform owner = transform.parent;
+            if (!owner) return;
+            Transform roofs = owner.Find("Graybox Rooftops");
+            string[] names = { "Training", "Relay", "Records" };
+            string[] decks = { "Departure", "Landing", "Graybox Second Landing" };
+            var roots = gameObject.scene.GetRootGameObjects();
+            V[] sites = new V[3];
+            for(int i=0;i<3;i++)
+            {
+                string key=names[i];
+                Transform anchor = roofs ? roofs.Find(key+" Building/"+key+"RoofArtAnchor") : null;
+                if(anchor) sites[i]=transform.InverseTransformPoint(anchor.position);
+                else
+                {
+                    Transform pad=owner.Find(decks[i]);
+                    if(!pad)
+                        foreach(GameObject root in roots)
+                            if(root.name==decks[i]) { pad=root.transform; break; }
+                    if(!pad) return;
+                    sites[i]=transform.InverseTransformPoint(pad.TransformPoint(YTop));
+                }
+            }
+            geometry.Blocks(sites, Install, roofs != null);
+            Cover(owner.Find("Distant City Landmark"));
+            if(!roofs) return;
+            foreach(Transform child in roofs)
+                if(child.name=="Street Below" || child.name=="Alley Stripe") Cover(child);
+            foreach(string key in names)
+            {
+                Transform body=roofs.Find(key+" Building");
+                if(!body) continue;
+                foreach(Transform part in body)
+                    if(part.name==key+" Body" || part.name==key+" Roof Edge" ||
+                       part.name==key+" Roof Deck" || part.name=="Facade Window Band" ||
+                       part.name=="Side Window Band") Cover(part);
+            }
+        }
+        static readonly V YTop = new V(0,.5f,0);
 
         void Install(string label, VistaGeometry data)
         {
@@ -47,8 +101,8 @@ namespace Signa.Visual
             renderer.receiveShadows = false;
         }
 
-        void OnDisable() { if (district) district.SetActive(false); }
-        void OnEnable() { if (district) district.SetActive(true); }
+        void OnDisable() { if (district) district.SetActive(false); foreach(var r in proxies) if(r) r.forceRenderingOff=false; }
+        void OnEnable() { if (district) district.SetActive(true); foreach(var r in proxies) if(r) r.forceRenderingOff=true; }
         void OnDestroy()
         {
             if (district) Destroy(district);
@@ -58,7 +112,7 @@ namespace Signa.Visual
     }
 
     // Face splits preserve hard edges. Alpha encodes lamp strength, never transparency.
-    internal sealed class VistaGeometry
+    internal sealed partial class VistaGeometry
     {
         internal readonly List<V> points = new List<V>();
         internal readonly List<Color32> paint = new List<Color32>();
@@ -151,6 +205,8 @@ namespace Signa.Visual
             Arc(.01f,3.45f,-3.7f,2.6f,Ink,12);
             Arc(2.95f,3.34f,-3.8f,.2f,Iron,12);
             Box(hub-Z*3.89f,.29f,6.85f,.24f,Gold);
+            Arc(.94f,1.58f,-4.03f,.32f,Stone,24);
+            Arc(.015f,1.08f,-4.15f,.25f,Gold,32);
             for(int s=-1;s<=1;s+=2)
             {
                 Box(hub+new V(s*39,0,2),18,2.6f,4,Joint);
