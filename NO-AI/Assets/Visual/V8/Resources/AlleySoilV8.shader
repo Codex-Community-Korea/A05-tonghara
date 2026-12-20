@@ -58,6 +58,15 @@ Shader "Signa/V8/AlleySoil" {
        float warp=noise2(q*1.65)+.38*noise2(q*7.6)-.69;
        float grit=noise2(q*42);
        float road=smoothstep(-12,-7.6,p.z+warp*2.4+abs(p.x)*.35);
+       if(_WestGlade>.5){
+         float drift=abs(q.x+3.42+.12*sin(q.y*3.6));
+         float scuff=noise2(q*float2(6.3,1.7))+.31*grit;
+         float endLine=16.06+1.14*saturate(drift)+warp*.73+.52*(scuff-.65);
+         clip(min(17.81,endLine)-q.y);
+         road=smoothstep(13.58,16.95,q.y+warp*1.41-drift*.62);
+         float3 earth=lerp(float3(.29,.252,.185),float3(.492,.407,.306),saturate(1.19-drift+.23*warp));
+         c=lerp(c,earth*(.71+.29*scuff+.18*grit),smoothstep(8.9,13.7,q.y));
+       }
        float3 tar=float3(.235,.275,.294)+.088*warp+.044*(grit-.5);
        c=lerp(c*(.88+warp*.24),tar,road);
        float2 joints=abs(frac((q+warp*.036)*float2(.54,.44)+float2(.5,.12))-.5);
@@ -78,6 +87,12 @@ Shader "Signa/V8/AlleySoil" {
        float turn=min(abs(q.y-8),abs(q.y-13));
        float branch=(1-smoothstep(.21,.97,turn+warp*.22))*(1-smoothstep(-4.55,-3.07,q.x));
        c=lerp(c,float3(.49,.403,.303)*(.8+grit*.21+warp*.15),_WestGlade*branch);
+       // Broken shade tapers away before the open street.
+       float veil=_WestGlade*(1-smoothstep(12.3,15.63,q.y));
+       float leafLight=noise2(q*1.1+float2(.032*_Time.y,0));
+       float sunPatch=smoothstep(.55,.73,leafLight+.23*warp);
+       c*=1+veil*(.24*sunPatch-.065);
+       c+=veil*sunPatch*float3(.041,.043,.019);
 
      }
      #ifndef UNITY_COLORSPACE_GAMMA

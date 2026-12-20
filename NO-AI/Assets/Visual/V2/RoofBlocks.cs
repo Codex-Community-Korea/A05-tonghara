@@ -25,8 +25,7 @@ namespace Signa.Visual
             float length=type==0?1.37f:type==1?1.06f:1.8f;
             float height=type==0?.77f:type==1?.61f:.91f;
             V r=a-X*(sx*.06f)-Z*(sz*.34f);
-            for(int k=0;k<=2;k++)
-                Box(r-Z*(sz*length*k*.5f)+Y*(height*.5f),.058f,height,.058f,Joint);
+            RailFooting(r,sx,sz,length,height,accent);
             Box(r-Z*(sz*length*.5f)+Y*height,.064f,.064f,length+.09f,Zinc);
             Box(r-Z*(sz*length*.5f)+Y*(height*.47f),.034f,.036f,length,Iron);
             Box(r+Y*(height-.07f),.073f,.11f,.075f,accent);
@@ -140,8 +139,7 @@ namespace Signa.Visual
                     Box(q+new V(.235f,.35f,j*.29f),.026f,.55f,.241f,Moss);
                     Box(q+new V(.255f,.54f,j*.29f),.02f,.041f,.14f,Pearl);
                 }
-                Box(q+Y*1.28f,.061f,1.23f,.061f,Zinc);
-                Box(q+Y*1.92f,.085f,.12f,.085f,Gold);
+                RelayHousing(q);
             }
             else
             {
@@ -154,7 +152,8 @@ namespace Signa.Visual
                     for(int k=0;k<7;k++) Box(m+new V(-.26f,.12f+k*.075f,0),.045f,.041f,.39f,Joint);
                 }
             }
-            Plant(p,type,w);
+            // The relay louvers must move with the shifted cabinet. Keep the stair throat clear.
+            if(type!=1) Plant(p,type,w);
             if(type!=0 && sign)
             {
                 float x=type==1?-1.65f:1.9f;

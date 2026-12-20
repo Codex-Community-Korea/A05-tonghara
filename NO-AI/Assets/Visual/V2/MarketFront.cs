@@ -11,6 +11,8 @@ namespace Signa.Visual
         readonly List<MeshRenderer> marketProxies=new List<MeshRenderer>();
         readonly List<Mesh> marketMeshes=new List<Mesh>();
         GameObject marketRoot;
+        Transform alleyWord;
+        V alleyOriginal,alleyMount;
 
         void DressMarket(Transform street)
         {
@@ -26,6 +28,11 @@ namespace Signa.Visual
                 bool cover=false;
                 switch(id)
                 {
+                    case "Cross-street light paint": case "Intersection crossing stripe":
+                        // Keep G2's crosswalk in place but reduce contrast at the closed road.
+                        g.WornCrossing(p,size,id=="Intersection crossing stripe");
+                        cover=true;
+                        break;
                     case "Market left block": case "Market right block":
                         g.MarketHouse(p,size,item==west,street.Find("East arcade")!=null);
                         break;
@@ -33,15 +40,23 @@ namespace Signa.Visual
                     case "Alley service ramp": case "Service stair upper":
                         // Recover the two top endpoints of G2's oriented collision slab.
                         V centre=p+item.up*(size.y*.5f),half=item.forward*((size.z-.04f)*.5f);
-                        g.IronFlight(centre-half,centre+half,size.x,id=="Exterior steel stair lower");
+                        bool lower=id=="Exterior steel stair lower";
+                        g.IronFlight(centre-half,centre+half,size.x,lower,lower || id=="Exterior steel stair upper");
+                        if(lower) g.MarketApproach(centre-half);
                         cover=true;
                         break;
                     case "Exterior stair turning landing": case "Exterior stair roof threshold":
                     case "Alley turning landing": case "Service roof threshold":
-                        g.IronLanding(p,size);
+                        g.IronLanding(p,size,id=="Alley turning landing");
+                        if(id=="Exterior stair turning landing" && !street.Find("Outer landing curb"))
+                            g.TurningEdge(p,size);
                         cover=true;
                         break;
-                    case "Market apron": case "Service alley floor":
+                    case "Outer landing curb": case "Service landing curb":
+                        g.StairGuard(p,size,id=="Outer landing curb");
+                        cover=true;
+                        break;
+                    case "Market apron": case "Service alley floor": case "Covered loading bay":
                         g.UnderDeck(p,size);
                         break;
                     case "Exterior stair treads": case "Market awning":
@@ -53,9 +68,18 @@ namespace Signa.Visual
                         g.YardFence(p,size);
                         cover=true;
                         break;
-                    case "STAIRS": case "SERVICE ALLEY":
-                        // Keep the live G2 word and its position. Only add a physical bracket.
-                        g.SignBracket(p,id=="STAIRS");
+                    case "STAIRS":
+                        g.SignBracket(p,true);
+                        break;
+                    case "SERVICE ALLEY":
+                        // No overhead beam in the return camera. Anchor the original word
+                        // to the shop lintel and restore its exact pose on disable.
+                        alleyWord=item;
+                        alleyOriginal=item.position;
+                        alleyMount=VistaGeometry.AlleyMount(east.position,east.localScale);
+                        if(item.TryGetComponent(out TextMesh word))
+                            labels.Add((word,word.characterSize,.65f));
+                        g.SignBracket(alleyMount,false);
                         break;
                 }
                 if(cover && item.TryGetComponent(out MeshRenderer r) && !r.forceRenderingOff && r.enabled)
@@ -66,6 +90,8 @@ namespace Signa.Visual
             foreach(Transform item in street)
                 if(g.PromenadeBay(item.name,item.position,item.localScale) && g.points.Count>16000)
                     UploadMarket(g);
+            UploadMarket(g);
+            g.ServiceSpans(CityLayout.Training, CityLayout.FirstRoof, CityLayout.Records);
             UploadMarket(g);
         }
 
@@ -90,6 +116,7 @@ namespace Signa.Visual
 
         void ShowMarket(bool show)
         {
+            if(alleyWord) alleyWord.position=show?alleyMount:alleyOriginal;
             if(marketRoot) marketRoot.SetActive(show);
             foreach(var r in marketProxies) if(r) r.forceRenderingOff=show;
         }
@@ -162,6 +189,7 @@ namespace Signa.Visual
             }
             Box(p+Y*h,size.x+.26f,.136f,size.z+.28f,ShopBlack);
             Box(p+Y*(h+.078f),size.x+.36f,.032f,size.z+.39f,Zinc);
+            MarketReturn(p,w,d,h,west);
             V front=p-Z*d;
             V outward=west?-X:X;
             V flank=p+outward*w;
@@ -422,25 +450,30 @@ namespace Signa.Visual
             Box(c+Y*.938f-Z*.204f,.568f,.031f,.076f,WarmGlass);
         }
 
+        internal static V AlleyMount(V block,V size) =>
+            block+new V(-.145f,3.151f-size.y*.5f,-size.z*.5f-.361f);
+
         internal void SignBracket(V position,bool first)
         {
-            float width=first?1.32f:2.43f;
-            Box(position+Z*.043f,width,.433f,.065f,ShopBlack);
-            Box(position+Y*.215f+Z*.036f,width+.048f,.036f,.092f,Zinc);
-            Box(position-Y*.192f+Z*.008f,width-.085f,.018f,.012f,Ochre);
-            if(!first)
+            float width=first?1.32f:1.985f;
+            V p=first?position:position+X*.145f;
+            Box(p+Z*.043f,width,.433f,.065f,ShopBlack);
+            Box(p+Y*.215f+Z*.036f,width+.048f,.036f,.092f,Zinc);
+            Box(p-Y*.192f+Z*.008f,width-.085f,.018f,.012f,first?BrassPaint:Slate);
+            if(first) return;
+            for(int s=-1;s<=1;s+=2)
             {
-                // Side entry remains fully open below the existing route plaque.
-                Box(position-X*.06f+Y*.336f+Z*.103f,2.76f,.105f,.115f,Joint);
-                for(int s=-1;s<=1;s+=2)
-                    Box(position+X*(s*.975f)+Y*.265f+Z*.091f,.04f,.215f,.044f,Zinc);
-                MarketBeam(position+new V(-1.29f,1.02f,.095f),position+new V(-.28f,.34f,.095f),Z,.064f,.061f,Iron);
-                Box(position+new V(-1.25f,.52f,.185f),.18f,1.115f,.334f,Iron);
-                Box(position+new V(0,.241f,-.025f),.58f,.029f,.083f,WarmGlass);
+                V foot=p+X*(s*.763f);
+                Box(foot+Z*.217f,.067f,.086f,.31f,Iron);
+                Box(foot+Z*.353f,.119f,.306f,.044f,Joint);
+                MarketBeam(foot-Y*.145f+Z*.069f,foot+Z*.34f,Y,.033f,.044f,Iron);
+                MarketBeam(p+X*.908f,p+X*.809f+Y*(s*.085f),Z,.018f,.036f,Putty);
             }
+            Box(p+X*.792f,.232f,.035f,.019f,Putty);
+            Box(p+Y*.21f-Z*.018f,.62f,.017f,.028f,Slate);
         }
 
-        internal void IronFlight(V low,V high,float width,bool lower)
+        internal void IronFlight(V low,V high,float width,bool lower,bool principal)
         {
             V run=high-low;
             V n=new V(run.x,0,run.z).normalized;
@@ -457,15 +490,17 @@ namespace Signa.Visual
                 V toe=mid-along*.5f;
                 MarketBeam(toe-Y*.031f,mid+along*.5f-Y*.031f,u,width,.054f,0x4a595d);
                 Panel(toe-Y*(rise*.29f)+n*.012f,n,width-.074f,rise*.49f,.024f,Joint);
-                Panel(toe-Y*.002f+n*.021f,n,width,.009f,.042f,j%4==0?0xb28a52:Zinc);
+                Panel(toe-Y*.002f+n*.021f,n,width,.009f,.042f,principal?Zinc:Slate);
                 for(int k=0;k<3;k++)
                     Panel(mid+along*((k-1)*.213f),n,width-.11f,.006f,.011f,Grout);
                 for(int s=-1;s<=1;s+=2)
                 {
                     V corner=mid+u*(s*(width*.5f-.095f));
-                    MarketBeam(corner-along*.334f,corner+along*.334f,u,.103f,.008f,j%4==0?WarmGlass:Iron);
+                    MarketBeam(corner-along*.334f,corner+along*.334f,u,.103f,.008f,
+                        principal && j%5==1 ? BrassPaint : Iron);
                 }
             }
+            if(principal) WornFlight(low,pitch,width,steps,n,u);
             int intervals=(steps+4)/5;
             for(int side=-1;side<=1;side+=2)
             {
@@ -474,15 +509,20 @@ namespace Signa.Visual
                 MarketBeam(low+rim-Y*.305f,high+rim-Y*.305f,u,.132f,.027f,Iron);
                 // The turning path and the ground-level cut-through share the east end.
                 if(lower && side<0) continue;
+                if(principal && !lower && width>3)
+                {
+                    WallGrip(low,pitch,steps,u,side,width);
+                    continue;
+                }
                 V a=low+rim+pitch*(lower?2:1), b=high+rim-pitch*(lower?4:1);
                 for(int j=0;j<=intervals;j++)
                 {
                     V q=a+(b-a)*((float)j/intervals);
                     Box(q+Y*.343f,.052f,.957f,.052f,Iron);
                     Box(q+Y*.112f,.078f,.257f,.078f,Grout);
-                    Box(q+Y*.78f,.07f,.066f,.07f,j==0?BeaconCore:Ochre);
+                    Box(q+Y*.78f,.07f,.066f,.07f,principal?(j==0?WarmGlass:BrassPaint):Iron);
                 }
-                MarketBeam(a+Y*.815f,b+Y*.815f,u,.066f,.063f,0x976d45);
+                MarketBeam(a+Y*.815f,b+Y*.815f,u,.066f,.063f,principal?0xbb8034:0x655d50);
                 MarketBeam(a+Y*.385f,b+Y*.385f,u,.029f,.031f,Iron);
             }
             // Recessed cross ties keep the space under the landing passable.
@@ -490,7 +530,7 @@ namespace Signa.Visual
                 Panel(low+pitch*j-Y*.231f,n,width-.04f,.108f,.116f,Iron);
         }
 
-        internal void IronLanding(V centre,V size)
+        internal void IronLanding(V centre,V size,bool overVoid=false)
         {
             Box(centre,size.x,size.y,size.z,Joint);
             V top=centre+Y*(size.y*.5f);
@@ -503,8 +543,20 @@ namespace Signa.Visual
                 Box(centre+X*(s*size.x*.5f),.042f,size.y-.064f,size.z,Iron);
                 Box(top+X*(s*(size.x*.5f-.053f)),.043f,.012f,size.z-.092f,Ochre);
             }
-            // Only support outside corners. Never put a post across the service alley.
-            if(centre.y<4)
+            // The service turn is suspended beyond the street. Its pier continues
+            // to the same depth as the rooftop towers. The market turn rests on paving.
+            if(overVoid)
+            {
+                V head=centre+X*(size.x*.5f-.261f)-Y*(size.y*.5f+.097f);
+                Box(head,.51f,.214f,size.z- .063f,Joint);
+                Box(head-Y*.158f,.433f,.137f,size.z-.074f,Slate);
+                Box(head-Y*21.08f,.407f,41.82f,.429f,Iron);
+                for(int j=0;j<7;j++)
+                    Box(head-Y*(.544f+3.68f*j),.537f,.159f,.564f,Joint);
+                MarketBeam(head-Y*2.07f,head-X*(size.x-.68f),Z,.159f,.198f,Grout);
+                Box(centre-Y*(size.y*.5f+.073f),size.x-.086f,.146f,.206f,Iron);
+            }
+            else if(centre.y<4)
             {
                 V corner=centre+new V(size.x*.5f-.075f,0,size.z*.5f-.075f);
                 Box(corner-Y*(centre.y*.5f),.128f,centre.y,.128f,Iron);

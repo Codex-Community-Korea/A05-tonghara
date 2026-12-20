@@ -51,6 +51,7 @@ namespace Signa.Visual
 
         public void Dispose()
         {
+            lastRadio=null;
             if (shade) UnityEngine.Object.Destroy(shade);
             if (font) UnityEngine.Object.Destroy(font);
             shade = null;
@@ -70,7 +71,7 @@ namespace Signa.Visual
 
         void Scrim(Rect box,bool corner)
         {
-            GUI.color = new Color(.018f,.048f,.065f,corner ? .76f : .84f);
+            GUI.color = new Color(.018f,.048f,.065f,corner ? .70f : .75f);
             GUI.DrawTextureWithTexCoords(box,shade,corner ? new Rect(.5f,0,.5f,.5f) : new Rect(0,0,1,1));
         }
 
@@ -121,6 +122,96 @@ namespace Signa.Visual
             GUI.Label(box,content,type);
         }
 
+        static readonly string[] Keys = { "WASD","Shift","마우스","Space","E","F","R","T","H" };
+        static readonly string[] Verbs = { "이동","달리기","시점","점프","연결·놓기","조사","재시도","무전","도움말" };
+        readonly float[] capWidths = new float[9], columns = new float[3];
+        float headerBottom;
+
+        static Rect View()
+        {
+            Rect r = Screen.safeArea;
+            if (r.width<1 || r.height<1) r = new Rect(0,0,Screen.width,Screen.height);
+            r.y = Screen.height-r.yMax;
+            return r;
+        }
+
+        void Layout(Rect safe)
+        {
+            scale = Mathf.Clamp(Mathf.Min(safe.width/1440f,safe.height/810f),.71f,3.6f);
+        }
+
+        // Caller owns visibility, input and fade timing. No controls consume pointer events.
+        public void DrawControls(float opacity)
+        {
+            if (!(opacity>0) || Event.current == null || Event.current.type!=EventType.Repaint) return;
+            Rect safe = View();
+            if (safe.width<260 || safe.height<220) return;
+            Prepare();
+            Layout(safe);
+            float alpha = Mathf.Clamp01(opacity);
+            Color tint=GUI.color, ink=GUI.contentColor, bg=GUI.backgroundColor;
+            bool enabled=GUI.enabled;
+            try
+            {
+                GUI.enabled=true;
+                GUI.contentColor=GUI.backgroundColor=Color.white;
+                float pad=Px(safe.height<540 ? 17 : 28);
+                bool stacked=safe.width<2*Px(410)+2*pad;
+                float budget=stacked ? safe.width-2*pad : Mathf.Min(Px(390),safe.width*.43f);
+                int size=Px(16), gap=Px(17), inset=Px(7);
+                float total;
+                do
+                {
+                    Array.Clear(columns,0,3);
+                    for (int i=0;i<Keys.Length;i++)
+                    {
+                        int col=i%3;
+                        capWidths[i]=Mathf.Max(Px(22),Width(Keys[i],size-1,true)+Px(11));
+                        columns[col]=Mathf.Max(columns[col],capWidths[i]+inset+Width(Verbs[i],size));
+                    }
+                    total=columns[0]+columns[1]+columns[2]+2*gap;
+                    if (total<=budget || size<=9) break;
+                    size--;
+                } while (true);
+                float x=stacked ? safe.x+pad : safe.x+safe.width-pad-total;
+                float y=stacked ? Mathf.Max(headerBottom+Px(12),safe.y+pad) : safe.y+pad;
+                float pitch=Px(30), h=Px(23);
+                float width=total+Px(10);
+                GUI.color=new Color(.016f,.041f,.055f,.76f*alpha);
+                if (stacked)
+                    GUI.DrawTextureWithTexCoords(new Rect(x+total*.5f-width*.72f,y-pitch,1.44f*width,4.8f*pitch),shade,new Rect(0,0,1,1));
+                else
+                {
+                    // Limit the left feather so short windows retain goal contrast.
+                    float fade=Mathf.Max(1,Mathf.Min(Px(48),x-safe.x));
+                    float extent=y+pitch*4.6f;
+                    GUI.DrawTextureWithTexCoords(new Rect(x-fade,0,fade,extent),shade,new Rect(0,0,.16f,.5f));
+                    GUI.DrawTextureWithTexCoords(new Rect(x,0,total+pad,extent),shade,new Rect(.16f,0,.34f,.5f));
+                }
+                for (int i=0;i<Keys.Length;i++)
+                {
+                    int col=i%3;
+                    float left=x+(col>0?columns[0]+gap:0)+(col>1?columns[1]+gap:0);
+                    float top=y+pitch*(i/3);
+                    float w=capWidths[i];
+                    Color cap=i==8 ? Amber : Paper;
+                    cap.a=.95f*alpha;
+                    Fill(left,top,w,h,cap);
+                    Color dark=Ink, light=Paper;
+                    dark.a=light.a=alpha;
+                    Text(new Rect(left,top,w,h),Keys[i],size-1,dark,true,true,false,false);
+                    Text(new Rect(left+w+inset,top,columns[col]-w-inset,h),Verbs[i],size,light,false,false,false,false);
+                }
+            }
+            finally
+            {
+                GUI.color=tint;
+                GUI.contentColor=ink;
+                GUI.backgroundColor=bg;
+                GUI.enabled=enabled;
+            }
+        }
+
         public void Draw(string area,string goal,string key,string action,string radio,
                          string notice,float progress,bool danger,bool latch)
         {
@@ -134,11 +225,10 @@ namespace Signa.Visual
             {
                 GUI.enabled = true;
                 GUI.color = GUI.contentColor = GUI.backgroundColor = Color.white;
-                Rect safe = Screen.safeArea;
-                if (safe.width<1 || safe.height<1) safe = new Rect(0,0,Screen.width,Screen.height);
-                safe.y = Screen.height-safe.yMax;
-                scale = Mathf.Clamp(Mathf.Min(safe.width/1440f,safe.height/810f),.71f,3.6f);
-                float pad = Px(safe.height<540 ? 17 : 32);
+                Rect safe = View();
+                Layout(safe);
+                headerBottom=safe.y;
+                float pad = Px(safe.height<540 ? 17 : 28);
                 float width = safe.width-2*pad;
                 if (width<80) return;
                 Header(safe.x+pad,safe.y+pad,width,area,goal,key,action,notice,progress,danger,latch);
@@ -159,7 +249,8 @@ namespace Signa.Visual
             bool hint = Has(key) || Has(action);
             bool meter = progress>=0;
             if (!Has(area) && !Has(goal) && !hint && !Has(notice) && !meter) return;
-            float limit = Mathf.Min(width,Px(760));
+            float limit = Mathf.Min(width,Px(675));
+            if (width>=2*Px(410)) limit=Mathf.Min(limit,width-Px(395));
             int title = Fit(goal,Px(25),Px(17),limit,true);
             int small = Fit(area,Px(16),Px(13),limit-Px(19),true);
             int cap = Fit(key,Px(17),Px(12),Has(action) ? limit*.44f : limit-Px(22),true);
@@ -177,7 +268,8 @@ namespace Signa.Visual
             if (meter) length = Mathf.Max(length,bar);
             length = Mathf.Clamp(length,Px(176),limit);
             float high = (Has(area)?Px(26):0)+gh+(hint?hh+Px(9):0)+(meter?Px(29):0)+(nh>0?nh+Px(10):0);
-            Scrim(new Rect(0,0,(x+length+Px(6))*1.34f,(y+high+Px(3))*1.55f),true);
+            headerBottom=y+high;
+            Scrim(new Rect(0,0,(x+length+Px(5))*1.27f,(y+high+Px(2))*1.46f),true);
             if (Has(area))
             {
                 Fill(x,y+Px(7),Px(11),Px(4),Amber);
@@ -228,31 +320,82 @@ namespace Signa.Visual
             Fill(cursor-Px(1.5f),y-Px(4),Px(3),h+Px(8),Paper);
         }
 
+        string lastRadio;
+        float lastLimit, captionWidth;
+        int lastSize, captionSize;
+        string[] lines = Array.Empty<string>();
+
+        // Keep Korean words intact. Prefer sentence boundaries, then balance
+        // the remaining lines. The measured layout is reused during playback.
+        void BreakCaption(string line,int size,float limit)
+        {
+            if (lastRadio==line && lastSize==size && lastLimit==limit) return;
+            lastRadio=line;
+            lastSize=size;
+            lastLimit=limit;
+            if (line.StartsWith("무전 · ",StringComparison.Ordinal)) line=line.Substring(5);
+            string[] words=line.Split((char[])null,StringSplitOptions.RemoveEmptyEntries);
+            captionSize=size;
+            foreach (string word in words)
+                captionSize=Fit(word,captionSize,1,limit,false);
+            int n=words.Length;
+            var cost=new float[n+1];
+            var next=new int[n];
+            for (int i=n-1;i>=0;i--)
+            {
+                cost[i]=float.PositiveInfinity;
+                for (int j=i;j<n;j++)
+                {
+                    string part=string.Join(" ",words,i,j-i+1);
+                    float width=Width(part,captionSize);
+                    if (width>limit && j>i) break;
+                    float space=1-width/limit;
+                    bool end=".?!…".IndexOf(part[part.Length-1])>=0;
+                    float penalty=1+space*space+(end || j==n-1 ? 0 : .085f);
+                    if (j==i && n>1) penalty+=.12f;
+                    float score=penalty+cost[j+1];
+                    if (score>=cost[i]) continue;
+                    cost[i]=score;
+                    next[i]=j+1;
+                }
+            }
+            int count=0;
+            for (int i=0;i<n;i=next[i]) count++;
+            lines=new string[count];
+            captionWidth=0;
+            int index=0;
+            for (int i=0;i<n;i=next[i])
+            {
+                string part=string.Join(" ",words,i,next[i]-i);
+                captionWidth=Mathf.Max(captionWidth,Width(part,captionSize));
+                lines[index++]=part;
+            }
+        }
+
         void Subtitle(Rect safe,string line,float pad)
         {
-            if (line.StartsWith("무전 · ",StringComparison.Ordinal)) line = line.Substring(5);
-            if (!Has(line)) return;
-            int size = Px(22);
-            float mid = safe.center.x;
-            float w = Mathf.Min(safe.width-2*pad,Px(900));
-            float natural = Width(line,size);
-            if (natural>w && natural<1.8f*w) w = Mathf.Min(w,natural*.56f);
-            float h = Height(line,size,w);
-            float bottom = safe.yMax-pad;
-            float label = Px(25);
-            float top = bottom-h-label;
-            float span = Mathf.Max(Px(184),Mathf.Min(w,natural)+Px(20));
-            float sw = span*1.44f, sh = (h+label+Px(7))*1.75f;
+            float mid=safe.center.x;
+            float w=Mathf.Min(safe.width-2*pad,Px(854));
+            BreakCaption(line,Px(22),w-Px(8));
+            if (lines.Length==0) return;
+            float pitch=Mathf.Ceil(captionSize*1.36f);
+            float h=lines.Length*pitch;
+            float bottom=safe.yMax-pad;
+            float label=Px(24);
+            float top=bottom-h-label;
+            float span=Mathf.Max(Px(184),Mathf.Min(w,captionWidth)+Px(24));
+            float sw=span*1.39f, sh=(h+label+Px(5))*1.64f;
             Scrim(new Rect(mid-sw*.5f,(top+bottom-sh)*.5f,sw,sh),false);
-            float tag = Width("무전",Px(16),true);
-            float start = mid-(tag+Px(35))*.5f;
+            float tag=Width("무전",Px(16),true);
+            float start=mid-(tag+Px(35))*.5f;
             for (int n=0;n<Wave.Length;n++)
             {
-                float height = Px(Wave[n]);
+                float height=Px(Wave[n]);
                 Fill(start+Px(4)*n,top+(label-height)*.5f,Px(2),height,Amber);
             }
             Text(new Rect(start+Px(35),top,tag,label),"무전",Px(16),Amber,true);
-            Text(new Rect(mid-w*.5f,bottom-h,w,h),line,size,Paper,false,true,true);
+            for (int n=0;n<lines.Length;n++)
+                Text(new Rect(mid-w*.5f,bottom-h+pitch*n,w,pitch),lines[n],captionSize,Paper,false,true);
         }
     }
 }

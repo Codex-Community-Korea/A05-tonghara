@@ -14,7 +14,9 @@ namespace Signa.Visual
             internal readonly List<uint> colors = new();
             internal readonly List<int> indices = new();
             internal V pivot;
-            internal float xAngle;
+            internal float xAngle, yAngle;
+            internal V scale=V.One;
+            internal bool glass;
             internal string anchor;
             internal bool visible = true;
             internal void FreeGeometry()
@@ -114,7 +116,7 @@ namespace Signa.Visual
             Rod(p+Y*size,p+Y*(size*1.02f),.5f*size,0x392f25,14);
             Plant(p+Y*size,1.68f*size,23);
         }
-        static readonly Dictionary<char,string> font=new()
+        readonly Dictionary<char,string> font=new()
         {
             ['E']="111111101001101001", ['X']="110011001100110011",
             ['I']="100001111111100001", ['T']="000001111111000001",

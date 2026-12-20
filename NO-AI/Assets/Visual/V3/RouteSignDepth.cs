@@ -45,12 +45,12 @@ namespace Signa.Visual
                     else if (item.name == "SERVICE ALLEY")
                     {
                         // MarketFront.SignBracket is 2.43 m wide. Keep full letter
-                        // height and clear the metal end caps with a 5 cm inset.
+                        // height. Leave room for the post on oblique approaches.
                         float span = item.GetComponent<MeshRenderer>().localBounds.size.x * Mathf.Abs(item.lossyScale.x);
-                        if (span <= 2.33f) continue;
+                        if (span <= 2.066f) continue;
                         alley = item;
                         alleyScale = item.localScale;
-                        alley.localScale = new Vector3(alleyScale.x * (2.33f/span),alleyScale.y,alleyScale.z);
+                        alley.localScale = new Vector3(alleyScale.x * (2.066f/span),alleyScale.y,alleyScale.z);
                     }
                 }
             }

@@ -7,15 +7,19 @@ namespace Signa.Visual
         // At 65 degrees this also covers the corners of a 16:9 near plane at 8 cm.
         const float Radius = .19f;
         readonly RaycastHit[] hits = new RaycastHit[24];
-        float compression, shoulder;
-        Vector3 lastEye;
+        const float Minimum = 1.90f;
+        float compression, shoulder, renderedLift, pitchStep, walkingFov;
+        Vector3 lastEye, displayed;
         public float LiftPitch { get; private set; }
+        public float Relief { get; private set; }
+        public float CutDepth { get; private set; }
         Vector3 lastPivot, lastBoom;
         bool tracking;
 
         public void Reset()
         {
-            compression = LiftPitch = shoulder = 0f;
+            compression = LiftPitch = Relief = CutDepth = shoulder = 0f;
+            renderedLift = pitchStep = walkingFov = 0f;
             tracking = false;
         }
 
@@ -49,7 +53,7 @@ namespace Signa.Visual
             if (continuous)
             {
                 float horizon = .16f/dt;
-                travel = Vector3.ClampMagnitude(step*horizon,.70f);
+                travel = Vector3.ClampMagnitude(step*horizon,1.08f);
                 arc = Vector3.ClampMagnitude(turn*horizon,1.15f);
                 if (travel.sqrMagnitude+arc.sqrMagnitude > .0001f)
                 {
@@ -95,30 +99,63 @@ namespace Signa.Visual
             }
             compression = EaseCompression(compression,1f-clear/length,1f-ahead/length,dt);
             float room = length*(1f-compression);
-            if (walk && continuous && ahead < 1.2f) room = Mathf.Min(room,ahead+.20f);
             Vector3 eye = direction*room;
-            // Keep the same shoulder throughout the turn. The vertical portion of
-            // the orbit is independent of the remaining horizontal clearance.
-            if (walk && room < 2.60f && (compression > 0f || LiftPitch > .01f))
+            float lift = walk ? Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.01f,.75f,compression)) : 0f;
+            if (walk && continuous && ahead < 1.45f)
             {
-                float tuck = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(2.60f,.25f,room));
-                eye += side*((.24f+shoulder*.4f)*tuck);
-                eye.y = Mathf.Lerp(eye.y,Mathf.Max(eye.y,1.98f),tuck);
+                // Start climbing before a fast sidestep reaches the end of the wall.
+                room = Mathf.Min(room,ahead+.32f);
+                lift = Mathf.Max(lift,Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(1.45f,.4f,ahead)));
+                eye = direction*room;
+            }
+            if (lift>0f)
+            {
+                float rise = Mathf.Min(3.42f,length*.93f);
+                eye += side*((.38f+shoulder*.37f)*lift);
+                eye.y = Mathf.Lerp(eye.y,Mathf.Max(eye.y,rise),lift);
             }
             if (walk && continuous && (compression > 0f || LiftPitch > .01f))
                 eye = Vector3.MoveTowards(lastEye-pivot,eye,dt*18f);
+            if (walk)
+                eye = SweepCorner(pivot,eye,side,player,radius,continuous,dt);
+            eye = FrameFromCover(pivot,eye,player,radius,walk,continuous,dt);
+
+            // Follow the actual elevation, including recovery. Keep a small dead band
+            // so the correction does not chase minor changes in the surface normal.
+            float angle = Mathf.Asin(Mathf.Clamp(eye.normalized.y,-1f,1f))
+                - Mathf.Asin(Mathf.Clamp(direction.y,-1f,1f));
+            float correction = Mathf.Max(0f,angle*Mathf.Rad2Deg*.93f);
+            float next = Mathf.MoveTowards(LiftPitch,correction,continuous?dt*158f:180f);
+            LiftPitch = walk ? Mathf.Clamp(next,correction-17f,correction+16f) : 0f;
+            float close = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.015f,.50f,compression));
+            Relief = Mathf.MoveTowards(Relief,walk?close:0f,dt*(close>Relief?2.2f:1.7f));
+            pitchStep=continuous?dt*170f:180f;
+            if (!walk) renderedLift=walkingFov=0f;
+            tracking = true;
+            lastPivot = pivot;
+            lastBoom = boom;
+            return pivot+eye;
+        }
+
+        Vector3 SweepCorner(Vector3 pivot,Vector3 eye,Vector3 side,Transform player,
+            float radius,bool continuous,float dt)
+        {
             // When a corner clips the shoulder, slide toward the vertical axis.
             // Test the overhead route first so a ceiling still wins over distance.
-            if (walk && (compression > 0f || LiftPitch > .01f))
+            if (compression > 0f || LiftPitch > .01f)
             {
                 float reach = eye.magnitude;
                 float safe = Limit(pivot,eye.normalized,reach,player,radius);
                 if (safe < reach-.0001f)
                 {
                     Vector3 result = eye.normalized*safe;
-                    Vector3 high = Vector3.up*Mathf.Max(eye.y,1.96f);
-                    if (safe < 1.90f && Limit(pivot,Vector3.up,high.y,player,radius) >= high.y)
+                    Vector3 high = Vector3.up*Mathf.Max(eye.y,3.08f);
+                    if (Limit(pivot,Vector3.up,high.y,player,radius) >= high.y)
                     {
+                        // Clear a parapet by the smallest elevation change possible.
+                        Vector3 above = new Vector3(eye.x,high.y,eye.z);
+                        if (safe>2.6f && Limit(pivot,above.normalized,above.magnitude,player,radius)>=above.magnitude)
+                            high=above;
                         Vector3 blocked = eye;
                         for (int i=0; i<5; ++i)
                         {
@@ -134,12 +171,21 @@ namespace Signa.Visual
                     if (continuous)
                     {
                         Vector3 travelEye = pivot + result - lastEye;
-                        if (Limit(lastEye,travelEye.normalized,travelEye.magnitude,player,radius-.035f)
-                            < travelEye.magnitude-.001f)
+                        if (travelEye.magnitude > dt*18.1f ||
+                            Limit(lastEye,travelEye.normalized,travelEye.magnitude,player,radius-.035f)
+                                < travelEye.magnitude-.001f)
                         {
                             Vector3 under = eye;
                             under.y = lastEye.y-pivot.y;
                             Vector3 slide = pivot+under-lastEye;
+                            // Keep gaining headroom while sliding out from under the eave.
+                            float up = Mathf.Min(dt*4f, Mathf.Max(0f,eye.y-under.y));
+                            if (up > .001f)
+                            {
+                                float space = Limit(pivot+under,Vector3.up,up,player,radius);
+                                under.y += space;
+                                slide.y += space;
+                            }
                             if (Limit(lastEye,slide.normalized,slide.magnitude,player,radius-.035f) >= slide.magnitude &&
                                 Limit(pivot,under.normalized,under.magnitude,player,radius) >= under.magnitude)
                                 result = under;
@@ -148,15 +194,140 @@ namespace Signa.Visual
                     eye = result;
                 }
             }
-            float lift = Mathf.Asin(Mathf.Clamp(eye.normalized.y,-1f,1f))
-                - Mathf.Asin(Mathf.Clamp(direction.y,-1f,1f));
-            LiftPitch = walk ? Mathf.MoveTowards(LiftPitch,Mathf.Max(0f,lift*Mathf.Rad2Deg*.90f),
-                continuous ? 175f*dt : 180f) : 0f;
-            tracking = true;
-            lastPivot = pivot;
-            lastBoom = boom;
+            if (eye.sqrMagnitude < Minimum*Minimum && compression>0f)
+            {
+                // The roof can prevent climbing even though the doorway is open.
+                // Restore as much distance as the same ray still admits.
+                float range=Limit(pivot,eye.normalized,Minimum,player,radius);
+                if (range>eye.magnitude) eye=eye.normalized*range;
+            }
+            // Both endpoints can clear a beam while the chord between them does not.
+            if (continuous && (compression>0f || LiftPitch>0f))
+            {
+                Vector3 span = pivot+eye-lastEye;
+                if (span.magnitude > dt*18.05f)
+                {
+                    Vector3 dir = span.normalized;
+                    float cap = Limit(lastEye,dir,18f*dt,player,radius-.035f);
+                    Vector3 stepEye = lastEye + dir*cap-pivot;
+                    if (Limit(pivot,stepEye.normalized,stepEye.magnitude,player,radius)>=stepEye.magnitude)
+                        eye=stepEye;
+                    else
+                    {
+                        // Advance horizontally under the lintel instead of crossing it.
+                        Vector3 along = Vector3.ProjectOnPlane(span,Vector3.up).normalized;
+                        float slide = Limit(lastEye,along,18f*dt,player,radius-.035f);
+                        Vector3 flat = lastEye+along*slide-pivot;
+                        if (Limit(pivot,flat.normalized,flat.magnitude,player,radius)>=flat.magnitude)
+                            eye=flat;
+                    }
+                }
+            }
+            if (eye.sqrMagnitude<Minimum*Minimum)
+                eye = UnderCover(pivot,eye,side,player,radius,continuous);
+            return eye;
+        }
+
+        Vector3 FrameFromCover(Vector3 pivot,Vector3 eye,Transform player,float radius,
+            bool walk,bool continuous,float dt)
+        {
+            // Under a low roof, both the wall and ceiling can be within arm's
+            // reach. Keep the cast endpoint inside, moving only the projection
+            // back along that same ray. Clip the extension before the first hit.
             lastEye = pivot+eye;
-            return lastEye;
+            bool exitingCover=CutDepth>0f;
+            CutDepth = 0f;
+            if (walk && eye.sqrMagnitude<Minimum*Minimum)
+            {
+                float gap=eye.magnitude;
+                Vector3 ray = gap>.001f ? eye/gap : Vector3.up;
+                if (gap<.89f)
+                {
+                    ray=Vector3.up;
+                    gap=Limit(pivot,ray,Minimum,player,radius);
+                }
+                CutDepth = Mathf.Max(0f,Minimum-gap)+.05f;
+                eye=ray*Minimum;
+            }
+            if (walk && continuous && (exitingCover || CutDepth>0f || eye.sqrMagnitude<4.4f))
+            {
+                Vector3 previous=displayed-pivot;
+                Vector3 eased=Vector3.MoveTowards(previous,eye,dt*(exitingCover?8.4f:13f));
+                if(eased.sqrMagnitude<Minimum*Minimum) eased=eased.normalized*Minimum;
+                float visible=Limit(pivot,eased.normalized,eased.magnitude,player,radius);
+                if (visible>.83f)
+                {
+                    eye=eased;
+                    CutDepth=visible<eye.magnitude-.0001f?eye.magnitude-visible+.05f:0f;
+                }
+            }
+            displayed=pivot+eye;
+            return eye;
+        }
+
+        // A sloped arm may run into a ceiling just before the player clears a
+        // doorway. Look for an equally high point farther back along the floor.
+        Vector3 UnderCover(Vector3 pivot,Vector3 eye,Vector3 side,
+            Transform player,float radius,bool continuous)
+        {
+            const float minimum = Minimum;
+            float height = Mathf.Clamp(eye.y,0f,minimum);
+            Vector3 flat = Vector3.ProjectOnPlane(eye,Vector3.up).normalized;
+            float radiusXZ = Mathf.Sqrt(minimum*minimum-height*height);
+            Vector3 best = eye;
+            float score = float.MaxValue;
+            Vector3 previous = continuous ? lastEye-pivot : eye;
+            for (int k=0; k<=6; ++k)
+            {
+                int sign=(k%2==0 ? -1:1);
+                float bias=sign*((k+1)/2)*.34f;
+                Vector3 trial = (flat+side*bias).normalized*radiusXZ + Vector3.up*height;
+                float cost=(trial-previous).sqrMagnitude+.12f*(trial-eye).sqrMagnitude;
+                if (cost>=score || Limit(pivot,trial.normalized,minimum,player,radius)<minimum-.0001f) continue;
+                Vector3 delta = trial-previous;
+                if (continuous && Limit(lastEye,delta.normalized,delta.magnitude,player,radius-.035f)<delta.magnitude-.001f)
+                    continue;
+                best=trial;
+                score=cost;
+            }
+            return best;
+        }
+
+        // Camera-only correction, computed in view space. A low wall may lift
+        // the eye faster than the pitch filter, especially during a sprint.
+        public float FitPitch(Vector3 offset, Vector3 back, float pitch, float fov)
+        {
+            float depth = Vector3.Dot(offset,back);
+            float foot = Mathf.Atan2(offset.y+1.25f,depth)*Mathf.Rad2Deg;
+            float head = Mathf.Atan2(offset.y-.60f,depth)*Mathf.Rad2Deg;
+            float pad = .47f*fov;
+            float target = pitch + Mathf.MoveTowards(renderedLift,LiftPitch,pitchStep);
+            if (Relief>0f || LiftPitch>0f)
+            {
+                target = Mathf.Max(foot-pad,target);
+                target = Mathf.Min(head+pad,target);
+            }
+            renderedLift=Mathf.Clamp(target,-65f,78f)-pitch;
+            return renderedLift;
+        }
+
+        public float FitFov(float ordinary,float dt)
+        {
+            float target=Mathf.Lerp(ordinary,72f,Relief);
+            walkingFov = walkingFov>0f ? Mathf.MoveTowards(walkingFov,target,dt*55f) : target;
+            return walkingFov;
+        }
+
+        // Many railings, branches and signs are render-only. Keep nearby scenery
+        // behind the near plane, but never cut the ground at the bottom of the
+        // viewport or the back of the coat. Airborne hooks use the original lens.
+        internal static float Foreground(Vector3 offset, Vector3 front, float fov)
+        {
+            float depth = -Vector3.Dot(front,offset);
+            float down = -front.y + Mathf.Sqrt(Mathf.Max(0f,1f-front.y*front.y))
+                * Mathf.Tan(fov*.5f*Mathf.Deg2Rad);
+            float floor = (offset.y+1.05f)/Mathf.Max(.01f,down);
+            return Mathf.Max(.07f,Mathf.Min(2.45f,Mathf.Min(depth-1.46f,floor)));
         }
 
         float Limit(Vector3 pivot, Vector3 ray, float length, Transform player, float radius)

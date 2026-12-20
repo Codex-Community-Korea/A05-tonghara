@@ -8,57 +8,13 @@ namespace Signa.Visual
         // One cabinet under the front opening. Keep the centre of the doorway clear.
         void RadioWindow()
         {
-            Group("Sill");
-            Timber(new(1.36f,2.766f,-19.752f),X*1.126f,Y*.104f,Z*.63f,0x725639);
-            for(int j=0;j<3;j++){
-                float z=-19.969f+j*.217f;
-                Timber(new(1.36f,2.829f,z),X*1.127f,Z*.214f,Y*.03f,Shade(0x9e7648,R(.93f,1.07f)));
-            }
-            Timber(new(1.36f,2.693f,-19.956f),X*1.107f,Y*.047f,Z*.054f,0x453325);
-            Timber(new(.892f,2.354f,-19.925f),Y*.704f,X*.074f,Z*.087f,0x443422);
-            Timber(new(1.31f,2.412f,-19.629f),X*.935f,Y*.563f,Z*.06f,0x2f2b21);
-            Timber(new(1.758f,2.375f,-19.793f),Y*.712f,X*.14f,Z*.32f,0x372d22);
-            Timber(new(1.47f,2.42f,-19.874f),new(-.59f,.564f,0),new(.071f,.078f,0),Z*.087f,Bark);
-            Timber(new(1.489f,3.645f,-19.465f),Y*1.64f+X*.033f,X*.073f,Z*.092f,0x443c31);
-            Timber(new(1.648f,3.934f,-19.467f),X*.672f+Y*.012f,Y*.053f,Z*.068f,0x544536);
-            Timber(new(.146f,4.552f,-19.426f),X*3.4f+Y*.038f,Y*.085f,Z*.116f,0x413b2c);
-            // Bronze rails and pull on the surviving sash.
-            foreach(float y in new[]{3.041f,3.323f}){
-                Box(1.467f,y,-19.538f,.046f,.052f,.084f,0x5f6356);
-            }
-            Rod(new(1.467f,3.025f,-19.587f),new(1.467f,3.345f,-19.587f),.015f,0x292d27,9);
-            // Paper edges and faded cloth covers.
-            for(int i=0;i<3;i++){
-                V mid=new(1.23f+i*.009f,2.867f+i*.044f,-19.824f+i*.023f);
-                float angle=i*.113f-.18f;
-                V u=new V(Cos(angle),0,Sin(angle))*.245f;
-                V v=new V(-Sin(angle),0,Cos(angle))*.25f;
-                uint c=i==1?0x69442bu:0x354346u;
-                Block(mid,u,Y*.033f,v,0x958975);
-                Block(mid+Y*.019f,u*1.04f,Y*.007f,v*1.02f,c);
-                Block(mid-Y*.019f,u*1.04f,Y*.007f,v*1.02f,c);
-                Block(mid-X*.504f*u.X-Z*.504f*u.Z,X*.011f,Y*.042f,v,c);
-            }
-            WildPot(new(1.656f,2.846f,-19.848f),.224f,.544f);
-            WildPot(new(1.52f,2.846f,-19.558f),.17f,.655f);
-
-
-            // The broken threshold stays clear. Vertical and horizontal rails continue
-            // the silhouette of the original sash without joining across the floor.
-            Box(-.948f,3.72f,-19.326f,.052f,1.78f,.081f,0x40362d);
-            Box(1.381f,3.732f,-19.428f,.063f,1.758f,.074f,0x40362d);
-            Box(1.43f,2.659f,-19.804f,1.04f,.052f,.454f,0x302b23);
-            // Tarnished brass lip catches a thin band of skylight.
-            Box(1.36f,2.819f,-20.078f,1.128f,.009f,.008f,0xc2985c);
-            // Mortises, a split end and a pair of tarnished dowel heads in the fascia.
-            foreach(float x in new[]{.892f,1.754f}){
-                Box(x,2.755f,-20.069f,.068f,.045f,.012f,0x483628);
-                Disc(new(x,2.755f,-20.078f),.008f,.013f,0x958263,8);
-            }
-            Face(new(.799f,2.74f,-20.069f),new(.799f,2.752f,-20.069f),
-                 new(1.07f,2.756f,-20.069f),new(.918f,2.751f,-20.069f),0x332418);
             Understory();
-            Group("Receiver",new(.974f,2.845f,-19.871f));
+            FrontWindow();
+            Anchored("Receiver",Shelter);
+            // Keep the equalizer in unscaled local coordinates for the vertex animation.
+            b.pivot=new(1.695f,.719f,2.30f);
+            b.yAngle=15f;
+            b.scale=new(1.15f,1.225f,1.10f);
             Box(0,.208f,0,.237f,.414f,.14f,0x162222);
             // Rubber bumpers, exposed side push-to-talk switch and a chipped metal rim.
             foreach(int side in sides){
@@ -87,6 +43,7 @@ namespace Signa.Visual
             Box(.002f,.399f,-.081f,.211f,.004f,.008f,0x67716a);
             Box(-.102f,.232f,-.089f,.003f,.325f,.005f,0x637476);
             Box(-.053f,.36f,-.094f,.083f,.043f,.007f,0x53391c);
+            TintBare(20);
         }
 
         // A bank beyond each opening, measured in the east sash's local space.
@@ -170,8 +127,8 @@ namespace Signa.Visual
                 for(int j=0;j<102;j++){
                     float t=R(0,1);
                     float z=-19.19f+t*2.62f;
-                    float x=R(1.06f,1.66f)+.52f*t;
-                    float height=(side>0?1.47f:1.25f)*(.98f-.5f*t)+.21f*Sin(6*t);
+                    float x=R(1.48f,1.86f)+.38f*t;
+                    float height=(side>0?.69f:1.25f)*(.98f-.5f*t)+.21f*Sin(6*t);
                     V root=new(side*x,2.025f,z);
                     for(int k=0;k<6;k++){
                         V tip=root+new V(R(-.14f,.16f),height*R(.47f,1.21f),R(-.21f,.29f));
@@ -197,11 +154,11 @@ namespace Signa.Visual
             b.pivot=-Z*1.07f;
             V rootPoint=new(-2.38f,2.025f,-16.77f);
             V crook=new(-1.94f,4.12f,-16.58f);
-            V elbow=new(-.68f,4.96f,-16.54f);
+            V elbow=new(-1.43f,5.33f,-16.54f);
             Rod(rootPoint,crook,.135f,0x423e31|Limb,9,.67f);
             Rod(crook,elbow,.091f,0x484533|Limb,8,.59f);
-            V fork=new(.79f,4.207f,-16.02f);
-            V apex=new(1.77f,4.52f,-15.63f);
+            V fork=new(-1.17f,5.14f,-16.02f);
+            V apex=new(-.25f,5.65f,-15.63f);
             Rod(elbow,fork,.054f,0x444333|Limb,7,.45f);
             Rod(fork,apex,.025f,0x444333|Limb,6,.08f);
             Rod(crook,new(-2.21f,5.48f,-16.01f),.069f,0x423e31|Limb,6,.16f);
@@ -209,7 +166,7 @@ namespace Signa.Visual
             // Two sprays of smaller leaflets break up the silhouette above the exit.
             for(int j=0;j<2;j++){
                 V a=j==0?crook:elbow;
-                V q=j==0?new V(.12f,4.18f,-16.35f):new V(.54f,4.39f,-16.68f);
+                V q=j==0?new V(-1.25f,4.64f,-16.35f):new V(-.74f,5.23f,-16.68f);
                 Rod(a,q,.032f,0x493e2b|Limb,6,.11f);
                 for(int i=0;i<18;i++){
                     V from=V.Lerp(a,q,i/18f);

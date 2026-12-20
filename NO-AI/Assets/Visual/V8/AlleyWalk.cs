@@ -261,7 +261,9 @@ namespace Signa.Visual
                 float start=side<0?6.55f:8.38f;
                 z=Mathf.Lerp(start,gate.z-.87f,t);
             }
-            return new V(x,p.y-2f,z);
+            // A thin apron of tracked soil spills through the gap in the kerb.
+            float apron=road ? Mathf.InverseLerp(gate.z-.25f,gate.z+.5f,z) : 0;
+            return new V(x,p.y-2f-.021f*apron,z+1.94f*apron);
         }
     }
 }

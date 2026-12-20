@@ -19,42 +19,39 @@ namespace Signa.Visual
                 if (!anchors[i]) return;
             }
 
-            V centre = V.zero;
-            int count = 0;
-            foreach (Transform piece in forest)
-                if (piece.name=="Ring landmark segment") { centre+=piece.position; count++; }
-            if (count==0) return;
-            // Preserve the bearing of the Forest landmark, moving its large R6 replacement
-            // past the elevated filming route. Keep the low viaducts under the first crossing.
+            Transform north = forest.Find("North street arm");
+            Transform closure = forest.Find("North closed road barriers");
+            if (!north || !closure) return;
+            V seam = north.TransformPoint(new V(0,.5f,.5f));
+            // One landmark, fixed in the world for walking, flight and free orbit.
             V training = anchors[0].position;
-            V ring = training + (centre/count-training)*2f;
+            V ring = VistaGeometry.NorthBeacon(seam);
             V ground = new V(training.x, 0, anchors[1].position.z - 39f);
             surface = new Material(shader) { name="Vista | Forest" };
             surface.SetVector("_RingOrigin",ring);
             surface.SetVector("_RingBasis",VistaGeometry.RingBasis);
+            surface.SetVector("_NorthSeam",seam);
             district = new GameObject("Forest | Vista");
             district.transform.SetParent(transform,false);
             var geo = new VistaGeometry();
-            geo.ForestCity(ground,ring,(label,mesh) =>
+            System.Action<string,VistaGeometry> place=(label,mesh) =>
             {
                 for (int j=0;j<mesh.points.Count;j++)
                     mesh.points[j]=transform.InverseTransformPoint(mesh.points[j]);
                 Install(label,mesh);
-            });
-            Transform north = forest.Find("North street arm");
-            Transform closure = forest.Find("North closed road barriers");
-            if (north && closure)
-            {
-                V seam = north.TransformPoint(new V(0,.5f,.5f));
-                geo.Avenue(seam, north.lossyScale.x, north.lossyScale.z, closure.position.z, (label,mesh) =>
-                {
-                    for (int j=0;j<mesh.points.Count;j++)
-                        mesh.points[j]=transform.InverseTransformPoint(mesh.points[j]);
-                    Install(label,mesh);
-                });
-                // Retain the solid boundary and the authored road barricade on its near side.
-                Cover(closure);
-            }
+            };
+            geo.ForestCity(ground,ring,place);
+            geo.Avenue(seam,north.lossyScale.x,north.lossyScale.z,closure.position.z,place);
+            geo.SignalDistrict(ring,place);
+            NorthLight(ring,seam);
+            district.AddComponent<AvenueReveal>().Bind(surface,haze,seam.z);
+            // This replacement contains low tension wire and marked posts on the collision line.
+            Cover(closure);
+            Transform barrier=forest.Find("CC0 Closed road barrier");
+            if (barrier)
+                foreach (MeshRenderer r in barrier.GetComponentsInChildren<MeshRenderer>(true))
+                    Cover(r.transform);
+            Cover(forest.Find("CLOSED  /  MARKET WEST"));
             DressPromenade(forest,geo);
             foreach (Transform piece in forest)
                 if (piece.name=="Ring landmark segment" || piece.name=="District skyline mass" ||

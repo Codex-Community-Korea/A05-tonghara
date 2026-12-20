@@ -19,30 +19,23 @@ namespace Signa.Visual
                 case "West overlook":
                     TeaCart(new V(x0+1.02f,y,z0+2.27f));
                     PackingCase(new V(x0+.8f,y,z0+4.24f),.74f,.53f,.56f,0x78543c);
-                    PackingCase(new V(x0+.92f,y+.56f,z0+4.23f),.49f,.47f,.34f,Patina);
-                    DirectionPlate(new V(x0+.95f,y,z0+.44f),-Z,X);
                     QuayBollard(new V(x0+.58f,y,z1-.91f));
                     break;
                 case "East arcade":
                     // Leave the centre of the new sidewalk and its view to the north clear.
-                    DirectionPlate(new V(x1-.49f,y,z0+.33f),-Z,X);
+                    StairEnamel(new V(x1-.53f,y,z0+.596f));
                     FlowerPails(new V(x1-.46f,y,z0+3.57f));
-                    PackingCase(new V(x1-.472f,y,z1-.82f),.44f,.6f,.42f,0x775b3e);
                     break;
                 case "Market square":
                     QuayDerrick(new V(x1-.92f,y,z0+1.02f));
-                    CargoPallet(new V(x1-4.38f,y,z0+1.06f),true);
-                    CargoPallet(new V(x1-6.24f,y,z0+1.05f),false);
-                    DirectionPlate(new V(x1-.672f,y,z0+1.78f),-X,Z);
+                    CargoPallet(new V(x1-4.38f,y,z0+1.06f));
                     break;
                 case "Loading yard":
-                    // Repeat the same guide at the alley turn. Point west to the service ramp.
+                    // Single muted return marker. Keep the north inside corner completely open.
                     DirectionPlate(new V(x1-.58f,y,z1-2.54f),-Z,-X);
                     QuayBollard(new V(x1-.5f,y,z0+.6f));
                     QuayBollard(new V(x1-.5f,y,z1-.93f));
                     CableReel(new V(x1-.62f,y,z0+1.89f));
-                    CableReel(new V(x1-.62f,y,z0+2.85f));
-                    CargoPallet(new V(x0+.67f,y,z1-.89f),false);
                     break;
                 case "Arcade threshold":
                 case "Loading apron":
@@ -86,7 +79,7 @@ namespace Signa.Visual
             Panel(q,face,.566f,.314f,.083f,ShopBlack);
             Panel(q+face*.044f,face,.529f,.277f,.013f,Bottle);
             Panel(q+Y*.166f,face,.61f,.036f,.17f,Grout);
-            Panel(q+Y*.138f+face*.07f,face,.32f,.023f,.042f,WarmGlass);
+            Panel(q+Y*.138f+face*.07f,face,.32f,.023f,.042f,Slate);
             V a=q+face*.058f;
             Panel(a-direction*.021f,face,.36f,.035f,.014f,Bone);
             for(int s=-1;s<=1;s+=2)
@@ -194,19 +187,14 @@ namespace Signa.Visual
             Box(c+X*(w*.253f)+Z*(d*.5f-.006f),w*.154f,h*.214f,.008f,Bone);
         }
 
-        void CargoPallet(V p,bool doubleStack)
+        void CargoPallet(V p)
         {
             for(int j=-1;j<=1;j++)
                 Box(p+Y*.064f+X*(j*.561f),.115f,.128f,1.08f,0x594735);
             for(int k=0;k<7;k++)
                 Box(p+Y*.151f+Z*((k-3)*.163f),1.43f,.049f,.137f,0x997552);
-            float rise=doubleStack?1.12f:.56f;
+            const float rise=.56f;
             PackingCase(p+Y*.177f,1.294f,.938f,.56f,0x465e63);
-            if(doubleStack)
-            {
-                PackingCase(p+Y*.737f-X*.31f,.624f,.887f,.56f,0x84573e);
-                PackingCase(p+Y*.737f+X*.31f,.598f,.887f,.56f,0x695542);
-            }
             for(int s=-1;s<=1;s+=2)
             {
                 V tie=p+X*(s*.398f);

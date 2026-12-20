@@ -63,6 +63,10 @@ namespace Signa
             ForestFloor("Trail left bend", -1.42f, 7.1f, 6.85f, 3.1f);
             ForestFloor("Trail behind retaining wall", -3, 11.6f, 3.22f, 7.1f);
             ForestFloor("Trail approach", -3, 15.4f, 3.3f, 1.2f);
+            // Continuous soil below the tree line and the two trail shoulders.
+            // The original walls still limit access to the clearing and path.
+            var soil = Floor("Forest understory", -2.5f, -.08f, 2.1f, 32, 27.8f, .26f);
+            route.SetTint(soil, new Color(.19f, .22f, .16f));
             Box("Clearing west brush edge", new Vector3(-3.9f, .8f, 4.52f), new Vector3(.26f, 1.6f, 2.2f), true, .39f);
             Box("Clearing east brush edge", new Vector3(3.9f, .8f, 4.52f), new Vector3(.26f, 1.6f, 2.2f), true, .39f);
             Box("Clearing north brush edge", new Vector3(2.9f, .8f, 5.53f), new Vector3(2.0f, 1.6f, .25f), true, .39f);
@@ -148,6 +152,11 @@ namespace Signa
         void Market()
         {
             Floor("Market apron", 10.2f, .012f, 22.05f, 11.6f, 2.88f, .61f);
+            // The void under the exterior stair used to extend down into the skybox.
+            GrayboxRoute.ApplyUrbanSurface(Floor("Covered loading bay", 10.0225f, 0, 25.735f,
+                3.245f, 4.53f, .37f), route.pavementArt, 2, 3);
+            GrayboxRoute.ApplyUrbanSurface(Box("Bay end", new Vector3(10.025f, 2.66f, 27.94f),
+                new Vector3(3.25f, 5.32f, .16f), true, .34f), route.brickArt, 2, 3);
             Floor("Service alley floor", 16.0f, 0, 26.3f, 3.5f, 9.8f, .45f);
             GrayboxRoute.ApplyUrbanSurface(Box("Market left block", new Vector3(6.15f, 2.7f, 27.3f),
                 new Vector3(4.5f, 5.4f, 8.5f), true, .46f), route.brickArt, 3, 2);
@@ -164,15 +173,20 @@ namespace Signa
             }
 
             Ramp("Exterior steel stair lower", new Vector3(6, 0, 21.55f), new Vector3(10.3f, 2.8f, 21.55f), 2.15f);
-            Floor("Exterior stair turning landing", 10.62f, 2.8f, 21.95f, 1.04f, 2.15f, .54f);
-            Ramp("Exterior steel stair upper", new Vector3(10.3f, 2.8f, 22.65f), new Vector3(10.3f, 6, 27.28f), 2.18f);
-            Floor("Exterior stair roof threshold", 10.3f, 6, 27.75f, 2.18f, 1.0f, .46f);
+            Floor("Exterior stair turning landing", 10.91f, 2.8f, 21.95f, 1.6f, 2.15f, .54f);
+            Ramp("Exterior steel stair upper", new Vector3(10.03f, 2.8f, 22.65f), new Vector3(10.03f, 6, 27.28f), 3.23f);
+            Floor("Exterior stair roof threshold", 10.03f, 6, 27.75f, 3.23f, 1.0f, .46f);
 
-            Ramp("Alley service ramp", new Vector3(16.0f, 0, 29.45f), new Vector3(16.0f, 2.95f, 33.8f), 2.2f);
-            Floor("Alley turning landing", 15.9f, 2.95f, 34.32f, 2.6f, 1.08f, .48f);
+            Ramp("Alley service ramp", new Vector3(16.17f, 0, 29.45f), new Vector3(16.17f, 2.95f, 33.8f), 3.15f);
+            Floor("Alley turning landing", 16.17f, 2.95f, 34.63f, 3.15f, 1.68f, .48f);
             Ramp("Service stair upper", new Vector3(15.5f, 2.95f, 34.4f), new Vector3(11.1f, 6, 34.4f), 2.05f);
             Floor("Service roof threshold", 10.62f, 6, 34.45f, 1.15f, 1.8f, .45f);
             Box("Alley dead end loading gate", new Vector3(17.65f, .85f, 24.1f), new Vector3(.24f, 1.7f, 4.2f), true, .4f);
+            // Protect the exposed edges of both landings without blocking the approach.
+            Box("Outer landing curb", new Vector3(11.66f, 3.31f, 21.79f),
+                new Vector3(.1f, 1.02f, 1.74f), true, .32f);
+            Box("Service landing curb", new Vector3(16.2f, 3.44f, 35.4f),
+                new Vector3(3.17f, .98f, .12f), true, .31f);
             route.MakeSign("STAIRS", new Vector3(7.2f, 2.4f, 22.75f), root);
             route.MakeSign("SERVICE ALLEY", new Vector3(15.65f, 2.13f, 23.15f), root);
             GrayboxRoute.AddReference(root, "MarketEntranceArtAnchor", new Vector3(7, 0, 22.95f), Quaternion.identity);

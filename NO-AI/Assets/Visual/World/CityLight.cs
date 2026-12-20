@@ -17,6 +17,16 @@ namespace Signa.Visual
         };
         readonly MeshRenderer[] streets = new MeshRenderer[Roads.Length];
         readonly Material[] original = new Material[Roads.Length];
+        static readonly int FootId = Shader.PropertyToID("_Contact");
+        DroneCrossing crossing;
+        Mesh layersMesh;
+        Material scatter;
+        GameObject volume;
+        ReflectionProbe probe;
+        int probeId = -1;
+        bool capturePending;
+        Vector3 junction;
+        bool savedFog;
         Mesh strata;
         GameObject air;
         Sunbank bank;
@@ -32,10 +42,24 @@ namespace Signa.Visual
             bank = new Sunbank();
             bank.Install(transform);
             if (air) air.SetActive(true);
+            savedFog = RenderSettings.fog;
+            if (volume) volume.SetActive(true);
+            if (deck || sky || volume) RenderSettings.fog = !volume;
             BindRoads();
         }
         void OnDisable()
         {
+            if (volume) volume.SetActive(false);
+            if (initialized) RenderSettings.fog = savedFog;
+            if (deck) deck.SetVector(FootId,Vector4.zero);
+            if (asphalt)
+            {
+                asphalt.SetFloat("_Captured",0);
+                asphalt.SetTexture("_StreetCube",null);
+            }
+            if (probe) Destroy(probe.gameObject);
+            probe = null;
+            probeId = -1;
             RestoreRoads();
             if (air) air.SetActive(false);
             bank?.Dispose();
@@ -62,7 +86,9 @@ namespace Signa.Visual
                 }
                 asphalt = new Material(shader) { name = "V7 | Rain asphalt" };
             }
-            asphalt.SetVector("_Junction", anchor.position);
+            junction = anchor.position;
+            capturePending = true;
+            asphalt.SetVector("_Junction", junction);
             for (int n = 0; n < Roads.Length; n++)
             {
                 var floor = forest.Find(Roads[n]);
@@ -88,11 +114,16 @@ namespace Signa.Visual
         // DroneCrossing creates its light after instantiating WorldArt.
         void Start()
         {
-            if (!GetComponentInParent<DroneCrossing>()) return;
+            crossing = GetComponentInParent<DroneCrossing>();
+            if (!crossing) return;
             initialized = true;
             Grow();
-            Color mist = new Color32(188, 205, 211, 255);
-            RenderSettings.fog = true;
+            Color mist = new Color32(192, 211, 217, 255);
+            // The same depth test in Editor and player, even if Unity omitted
+            // the FOG_LINEAR variants for a scene that starts with fog off.
+            var haze = Resources.Load<Shader>("SignaAirV7");
+            if (haze && haze.isSupported) BuildAir(haze,mist);
+            RenderSettings.fog = !volume;
             RenderSettings.fogMode = FogMode.Linear;
             // Keep both sides of the first jump clear. Retain the serialized density control.
             RenderSettings.fogStartDistance = 7.5f;
@@ -107,9 +138,9 @@ namespace Signa.Visual
             }
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color32(152, 172, 185, 255);
-            RenderSettings.ambientEquatorColor = new Color32(110, 129, 140, 255);
-            RenderSettings.ambientGroundColor = new Color32(67, 78, 85, 255);
+            RenderSettings.ambientSkyColor = new Color32(168, 187, 199, 255);
+            RenderSettings.ambientEquatorColor = new Color32(121, 140, 151, 255);
+            RenderSettings.ambientGroundColor = new Color32(72, 84, 94, 255);
             RenderSettings.reflectionIntensity = .24f;
 
             // Keep the rooftop material independent of street wear.
@@ -120,13 +151,99 @@ namespace Signa.Visual
                 {
                     sun.transform.rotation = Quaternion.Euler(36, -162, 0);
                     sun.color = new Color32(255, 242, 218, 255);
-                    sun.intensity = .78f;
+                    sun.intensity = .81f;
                     sun.shadows = LightShadows.Soft;
-                    sun.shadowStrength = .49f;
+                    sun.shadowStrength = .43f;
                 }
                 else if (deck && (root.name == "Departure" || root.name == "Landing")
                     && root.TryGetComponent(out MeshRenderer surface))
                     surface.sharedMaterial = deck;
+            }
+        }
+
+        // A single indexed draw. Far slices are first so the nearest air is
+        // composited last. XY are clip-plane coordinates, UV stores metres.
+        void BuildAir(Shader shader, Color mist)
+        {
+            const int layers = 24, columns = 16, rows = 18;
+            var vertices = new Vector3[layers * (columns+1) * (rows+1)];
+            var metres = new Vector2[vertices.Length];
+            var tris = new int[layers * columns * rows * 6];
+            int n = 0, k = 0;
+            for (int j = layers-1; j >= 0; j--)
+            {
+                float a = 5.5f + 2.15f*j + .11f*j*j;
+                float b = 5.5f + 2.15f*(j+1) + .11f*(j+1)*(j+1);
+                for (int y=0; y<=rows; y++)
+                for (int x=0; x<=columns; x++)
+                {
+                    vertices[n] = new Vector3(2f*x/columns-1,2f*y/rows-1,0);
+                    metres[n] = new Vector2((a+b)*.5f,b-a);
+                    int r = n++;
+                    if (x==0 || y==0) continue;
+                    int l = r-columns-1;
+                    tris[k++] = l-1; tris[k++] = r-1; tris[k++] = r;
+                    tris[k++] = l-1; tris[k++] = r; tris[k++] = l;
+                }
+            }
+            layersMesh = new Mesh { name = "V7 | Air depth", vertices = vertices,
+                uv = metres, triangles = tris, bounds = new Bounds(Vector3.zero,Vector3.one*500f) };
+            layersMesh.UploadMeshData(true);
+            scatter = new Material(shader) { name = "V7 | Distance haze" };
+            scatter.SetColor("_Horizon",mist);
+            scatter.SetFloat("_Density",density);
+            volume = new GameObject("V7 | Distance haze");
+            volume.transform.SetParent(transform,false);
+            volume.AddComponent<MeshFilter>().sharedMesh = layersMesh;
+            var renderer = volume.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = scatter;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.lightProbeUsage = LightProbeUsage.Off;
+            renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        }
+
+        // One local LDR capture after all Start callbacks. The tiny influence
+        // volume keeps unrelated renderers on their existing reflection setup.
+        void CaptureStreet(Vector3 origin)
+        {
+            if (probe || !QualitySettings.realtimeReflectionProbes) return;
+            var node = new GameObject("V7 | Junction colours");
+            node.transform.SetParent(transform,false);
+            node.transform.position = origin + Vector3.up*.74f;
+            probe = node.AddComponent<ReflectionProbe>();
+            probe.mode = ReflectionProbeMode.Realtime;
+            probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+            probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.AllFacesAtOnce;
+            probe.size = Vector3.one*.05f;
+            probe.resolution = 128;
+            probe.hdr = false;
+            probe.nearClipPlane = .25f;
+            probe.farClipPlane = 145;
+            probe.clearFlags = ReflectionProbeClearFlags.Skybox;
+            probeId = probe.RenderProbe();
+        }
+
+        void LateUpdate()
+        {
+            if (!crossing) return;
+            var feet = crossing.FeetPosition;
+            float weight = crossing.IsGrounded && crossing.State == DroneCrossing.LinkState.Ready ? 1 : 0;
+            var contact = new Vector4(feet.x,feet.y,feet.z,weight);
+            if (deck) deck.SetVector(FootId,contact);
+            if (!asphalt) return;
+            if (capturePending)
+            {
+                capturePending = false;
+                CaptureStreet(junction);
+            }
+            asphalt.SetVector(FootId,contact);
+            if (!probe || probeId < 0 || !probe.IsFinishedRendering(probeId)) return;
+            probeId = -1;
+            if (probe.texture)
+            {
+                asphalt.SetTexture("_StreetCube",probe.texture);
+                asphalt.SetFloat("_Captured",1);
             }
         }
 
@@ -171,6 +288,9 @@ namespace Signa.Visual
 
         void OnDestroy()
         {
+            if (volume) Destroy(volume);
+            if (scatter) Destroy(scatter);
+            if (layersMesh) Destroy(layersMesh);
             if (asphalt) Destroy(asphalt);
             if (air) Destroy(air);
             if (strata) Destroy(strata);

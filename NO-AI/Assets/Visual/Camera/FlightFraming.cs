@@ -14,7 +14,7 @@ namespace Signa.Visual
         }
 
         public static void Evaluate(float elapsed, Vector3 feet, Vector3 velocity, Vector3 landing,
-            out Vector3 eye, out Vector3 target, out float fov, Vector3 suspension = default)
+            out Vector3 eye, out Vector3 target, out float fov, Vector3 suspension = default, bool first = false)
         {
             Vector3 forward = Vector3.ProjectOnPlane(velocity, Vector3.up);
             if (forward.sqrMagnitude < .0001f)
@@ -34,8 +34,11 @@ namespace Signa.Visual
             float drop = Mathf.Clamp(suspension.y,0f,1.85f);
             float lag = Mathf.Clamp(Vector3.Dot(suspension,forward),-1.6f,1.6f);
             float load = Ease(.04f,1.52f,drop);
-            float arc = (6.8f + 36.2f*sweep - 10f*approach - 5f*near + 4f*load*sweep)*Mathf.Deg2Rad;
-            float radius = 4.23f + 1.04f*sweep + .16f*approach + .34f*load;
+            // Only the low part of the first swing needs a little more foreground.
+            // Unwind before the handoff. The landmark stays fixed in the city.
+            float valley = first ? load*sweep*(1f-Ease(.78f,1.27f,elapsed)) : 0f;
+            float arc = (6.8f + 36.2f*sweep - 10f*approach - 5f*near + 4f*load*sweep - 4.2f*valley)*Mathf.Deg2Rad;
+            float radius = 4.23f + 1.04f*sweep + .16f*approach + .34f*load - .30f*valley;
             float height = 2.6f - .23f*sweep + .63f*approach + .28f*near + .37f*drop;
             Vector3 inward = forward*Mathf.Cos(arc) - right*Mathf.Sin(arc);
             Vector3 across = Vector3.Cross(Vector3.up, inward);
@@ -57,7 +60,7 @@ namespace Signa.Visual
             float roofAngle = Mathf.Atan2(eye.y-landing.y,run)*Mathf.Rad2Deg;
             float pitch = Mathf.Lerp(17.8f,4.2f,sweep);
             float tilt = Mathf.Clamp(roofAngle-12f,11f,23f);
-            pitch = Mathf.Lerp(pitch,tilt,Ease(.41f,1.16f,elapsed)) + 1.55f*load;
+            pitch = Mathf.Lerp(pitch,tilt,Ease(.41f,1.16f,elapsed)) + 1.55f*load - 3f*valley;
             target = eye + radius*(gaze - Vector3.up*Mathf.Tan(pitch*Mathf.Deg2Rad));
         }
 

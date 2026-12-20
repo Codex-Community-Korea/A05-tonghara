@@ -1,0 +1,64 @@
+Shader "Signa/NorthLightV2"
+{
+    SubShader
+    {
+        Tags { "RenderType"="Transparent" "Queue"="Transparent-20" "IgnoreProjector"="True" }
+        Pass
+        {
+            Cull Off ZTest LEqual ZWrite Off ColorMask RGB
+            Blend SrcAlpha OneMinusSrcAlpha
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 3.0
+            #include "UnityCG.cginc"
+            float _Unveil;
+            struct LightSample { float4 pos:SV_POSITION; float3 uv:TEXCOORD0; float3 world:TEXCOORD1; };
+            LightSample vert(float4 vertex:POSITION,float3 uv:TEXCOORD0)
+            {
+                LightSample o;
+                o.pos=UnityObjectToClipPos(vertex);
+                o.world=mul(unity_ObjectToWorld,vertex).xyz;
+                o.uv=uv;
+                return o;
+            }
+            half4 frag(LightSample i):SV_Target
+            {
+                float2 q=i.uv.xy;
+                float r=dot(q,q);
+                float profile=i.uv.z;
+                float range=smoothstep(2,11,i.world.z-_WorldSpaceCameraPos.z);
+                float edge=1-smoothstep(.57,1,r);
+                float flight=smoothstep(3.45,7.3,_WorldSpaceCameraPos.y);
+                float3 light=float3(.96,.984,.945);
+                float alpha;
+                if(profile<.5)
+                {
+                    // Backlight is *behind* the moving view of the suspended vanes.
+                    alpha=.83*exp2(-1.95*r);
+                }
+                else if(profile<1.5)
+                {
+                    light=float3(1,.988,.828);
+                    float warm=exp2(-7.3*r);
+                    float core=exp2(-92*r);
+                    float filament=exp2(-1000*q.x*q.x-103*q.y*q.y);
+                    alpha=.146*warm+.207*exp2(-30*r)+.47*filament;
+                    alpha+=flight*(.177*warm+.52*core+.31*exp2(-345*r));
+                }
+                else
+                {
+                    // In the air the bridge needs a crisp side silhouette.
+                    float gust=.094*sin(i.world.x*.91+i.world.z*.29+_Time.y*.24)
+                              +.042*sin(i.world.x*2.27-_Time.y*.19);
+                    float height=q.y+gust;
+                    float density=exp2(-3.3*q.x*q.x-5.4*height*height);
+                    alpha=density*(profile<2.5?.56:profile<3.5?.31:.127)*(1-.79*flight);
+                    light=float3(.858,.922,.93);
+                }
+                return half4(light,saturate(alpha)*edge*range*smoothstep(14,19,_Unveil));
+            }
+            ENDCG
+        }
+    }
+}

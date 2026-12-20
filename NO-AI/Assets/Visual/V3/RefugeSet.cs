@@ -12,7 +12,7 @@ namespace Signa.Visual
         readonly List<Mesh> meshes = new();
         readonly RouteSignDepth signs = new();
         RefugeArt art;
-        Material paint;
+        Material paint, glass;
         Transform stage;
         readonly Dictionary<string,Transform> origins = new();
         DroneCrossing crossing;
@@ -70,6 +70,7 @@ namespace Signa.Visual
             if(!courtyard) return;
             courtyardRoot=courtyard;
             shelter=crossing.transform.Find("Forest and Market Street/LogShelterArtAnchor");
+            if(shelter) origins.Add(RefugeArt.Shelter,shelter);
             foreach(string key in anchors){
                 var origin=courtyard.Find(key);
                 if(!origin) return;
@@ -116,6 +117,10 @@ namespace Signa.Visual
             }
             bool final=crossing && crossing.State==DroneCrossing.LinkState.FinalLinked;
             art.Pose(shot,elapsed,final,out float wave);
+            if(shelter){
+                Vector3 feet=shelter.InverseTransformPoint(crossing.FeetPosition);
+                art.Slide(feet.x,feet.z,shot==Shot.Opening);
+            }
             foreach(var pair in art.parts){
                 var part=pair.Value;
                 var node=nodes[pair.Key];
@@ -126,7 +131,7 @@ namespace Signa.Visual
                 if(node.gameObject.activeSelf!=visible) node.gameObject.SetActive(visible);
                 if(!visible)continue;
                 Vector3 p=Position(part.pivot);
-                Quaternion q=Quaternion.Euler(part.xAngle,0,0);
+                Quaternion q=Quaternion.Euler(part.xAngle,part.yAngle,0);
                 if(origin){
                     Quaternion orientation=origin.rotation;
                     if(part.anchor=="WindowAnchor") orientation*=Quaternion.Euler(0,180,0);
@@ -135,9 +140,7 @@ namespace Signa.Visual
                     if(shelter && part.anchor=="EastPlanterAnchor") p+=new Vector3(2.58f,0,.43f);
                     node.SetPositionAndRotation(origin.position+orientation*p,orientation*q);
                 } else if(shelter){
-                    // The receiver's animation uses its original, unscaled local Y.
-                    Vector3 local=pair.Key=="Receiver" ? CabinPoint(pair.Key,p) : Vector3.zero;
-                    node.SetPositionAndRotation(shelter.TransformPoint(local),shelter.rotation*q);
+                    node.SetPositionAndRotation(shelter.position,shelter.rotation*q);
                 } else node.SetPositionAndRotation(p,q);
             }
             paint.SetFloat("_Clock",Time.time);
@@ -181,6 +184,8 @@ namespace Signa.Visual
             }
             if(paint) Release();
             paint=new Material(shader){name="Refuge | afternoon"};
+            var pane=Resources.Load<Shader>("SignaWindowGlass");
+            if(pane && pane.isSupported) glass=new Material(pane){name="Refuge | old glass"};
             if(shelter){
                 var basePoint=shelter.position;
                 paint.SetVector("_ForestShift",new Vector4(basePoint.x,basePoint.y-2f,basePoint.z+22.28f,1));
@@ -192,6 +197,7 @@ namespace Signa.Visual
                 var part=pair.Value;
                 var node=new GameObject(pair.Key).transform;
                 node.SetParent(stage,false);
+                node.localScale=Position(part.scale);
                 nodes.Add(pair.Key,node);
                 int count=part.vertices.Count;
                 var mesh=new Mesh{name=pair.Key,indexFormat=count>65535?IndexFormat.UInt32:IndexFormat.UInt16};
@@ -204,7 +210,7 @@ namespace Signa.Visual
                     if(authored!=null){
                         var source=points[i]+Position(part.pivot);
                         authored.Add(new Vector4(source.x,source.y,source.z,2));
-                        if(pair.Key!="Receiver") points[i]=CabinPoint(pair.Key,source);
+                        points[i]=CabinPoint(pair.Key,source);
                     }
                     uint c=part.colors[i];
                     colors[i]=new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,(byte)(c>>24));
@@ -220,7 +226,8 @@ namespace Signa.Visual
                 part.FreeGeometry();
                 node.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
                 var renderer=node.gameObject.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial=paint;
+                if(part.glass && !glass) renderer.enabled=false;
+                renderer.sharedMaterial=part.glass?glass:paint;
                 renderer.shadowCastingMode=ShadowCastingMode.Off;
                 renderer.receiveShadows=false;
                 renderer.lightProbeUsage=LightProbeUsage.Off;
@@ -235,6 +242,7 @@ namespace Signa.Visual
         {
             if(stage) Destroy(stage.gameObject);
             if(paint) Destroy(paint);
+            if(glass) Destroy(glass);
             foreach(var mesh in meshes) if(mesh) Destroy(mesh);
             meshes.Clear(); nodes.Clear();
             art=null;

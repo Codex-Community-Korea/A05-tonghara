@@ -23,7 +23,7 @@ namespace Signa.Visual
             }
         }
 
-        void Gate()
+        void Gate(bool forest)
         {
             Arc(21.1f,31,-1,6,Joint);
             Arc(20.7f,22.6f,-2.6f,6,Iron);
@@ -60,7 +60,18 @@ namespace Signa.Visual
                 Box(hub+new V(x,0,-.7f),.062f,2*y,.09f,Iron);
             }
             Arc(.01f,2.45f,-2.6f,1.1f,Joint,12);
-            Arc(.01f,.87f,-2.79f,.32f,Ice,32);
+            if(forest)
+            {
+                // A small vertical hot slit at walking height. The air around it catches light.
+                Box(new V(0,0,-2.79f),.48f,1.94f,.36f,Ice);
+                Box(new V(0,0,-2.99f),.18f,1.56f,.111f,Gold);
+                for (int sign=-1;sign<=1;sign+=2)
+                {
+                    Box(new V(sign*.46f,0,-2.75f),.068f,1.74f,.08f,Iron);
+                    Box(new V(sign*.65f,0,-2.71f),.045f,1.45f,.09f,Chrome);
+                }
+            }
+            else Arc(.01f,.87f,-2.79f,.32f,Ice,32);
             Box(hub+new V(0,-10.9f,-2.14f),.09f,20,.18f,Zinc);
             // The gate stays fixed in world space. Preserve the approach and oblique views.
             for(int i=0;i<points.Count;i++) points[i]=points[i]*.78f+focus;

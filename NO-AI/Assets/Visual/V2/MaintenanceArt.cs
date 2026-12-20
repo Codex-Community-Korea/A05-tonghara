@@ -62,6 +62,7 @@ namespace Signa.Visual
                 var tower=route.transform.Find("Graybox Rooftops/"+site+" Building");
                 if (!tower) continue;
                 Bind(tower.Find(site+" Sign Back"));
+                if (forestLayout) Bind(tower.Find(site+" Landing Stripe"));
                 var word=tower.Find(site+" Roof Label");
                 if (word && word.TryGetComponent(out TextMesh label))
                     labels.Add((label,label.characterSize,.58f));
@@ -72,7 +73,9 @@ namespace Signa.Visual
         Mesh Make(string id,V size,bool active)
         {
             var g = new VistaGeometry();
-            bool district = forestLayout && id!="Equipment label" && !id.EndsWith(" Sign Back",StringComparison.Ordinal);
+            bool district = forestLayout && id!="Equipment label" &&
+                !id.EndsWith(" Sign Back",StringComparison.Ordinal) &&
+                !id.EndsWith(" Landing Stripe",StringComparison.Ordinal);
             if (!g.Service(id,district ? CityLayout.DistrictSize(size) : size,active)) return null;
             if (district) g.SwapDistrictAxes();
             var m = new Mesh { name = "Service | "+id };
@@ -196,7 +199,11 @@ namespace Signa.Visual
                 case "Relay 2": case "Relay 3": case "Relay 4":
                     Cabinet(size,lamp,false,id=="Manual latch");
                     break;
+                case "Relay Landing Stripe": case "Records Landing Stripe":
+                    ThresholdPaint(w,id=="Records Landing Stripe");
+                    break;
                 case "West alley pipe":
+                    FeedValve(d);
                     Tube(-Z*d*.5f,Z*d*.5f,X,Y,.122f,Oxide);
                     for(int i=-2;i<=2;i++)
                     {
@@ -222,6 +229,11 @@ namespace Signa.Visual
                     Box(-Z*.079f,1.49f,.292f,.009f,0x223236);
                     Box(Y*.166f,1.61f,.025f,.192f,Zinc);
                     Box(-Y*.143f-Z*.081f,.41f,.017f,.011f,BeaconAmber);
+                    // Join the plaque to the existing ForestRoof mast.
+                    Box(-Y*.206f,.127f,.114f,.117f,Iron);
+                    Box(-Y*1.587f,.243f,.126f,.219f,Joint);
+                    for(int s=-1;s<=1;s+=2)
+                        MarketBeam(-Y*.44f+Z*.01f,X*(s*.43f)-Y*.14f+Z*.056f,Z,.041f,.036f,Iron);
                     break;
                 case "Relay shortcut gate": case "Left latch shelf guard": case "Right latch shelf guard":
                 case "Relay alcove screen": case "Relay alcove east wall":
@@ -233,10 +245,16 @@ namespace Signa.Visual
                 case "Records service stairs": case "Short return stairs": case "Street-end return stairs":
                     Tread(w,h,d);
                     break;
+                case "Tool deck sill": case "Power deck sill": case "Records access deck":
+                case "Records drain cover": case "Records middle cover":
+                    ServiceGrate(w,h,d);
+                    break;
                 case "West service alley": case "East maintenance deck": case "Maintenance junction":
                 case "Latch shelf": case "Relay return bridge": case "Relay alcove floor":
                 case "Records top landing": case "Records alley": case "Return rooftop landing":
                     DeckBay(w,h,d);
+                    if(id=="West service alley" || id=="East maintenance deck")
+                        ServiceApron(w,h,d,id=="West service alley");
                     if (id=="West service alley" || id=="East maintenance deck" ||
                         id=="Records alley" || id=="Relay alcove floor" || id=="Maintenance junction")
                     {

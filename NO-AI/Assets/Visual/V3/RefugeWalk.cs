@@ -38,14 +38,14 @@ namespace Signa.Visual
                         Box(s*1.948f,3.5f,-22.18f+i*.204f,.047f,2.88f,.192f,Shade(0x635544,R(.64f,1.04f)));
                 }
                 Box(s*1.9f,2.14f,-20.73f,.12f,.28f,3.49f,0x31281e);
-                Box(s*1.79f,3.49f,-19.24f,.42f,3,.11f,0x574431);
+                if(s<0)Box(s*1.79f,3.49f,-19.24f,.42f,3,.11f,0x574431);
                 if(s<0)Box(s*1.56f,3.48f,-19.24f,.104f,2.96f,.17f,0x362b21);
                 Plant(new(s*1.61f,2.014f,-19.413f),.59f,23);
                 if(s>0){
                     Plant(new(1.53f,2.015f,-19.96f),.465f,23);
                     Fern(new(1.7f,2.03f,-20.35f),.61f);
                 }
-                for(int i=0;i<7;i++){
+                for(int i=0;i<(s<0?7:2);i++){
                     V p=new(s*(1.87f-.128f*i),4.95f,-19.46f);
                     for(int j=0;j<10-i;j++){
                         V q=p+new V(R(-.04f,.04f),-.097f,.005f);
@@ -230,6 +230,10 @@ namespace Signa.Visual
                 }
             }
             EastGarden();
+            Anchored("East storm glass",key);
+            b.glass=true;
+            Face(new(-1.54f,-.78f,.218f),new(1.54f,-.78f,.218f),
+                new(1.54f,.78f,.218f),new(-1.54f,.78f,.218f),0xffffff);
             foreach(int s in sides){
                 Anchored(s<0?"West":"East",key);
                 Box(s*.041f,0,-.14f,.074f,1.51f,.08f,Ink);

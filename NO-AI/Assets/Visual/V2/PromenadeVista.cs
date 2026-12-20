@@ -110,7 +110,7 @@ namespace Signa.Visual
                 {
                     V b=mid+along*(s*(increment*.5f-.102f))+Y*(h-.052f);
                     Tube(b-along*.034f,b+along*.034f,Y,n,.047f,Iron);
-                    Panel(b-Y*.352f,n,.058f,.06f,.05f,Hematite);
+                    Panel(b+Y*(toe+(h-toe)*.652f-h+.052f),n,.058f,.06f,.05f,Hematite);
                 }
                 if(j%3!=1)
                 {

@@ -42,6 +42,7 @@ namespace Signa.Visual
                 if(corner) garden.Crossing(corner.localPosition);
                 garden.Understory();
                 if(glade)garden.GladeDetail();
+                garden.ForestDepth();
                 mesh=garden.Finish();
             } else mesh=garden.Build();
             paint = new Material(shader);
@@ -355,57 +356,64 @@ namespace Signa.Visual
                     p=next;
                 }
             }
-            void Bank(V centre,V size,V front,bool rich,bool doubleSided=false)
+            void Scree(V p,V along,V face,float width,float h,float depth)
+            {
+                V peak=p+Up*h-along*(width*.11f);
+                V Base(float a)=>p+along*(Mathf.Cos(a)*width*.5f)+face*(Mathf.Sin(a)*depth);
+                V Shoulder(float a)=>V.Lerp(Base(a),peak,.38f+.17f*Mathf.Sin(3*a+.32f))+face*.023f;
+                for(int j=0;j<6;j++){
+                    float a=j*1.04719755f,b=(j+1)*1.04719755f;
+                    Quad(Base(a),Base(b),Shoulder(b),Shoulder(a),j%2==0?0x595447:0x666056);
+                    Facet(Shoulder(a),Shoulder(b),peak,j%3==0?0x766f5e:0x6a685b);
+                }
+            }
+            // A continuous cut bank. Both faces share the same weathered crest.
+            void Bank(V centre,V size,V front,bool rich)
             {
                 V along=V.Cross(Up,front);
                 float depth=Mathf.Abs(V.Dot(size,front)),length=Mathf.Abs(V.Dot(size,along));
-                V start=centre-along*length*.5f;
-                V baseEdge=start+front*(depth*.5f-.048f)-Up*size.y*.5f;
-                if(front.z>=0 || !doubleSided)Bar(start,start+along*length,depth*.84f,size.y,0x3a392e);
-                int rows=Mathf.Max(3,Mathf.RoundToInt(size.y/.36f));
-                float course=size.y/rows;
-                // Break up the square returns at each exposed end.
-                if(front.z>=0 || !doubleSided){
-                    for(int k=0;k<rows;k++){
-                        V off=Up*((k+.5f)*course-size.y*.5f);
-                        Slab(start+off+along*.027f,front,-along,depth*.94f,course-.017f,.041f,k%3==0);
-                        Slab(start+off+along*(length-.027f),front,along,depth*.94f,course-.017f,.041f,k%3==1);
+                V start=centre-along*length*.5f-Up*size.y*.5f;
+                float phase=R(0,6.28f);
+                int count=Mathf.Max(4,Mathf.CeilToInt(length/.39f));
+                V[] previous=new V[10], row=new V[10];
+                for(int i=0;i<=count;i++){
+                    float u=length*(i==0||i==count?i:i+R(-.29f,.29f))/count;
+                    V foot=start+along*u;
+                    if(centre.z<5 && centre.x<0)foot-=front*.169f;
+                    float wave=Mathf.Sin(phase+u*1.57f);
+                    float h=size.y*(.807f+.094f*wave+R(-.056f,.058f));
+                    if(front.z>0 && centre.z>15){
+                        float gap=Mathf.Abs(foot.x+3.5f);
+                        h*=Mathf.Lerp(.39f,.81f,Mathf.InverseLerp(1.2f,3.5f,gap));
                     }
-                }
-                for(int j=0;j<rows;j++){
-                    float u=0;
-                    while(u<length-.001f){
-                        float next=Mathf.Min(length,u+R(.51f,1.06f));
-                        if(length-next<.31f) next=length;
-                        V p=baseEdge+along*((u+next)*.5f)+Up*((j+.5f)*course);
-                        bool moss=j==rows-1 || R(0,1)<(rich?.52f:.31f);
-                        Slab(p,along,front,next-u-.012f,course-.013f,R(.068f,.124f),moss);
-                        if(rich && j>0 && j<rows-1 && (j+Mathf.RoundToInt(u*3))%4==0){
-                            V cleft=p+Up*(course*.45f)+front*.105f;
-                            Fern(cleft,front,R(.20f,.355f));
-                            Grass(cleft,R(.11f,.25f),5);
+                    if(centre.x< -1.3f && centre.x> -1.4f)
+                        h*=Mathf.Lerp(1f,.36f,Mathf.SmoothStep(0,1,Mathf.InverseLerp(13.13f,15.5f,foot.z)));
+                    float lip=depth*.5f;
+                    for(int k=0;k<2;k++){
+                        V f=k==0?front:-front;
+                        int j=k*5;
+                        row[j]=foot+f*(lip+R(.14f,.275f))-Up*.023f;
+                        row[j+1]=foot+f*(lip+R(.025f,.158f))+Up*h*R(.14f,.32f);
+                        row[j+2]=foot+f*(lip+R(-.02f,.115f))+Up*h*(.54f+.073f*wave+R(-.095f,.095f));
+                        row[j+3]=foot+f*(lip+R(.012f,.087f))+Up*h*R(.78f,.94f);
+                        row[j+4]=foot+f*lip*R(.39f,.91f)+Up*(h+R(-.034f,.04f));
+                        if(i>0)for(int t=j;t<j+4;t++){
+                            int c=t==j?0x554839:t==j+3?0x68654f:R(0,1)<.4f?0x615e53:0x575651;
+                            Quad(previous[t],row[t],row[t+1],previous[t+1],c);
                         }
-                        if(j==rows-1){
-                            V crown=p+Up*(course*.46f)-front*.067f;
-                            Grass(crown,R(.17f,.51f),rich?9:5);
-                            if(rich && R(0,1)<.48f) Fern(crown,front,R(.32f,.52f));
-                            if(R(0,1)<(rich?.72f:.25f)) Vine(crown+front*.221f,along,front);
-                        }
-                        u=next;
                     }
-                }
-                // Eroded skirts conceal the line where masonry meets grade.
-                V last=baseEdge+Up*.16f;
-                for(float u=.25f;u<length+.25f;u+=.25f){
-                    V p=baseEdge+along*Mathf.Min(u,length);
-                    V next=p+Up*R(.115f,.24f);
-                    Quad(last,next,p+front*.335f+Up*.016f,last-Up*last.y+front*.335f+Up*.016f,0x564b38);
-                    last=next;
-                    if(u>=length)break;
-                    if(!rich && length<3)continue;
-                    Grass(p+Up*.102f+front*.19f,R(.15f,.45f),rich?8:4);
-                    if(rich && R(0,1)<.19f) Fern(p+Up*.127f+front*.144f,front,R(.24f,.41f));
-                    if(R(0,1)<.45f)Slab(p+Up*.085f+front*.158f,along,front,R(.18f,.35f),.16f,.083f,false);
+                    if(i==0||i==count)for(int j=0;j<4;j++)Quad(row[j],row[j+1],row[j+6],row[j+5],0x585344);
+                    if(i>0)Quad(previous[4],row[4],row[9],previous[9],0x71694e);
+                    V top=foot+Up*(h-.067f);
+                    Grass(top,R(.17f,.46f),rich?9:6);
+                    if(i>0 && i<count){
+                        if(R(0,1)<.38f)Vine(row[4]+front*.131f,along,front);
+                        if(rich && i%3==1)Fern(row[2],front,R(.19f,.31f));
+                        Grass(V.Lerp(row[0],row[1],.32f),R(.17f,.49f),8);
+                        if(i%3!=0)Scree(row[0]-front*.076f,along,front,R(.29f,.75f),R(.19f,.47f),R(.103f,.176f));
+                        if(front.z>0 && centre.z>15)Grass(row[6],R(.24f,.57f),9);
+                    }
+                    var swap=previous;previous=row;row=swap;
                 }
             }
 
@@ -427,34 +435,106 @@ namespace Signa.Visual
                     }
                 }
             }
-            void StreetVerge(float sign,V corner)
+            // Wind-combed seed heads, leaning towards the carriageway.
+            void Rush(V p,V inward,float height)
             {
-                V edge=corner+new V(sign*3.47f,0,3.02f);
-                V a=edge-V.right*sign*.49f;
-                Bar(edge-Up*.37f,edge+V.forward*6.83f-Up*.37f,1.05f,.72f,0x414541);
-                for(int pier=0;pier<3;pier++){
-                    V foundation=edge+V.forward*(.35f+pier*3.04f);
-                    Bar(foundation-Up*.54f,foundation-Up*34,.62f,.64f,0x434b4b);
-                }
-                Bar(edge-Up*.056f,edge+V.forward*6.83f-Up*.056f,1.11f,.265f,0x4d4538);
-                for(int i=0;i<10;i++)
-                    Slab(a+V.forward*(i*.68f+.34f)+Up*.086f,V.forward,-sign*V.right,.67f,.17f,.071f,i%4==0);
-                for(int j=0;j<2;j++){
-                    V p=edge+V.forward*(.58f+4.56f*j+(sign>0?.63f:0));
-                    Tree(p,R(4.25f,5.63f),(int)sign,true);
-                    for(int k=0;k<5;k++){
-                        float t=1.2566f*k;
-                        Limb(p+Up*.375f,p+new V(Mathf.Sin(t)*.414f,.071f,Mathf.Cos(t)*.39f),.082f,.031f,Bark);
+                for(int i=0;i<11;i++){
+                    float h=height*R(.37f,1.14f);
+                    V lean=inward*R(-.32f,.57f)+V.forward*R(-.52f,.66f);
+                    V a=p+lean*.19f;
+                    V b=a+(Up*.62f+lean*.34f)*h;
+                    V c=a+(Up+lean)*h;
+                    V w=(V.right+V.forward*R(-1,1))*R(.006f,.017f);
+                    int straw=i%3==0?0xb9a97f:i%2==0?0x837855:0x66674f;
+                    Facet(a-w,a+w,b+w*.58f,0x504c39,0,0,65);
+                    Facet(a-w,b+w*.58f,b-w*.58f,0x625e46,0,65,65);
+                    Facet(b-w*.58f,b+w*.58f,c,straw,65,65,184);
+                    if(i==0 || i==6){
+                        V plume=(c-b)*.31f;
+                        Facet(c-w*.6f,c+w*.6f,c+plume,0xb8a680,184,184,210);
                     }
                 }
-                for(int i=0;i<57;i++){
-                    V p=edge+V.forward*R(.15f,6.68f)+V.right*R(-.33f,.33f)+Up*.069f;
-                    Grass(p,R(.16f,.63f),7);
+            }
+            void Scatter(V p,float scale,int i)
+            {
+                float angle=R(0,6.28f);
+                V u=new V(Mathf.Cos(angle)*scale,0,Mathf.Sin(angle)*scale);
+                V v=V.Cross(u,Up)*R(.32f,.66f);
+                if(i%3==0){
+                    V tip=p+Up*scale*.47f+u*.17f;
+                    Facet(p-u,p+v,tip,0x686460);Facet(p+v,p+u,tip,0x8e887a);
+                    Facet(p+u,p-v,tip,0x565553);Facet(p-v,p-u,tip,0x767268);
+                }else{
+                    V rib=p+Up*.009f;
+                    int tint=i%4==0?0xa28550:i%2==0?0x846739:0x605237;
+                    Quad(p-u,p+v,p+u,rib,tint);
+                    Quad(p+u,p-v,p-u,rib,0x716044);
+                }
+            }
+            void StreetVerge(float sign,V corner)
+            {
+                V edge=corner+new V(sign*3.38f,0,3.05f);
+                V inward=-sign*V.right;
+                // Two broken beds with a flush opening into the new side walks.
+                for(int j=0;j<2;j++){
+                    V start=edge+V.forward*(j==0?.12f:4.86f);
+                    float length=j==0?2.33f:1.82f;
+                    V p=start+V.forward*(j==0?.89f:1.07f)-inward*.09f;
+                    Tree(p,R(4.32f,5.48f),(int)sign,true);
+                    for(int k=0;k<5;k++){
+                        float t=1.2566f*k;
+                        Limb(p+Up*.375f,p+new V(Mathf.Sin(t)*.414f,.039f,Mathf.Cos(t)*.39f),.082f,.031f,Bark);
+                    }
+                    for(float u=0;u<length-.14f;){
+                        float w=Mathf.Min(length-u,R(.23f,.65f));
+                        V at=start+V.forward*(u+.5f*w);
+                        Bar(at-V.forward*w*.501f,at+V.forward*w*.501f,R(.74f,.89f),.124f,0x514636);
+                        if(R(0,1)<.82f){
+                            V lip=at+inward*R(.33f,.43f);
+                            float h=R(.105f,.22f),d=R(.085f,.163f);
+                            if(u>.36f && u<1.05f)Scree(lip+inward*.11f,V.forward,inward,w,h,d);
+                            else Slab(lip+Up*.046f,V.forward+inward*(.16f*Mathf.Cos(u*5)),inward,w*.94f,h,d,false);
+                        }
+                        u+=w;
+                    }
+                    // Fan broken stones and stems out across the cut end of each bed.
+                    for(int k=0;k<6;k++){
+                        float a=k*.63f;
+                        V toe=start+inward*(.43f*Mathf.Cos(a))-V.forward*(.24f*Mathf.Sin(a));
+                        Scree(toe,inward,-V.forward,.23f+.11f*Mathf.Sin(a*4),.095f+.05f*Mathf.Cos(a*3),.13f);
+                        Leaf(toe+Up*.075f,inward*(.23f*Mathf.Cos(a))-V.forward*.19f+Up*(.22f+.16f*Mathf.Sin(a*3)),.011f,0x94865f);
+                    }
+                    for(int i=0;i<30;i++){
+                        V foot=start+V.forward*R(.08f,length-.08f)+inward*R(-.36f,.34f)+Up*.044f;
+                        Rush(foot,inward,R(.41f,1.14f));
+                        if(i%6!=0)continue;
+                        V b=foot+Up*R(.26f,.5f)+inward*.15f;
+                        V c=b+V.forward*R(-.37f,.41f)+inward*R(-.3f,.28f)+Up*R(.18f,.43f);
+                        Limb(foot,b,.021f,.014f,Bark);Limb(b,c,.014f,.004f,Bark);
+                        for(int k=0;k<4;k++){
+                            V fork=V.Lerp(b,c,k*.21f);
+                            V end=fork+new V(R(-.22f,.22f),R(.07f,.29f),R(-.18f,.21f));
+                            Limb(fork,end,.008f,.002f,0x534633);
+                            if(k==2)Leaf(end,new V(.04f,-.11f,.06f),.023f,0x947947);
+                        }
+                    }
+                    for(int i=0;i<55;i++){
+                        V dust=start+V.forward*R(-.17f,length+.19f)+inward*(.49f+Mathf.Pow(R(0,1),3)*.94f);
+                        Scatter(dust+Up*R(.004f,.01f),R(.018f,.077f),i);
+                        if(i%6==0)Rush(start+V.forward*R(.05f,length)+inward*R(.54f,.87f),inward,R(.16f,.43f));
+                    }
                 }
             }
             internal void Crossing(V p)
             {
                 StreetVerge(-1,p); StreetVerge(1,p);
+                for(int i=0;i<152;i++){
+                    float z=R(14.4f,18.76f);
+                    float x=-3.45f+(i%2==0?1:-1)*R(.46f,1.29f);
+                    float apron=Mathf.Clamp01((z-15.18f)/2.69f);
+                    float floor=z<16.1f?.030f-.021f*apron:.005f;
+                    Scatter(new V(x,floor+R(0,.004f),z),R(.014f,.031f),i);
+                }
             }
             // In the expanded layout the old tree proxies are inside the new walk.
             // Work in Forest and Market Street coordinates, with the floor top as the datum.
@@ -603,10 +683,6 @@ namespace Signa.Visual
                 }
                 bool rich=id.StartsWith("Forest") || id.StartsWith("Trail");
                 Bank(position,size,front,rich);
-                if(id.StartsWith("South ")){
-                    // Both faces of the cross-street curb can be seen from the bend.
-                    Bank(position,size,-front,false,true);
-                }
                 return true;
             }
             internal void Understory()
@@ -621,6 +697,193 @@ namespace Signa.Visual
                     if(expanded && x<0 && z<14.63f)continue;
                     Grass(new V(x,-.048f,z),R(.23f,.73f),8);
                 }
+            }
+
+            // Loose crowns, built on the ends of the branches. A dark underside and
+            // separate sprays of leaves keep the silhouette legible against the sky.
+            void Crown(V pivot,float radius,float lift,bool close,int hue)
+            {
+                int count=close?10:7;
+                V high=pivot+Up*lift, low=pivot-Up*lift*.57f;
+                V first=V.zero,prev=V.zero;
+                float phase=R(0,6.28f);
+                for(int i=0;i<=count;i++){
+                    float a=phase+i*6.2831853f/count;
+                    V d=new V(Mathf.Cos(a),0,Mathf.Sin(a));
+                    V rim=i==count?first:pivot+d*(radius*R(.74f,1.15f))+Up*(lift*R(-.29f,.36f));
+                    if(i==0){first=prev=rim;continue;}
+                    Facet(high,prev,rim,i%3==0?0x738451:hue,74,116,116);
+                    Facet(low,rim,prev,i%2==0?0x334937:0x435638,52,116,116);
+                    if(close){
+                        V twig=V.Lerp(prev,rim,.52f);
+                        V span=(d*.26f-Up*R(.12f,.34f))*radius;
+                        V tip=twig+span;
+                        Facet(twig-V.right*.014f,twig+V.right*.014f,tip,0x514834,116,116,162);
+                        for(int k=0;k<3;k++){
+                            V stem=V.Lerp(twig,tip,.3f*k+.24f);
+                            V axis=(d*R(.04f,.23f)+V.Cross(d,Up)*((k%2==0?1:-1)*.17f)-Up*R(.05f,.24f))*radius;
+                            V w=V.Cross(axis,Up).normalized*R(.04f,.087f);
+                            V mid=stem+axis*.5f+Up*.032f;
+                            Facet(stem,mid-w,stem+axis,k==1?0x80934c:0x617841,135,163,203);
+                            Facet(stem,stem+axis,mid+w,k==1?0x9ba95c:0x405d36,135,203,163);
+                        }
+                    }
+                    prev=rim;
+                }
+            }
+
+            void GroveTree(V root,float h,float girth,bool close)
+            {
+                float phase=R(0,6.28f);
+                V lean=new V(Mathf.Sin(phase),0,Mathf.Cos(phase));
+                V joint=root+Up*(h*.48f)+lean*(h*.047f);
+                V fork=joint+Up*(h*.31f)-lean*(h*.063f);
+                Limb(root,joint,girth,girth*.7f,0x413c34);
+                Limb(joint,fork,girth*.7f,girth*.39f,0x494237);
+                if(close)for(int i=0;i<6;i++){
+                    float a=phase+1.0472f*i;
+                    V d=new V(Mathf.Cos(a),0,Mathf.Sin(a));
+                    Limb(root+Up*(girth*2.55f),root+d*(girth*2.34f)-Up*.025f,girth*.53f,.037f,0x4a4030);
+                }
+                int n=close?7:5;
+                for(int j=0;j<n;j++){
+                    float angle=phase+j*2.4f+R(-.25f,.25f);
+                    V d=new V(Mathf.Cos(angle),0,Mathf.Sin(angle));
+                    V v=V.Cross(d,Up);
+                    V a=V.Lerp(joint,fork,j/(n-1f));
+                    V b=a+(d*R(.067f,.136f)+Up*R(.057f,.15f))*h;
+                    V c=b+(d*.117f+Up*R(.05f,.17f)+v*R(-.088f,.088f))*h;
+                    Limb(a,b,girth*.44f,girth*.18f,0x433e33);
+                    Limb(b,c,girth*.18f,.016f,0x4d473a);
+                    for(int k=0;k<(close?3:1);k++){
+                        V p=V.Lerp(b,c,.29f*k+.15f);
+                        V q=p+(v*(k%2==0?.11f:-.12f)+Up*R(.03f,.11f)+d*.05f)*h;
+                        Limb(p,q,.029f,.005f,0x443e31);
+                        if(close){
+                            V end=q+d*.27f+Up*.16f;
+                            Limb(q,end,.009f,.002f,Bark);
+                            Leaf(end,d*.17f-Up*.116f,.051f,0x8b994f);
+                        }
+                    }
+                    Crown(c,R(.154f,.236f)*h,h*R(.089f,.147f),close,j%2==0?0x5e7644:0x4e6740);
+                }
+            }
+
+            // Each mound is an asymmetric fan with its own footprint. The ground
+            // underneath belongs to Gameplay, so the apron sinks below grade.
+            void Knoll(float x,float z,float rx,float rz,float h)
+            {
+                V centre=new V(x,-.11f,z);
+                V summit=centre+new V(rx*.126f,h,rz*.086f);
+                V first=V.zero,firstLip=V.zero,last=V.zero,lip=V.zero;
+                float phase=R(0,6.28f);
+                for(int i=0;i<=17;i++){
+                    float a=phase+i*6.2831853f/17;
+                    V ray=new V(Mathf.Cos(a)*rx,0,Mathf.Sin(a)*rz);
+                    V foot=i==17?first:centre+ray*R(.9f,1.04f);
+                    V mid=i==17?firstLip:centre+ray*R(.54f,.79f)+Up*(h*R(.56f,.79f));
+                    if(i==0){first=last=foot;firstLip=lip=mid;continue;}
+                    Quad(last,foot,mid,lip,i%3==0?0x574f3d:0x4c4937);
+                    Facet(lip,mid,summit,i%3==0?0x66703d:0x535c36);
+                    Grass(mid,R(.18f,.47f),5);
+                    if(i%3==1)Grass(V.Lerp(mid,summit,.62f),R(.29f,.55f),6);
+                    last=foot;lip=mid;
+                }
+            }
+
+            // The lowest branches over the walk clear the player and camera boom.
+            void Bough(V start,V end,float size)
+            {
+                V elbow=V.Lerp(start,end,.48f)+Up*.21f;
+                Limb(start,elbow,.113f,.065f,0x473d32);
+                Limb(elbow,end,.066f,.021f,0x453f33);
+                for(int i=0;i<6;i++){
+                    V p=V.Lerp(elbow,end,i*.2f);
+                    V q=p+new V(R(-.28f,.26f),R(.07f,.38f),(i%2==0?1:-1)*R(.32f,.74f));
+                    Limb(p,q,.035f,.008f,Bark);
+                    Crown(q,size*R(.6f,1.09f),size*R(.34f,.72f),true,i%2==0?0x526c3c:0x788846);
+                }
+            }
+
+            internal void ForestDepth()
+            {
+                // Dispersed copses beyond the cabin; no continuous boundary mesh.
+                for(int i=0;i<28;i++){
+                    float z=R(-9.65f,13.18f);
+                    float x=i%2==0?R(-16.82f,-10.78f):R(7.75f,11.91f);
+                    GroveTree(new V(x,-.18f,z),R(5.6f,10.1f),R(.19f,.39f),false);
+                }
+                for(int i=0;i<11;i++)
+                    GroveTree(new V(R(-10.5f,7.9f),-.2f,R(-9.94f,-5.41f)),R(5,8.5f),R(.17f,.36f),false);
+                Knoll(-12.8f,8.4f,2.97f,4.61f,2.71f);
+                Knoll(-8.2f,2.8f,3.26f,3.28f,2.16f);
+                Knoll(7.43f,1.52f,3.17f,5.7f,2.91f);
+                Knoll(7.81f,10.38f,4.84f,5.21f,3.42f);
+                Knoll(3.81f,9.73f,2.34f,3.94f,3.14f);
+                Knoll(.43f,10.64f,1.85f,2.49f,3.17f);
+                Knoll(.14f,13.57f,1.59f,2.17f,2.44f);
+                Knoll(-6.98f,15.16f,2.28f,.78f,2.12f);
+                GroveTree(new V(-11.07f,-.1f,10.37f),8.53f,.43f,true);
+                GroveTree(new V(-6.08f,-.1f,4.96f),6.64f,.32f,true);
+                GroveTree(new V(5.37f,-.08f,4.7f),7.82f,.42f,true);
+                GroveTree(new V(2.51f,-.12f,7.18f),6.42f,.32f,true);
+                GroveTree(new V(4.74f,-.13f,12.39f),7.6f,.4f,true);
+                GroveTree(new V(-.67f,-.11f,9.31f),6.91f,.39f,true);
+                GroveTree(new V(-.48f,-.12f,12.47f),6.27f,.31f,true);
+                GroveTree(new V(-5.82f,-.14f,15.12f),5.8f,.3f,true);
+                Bough(new V(-.67f,2.45f,9.31f),new V(-3.14f,3.38f,8.87f),.87f);
+                Bough(new V(2.51f,2.28f,7.18f),new V(.34f,3.16f,8.04f),.87f);
+                Bough(new V(2.51f,2.51f,7.18f),new V(5.28f,2.99f,7.42f),1.05f);
+                Bough(new V(-.48f,2.77f,12.47f),new V(-2.57f,3.65f,11.35f),.73f);
+                Bough(new V(-5.82f,2.23f,15.12f),new V(-4.68f,3.27f,13.41f),.72f);
+                // Low hazels mask the retail signs through the two openings.
+                Knoll(-8.15f,15.16f,2.31f,.77f,3.47f);
+                GroveTree(new V(-8.71f,-.06f,15.06f),6.04f,.24f,false);
+                Bough(new V(-8.71f,2.23f,15.06f),new V(-6.42f,2.78f,14.91f),.91f);
+                Bough(new V(-.67f,2.31f,9.31f),new V(1.35f,2.54f,9.19f),1.09f);
+                Bough(new V(-.67f,2.43f,9.31f),new V(-1.97f,2.69f,9.88f),.69f);
+                Bough(new V(2.51f,1.92f,7.18f),new V(4.39f,2.12f,7.35f),.94f);
+                Bough(new V(5.37f,1.41f,4.7f),new V(5.04f,2.19f,6.98f),.86f);
+                Bough(new V(-5.82f,2.48f,15.12f),new V(-3.23f,3.33f,12.84f),.94f);
+                Bough(new V(-.48f,2.77f,12.47f),new V(-2.51f,3.17f,13.16f),.72f);
+                // A gap in the crown is sky above the shop roof, not a view
+                // straight through the undergrowth to the road.
+                Knoll(2.72f,9.12f,1.83f,1.78f,3.46f);
+                Bough(new V(-.67f,3.32f,9.31f),new V(1.08f,4.04f,9.53f),1.24f);
+                Bough(new V(-.67f,3.53f,9.31f),new V(-1.48f,4.12f,9.66f),1.16f);
+                Bough(new V(2.51f,3.05f,7.18f),new V(3.76f,3.52f,8.33f),1.12f);
+                Bough(new V(2.51f,2.91f,7.18f),new V(1.53f,3.65f,8.09f),1.03f);
+                Bough(new V(4.74f,2.46f,12.39f),new V(6.22f,3.42f,11.22f),1.14f);
+                for(int i=0;i<5;i++){
+                    V tip=new V(-1.58f,.91f+i*.29f,8.39f+i*.032f);
+                    Limb(new V(-1.21f,.46f,8.98f),tip,.032f,.011f,0x473d32);
+                    Crown(tip,.345f,.32f,true,0x576e3a);
+                }
+                Bough(new V(-.67f,2.38f,9.31f),new V(-1.26f,2.04f,9.38f),.69f);
+                Bough(new V(2.51f,2.34f,7.18f),new V(1.58f,2.48f,8.68f),.94f);
+                Bough(new V(4.74f,3.05f,12.39f),new V(3.34f,3.42f,10.32f),1.23f);
+                Bough(new V(-.67f,4.17f,9.31f),new V(.57f,4.82f,9.69f),1.21f);
+                Bough(new V(-5.82f,2.84f,15.12f),new V(-4.09f,3.83f,13.47f),1.13f);
+                // Feather the join between the trail face and the live understory.
+                for(int i=0;i<17;i++){
+                    V root=new V(R(-.91f,1.19f),R(1.12f,1.47f),8.54f);
+                    Grass(root,R(.4f,.87f),8);
+                    if(i%2==0)Fern(root,V.back,R(.28f,.47f));
+                }
+                for(int j=0;j<14;j++){
+                    V root=new V(-1.51f,.25f+R(0,.27f),R(9.07f,14.3f));
+                    Grass(root,R(.21f,.49f),7);
+                    if(j%3==0)Fern(root,V.left,.31f);
+                }
+                Limb(new V(-1.27f,.51f,8.55f),new V(-1.69f,1.45f,8.31f),.028f,.01f,Bark);
+                Limb(new V(-.67f,3.18f,9.31f),new V(.17f,3.51f,9.12f),.048f,.012f,Bark);
+                Limb(new V(5.95f,2.03f,9.48f),new V(6.46f,4.27f,9.03f),.071f,.014f,Bark);
+                Limb(new V(1.84f,1.8f,8.87f),new V(1.41f,2.38f,9.03f),.034f,.011f,Bark);
+                Crown(new V(-1.69f,1.45f,8.31f),.283f,.49f,true,0x587242);
+                Crown(new V(-.64f,2.31f,8.91f),.62f,.56f,true,0x6c7c45);
+                Crown(new V(.17f,3.51f,9.12f),.61f,.52f,true,0x69803e);
+                Crown(new V(6.46f,4.27f,9.03f),.87f,.61f,true,0x5f7544);
+                Crown(new V(1.41f,2.38f,9.03f),.51f,.58f,true,0x5c713e);
             }
 
             public Mesh Build()

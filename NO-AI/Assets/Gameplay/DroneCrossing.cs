@@ -42,6 +42,8 @@ namespace Signa
         RooftopTransfer handoff;
         double linkedSeconds;
         float trip;
+        public const float WalkSpeed = 4f, RunSpeed = 6.6f;
+        float runBlend;
         bool needsRelease;
         bool finalArmed;
 
@@ -147,7 +149,8 @@ namespace Signa
             Tick(
                 new Vector2(move.x, move.z),
                 Input.GetKeyDown(KeyCode.Space), held,
-                Input.GetKeyDown(KeyCode.R), dt);
+                Input.GetKeyDown(KeyCode.R), dt,
+                Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
             if (routeActive)
                 route.Advance(Input.GetKeyDown(KeyCode.F), held, Input.GetKeyDown(KeyCode.T), dt);
         }
@@ -174,6 +177,7 @@ namespace Signa
             DroneAnchor = primaryAnchor;
             DroneAnchor.position = droneStart;
             Velocity = Vector3.zero;
+            runBlend = 0f;
             linkedSeconds = 0;
             Progress = 0;
             trip = 0;
@@ -183,7 +187,7 @@ namespace Signa
             Retried?.Invoke();
         }
 
-        public void Tick(Vector2 move, bool jump, bool held, bool retry, float dt)
+        public void Tick(Vector2 move, bool jump, bool held, bool retry, float dt, bool sprint = false)
         {
             if (retry || player.transform.position.y < -6)
             {
@@ -221,6 +225,7 @@ namespace Signa
             if (State == LinkState.Ready && canLink && held && !needsRelease && IsInLinkRange)
             {
                 trip = 0;
+                runBlend = 0f;
                 launchOffset = Hand.position - droneStart;
                 linkedSeconds = 0;
                 SetState(LinkState.Linked);
@@ -269,7 +274,10 @@ namespace Signa
 
             bool grounded = player.isGrounded;
             Vector3 steering = new Vector3(move.x, 0, move.y);
-            Vector3 planar = Vector3.ClampMagnitude(steering, 1) * 4f;
+            // Shift ramps in while moving. It never adds speed to a hook release.
+            if (grounded || steering.sqrMagnitude < .001f)
+                runBlend = Mathf.MoveTowards(runBlend, sprint && steering.sqrMagnitude > .001f ? 1f : 0f, dt * 6f);
+            Vector3 planar = Vector3.ClampMagnitude(steering, 1) * Mathf.Lerp(WalkSpeed, RunSpeed, runBlend);
             if (State == LinkState.Released && !grounded)
                 planar = new Vector3(Velocity.x, 0, Velocity.z);
             float vertical = grounded ? (jump ? 5f : -2f) : Velocity.y - 16f * dt;

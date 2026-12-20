@@ -116,6 +116,7 @@ namespace Signa.Visual
             if (district) Destroy(district);
             foreach (Mesh mesh in meshes) if (mesh) Destroy(mesh);
             if (surface) Destroy(surface);
+            if (haze) Destroy(haze);
         }
     }
 
@@ -160,7 +161,7 @@ namespace Signa.Visual
 
         internal void Build(Action<string,VistaGeometry> emit, bool forest=false)
         {
-            Gate();
+            Gate(forest);
             Flush("01 | Far ring",emit);
             Valley(forest);
             Flush("Viaducts",emit);

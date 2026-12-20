@@ -21,7 +21,7 @@ namespace Signa.Visual
         bool linked, automatic, havePose;
         bool checkedWindow;
         Transform windowAnchor, refugeStage;
-        float revealStart;
+        float revealStart, wallPitch;
         int lastPanFrame = -1;
         float returnTime, startFov;
         Vector3 landing, previousFeet, previousIdeal, startOffset;
@@ -42,6 +42,8 @@ namespace Signa.Visual
         {
             look.Reset(0f, DefaultPitch);
             clearance.Reset();
+            wallPitch = 0f;
+            if (lens) lens.nearClipPlane = .07f;
             linked = automatic = havePose = false;
             departureDirection = suspension = Vector3.zero;
             crossingSeconds = 0f;
@@ -57,12 +59,12 @@ namespace Signa.Visual
             if (!isActiveAndEnabled) return look.Yaw;
             bool takeover = automatic || returnTime > 0f;
             Vector3 angles = transform.eulerAngles;
-            // The very first mouse delta inherits the displayed cabin pitch.
-            // No automatic yaw: WASD and the horizontal sight line stay aligned.
+            // Inherit the visible shot only on the first actual mouse delta.
+            // Until then W keeps the straight path through the cabin doorway.
             bool framedWalk = lastPanFrame < 0 && havePose && route && route.isActiveAndEnabled &&
                 route.CurrentStage <= GrayboxRoute.Stage.Intersection;
-            bool moved = look.Read(takeover ? angles.y : look.Yaw,
-                takeover || framedWalk ? Mathf.DeltaAngle(0f, angles.x) - clearance.LiftPitch : look.Pitch);
+            bool moved = look.Read(takeover || framedWalk ? angles.y : look.Yaw,
+                takeover || framedWalk ? Mathf.DeltaAngle(0f, angles.x) - wallPitch : look.Pitch);
             if (moved) lastPanFrame = Time.frameCount;
             if (moved && takeover)
             {
@@ -126,6 +128,7 @@ namespace Signa.Visual
                 return false;
 
             // This shot is back at the refuge, far from the player's collision boom.
+            lens.nearClipPlane = .07f;
             transform.SetPositionAndRotation(eye, rotation);
             lens.fieldOfView = fov;
             return true;
@@ -201,7 +204,7 @@ namespace Signa.Visual
                 Vector3 gap = game.State == Link.Linked && !game.HasTransferred && game.DroneAnchor
                     ? game.DroneAnchor.position - game.Hand.position : Vector3.zero;
                 suspension = FlightFraming.FollowLoad(suspension, gap, dt);
-                FlightFraming.Evaluate(seconds, feet, velocity, landing, out var eye, out var target, out var shotFov, suspension);
+                FlightFraming.Evaluate(seconds, feet, velocity, landing, out var eye, out var target, out var shotFov, suspension, training);
                 float t = Mathf.SmoothStep(0f, 1f, seconds / .205f);
                 ideal = Vector3.Lerp(feet + startOffset, eye, t);
                 fov = Mathf.Lerp(startFov, shotFov, t);
@@ -223,10 +226,11 @@ namespace Signa.Visual
                     if (trail > 0f)
                     {
                         float pitch = Mathf.Lerp(DefaultPitch, frame.pitch, trail);
-                        if (lastPanFrame < 0) rotation = Quaternion.Euler(pitch, look.Yaw, 0f);
+                        if (lastPanFrame < 0)
+                            rotation = Quaternion.Euler(pitch, look.Yaw + frame.yaw*trail, 0f);
                         // Express the low eye in orbit space, retaining full manual pitch and yaw.
                         var low = new Vector3(frame.shoulder, frame.height - PivotHeight, -frame.distance);
-                        var local = Quaternion.Euler(-frame.pitch, 0f, 0f) * low;
+                        var local = Quaternion.Inverse(Quaternion.Euler(frame.pitch, frame.yaw, 0f)) * low;
                         followOffset = Vector3.Lerp(followOffset, local, trail);
                         walkingFov = Mathf.Lerp(FollowFov, frame.fov, trail);
                     }
@@ -238,12 +242,19 @@ namespace Signa.Visual
                 returnTime = Mathf.Max(0f, returnTime - dt);
             }
             previousIdeal = ideal;
-            var position = clearance.Resolve(pivot, ideal, game.Hand.parent, dt, trail,
-                !flying && returnTime <= 0f && game.State == Link.Ready);
-            // The wall offset is display-only. Never feed it into movement or mouse input.
-            if (clearance.LiftPitch > 0f)
-                rotation *= Quaternion.Euler(Mathf.Min(clearance.LiftPitch,
-                    82f - Mathf.DeltaAngle(0f,rotation.eulerAngles.x)),0f,0f);
+            bool walk = !flying && returnTime <= 0f && game.State == Link.Ready;
+            var position = clearance.Resolve(pivot,ideal,game.Hand.parent,dt,trail,walk);
+            wallPitch = 0f;
+            if (walk)
+            {
+                fov = clearance.FitFov(fov,dt);
+                Vector3 back = Vector3.ProjectOnPlane(rotation*Vector3.back,Vector3.up).normalized;
+                wallPitch = clearance.FitPitch(position-pivot,back,Mathf.DeltaAngle(0f,rotation.eulerAngles.x),fov);
+                rotation *= Quaternion.Euler(wallPitch,0f,0f);
+                float clip = CameraClearance.Foreground(position-pivot,rotation*Vector3.forward,fov);
+                lens.nearClipPlane = Mathf.Max(clearance.CutDepth,Mathf.Min(clip,lens.nearClipPlane+dt*8f));
+            }
+            else lens.nearClipPlane = .07f;
             transform.SetPositionAndRotation(position, rotation);
             lens.fieldOfView = fov;
             havePose = true;
@@ -262,7 +273,7 @@ namespace Signa.Visual
     // of the opening transmission, so standing still never triggers a timed camera move.
     internal struct ShelterWalk
     {
-        internal float weight, shoulder, height, distance, pitch, fov;
+        internal float weight, shoulder, height, distance, yaw, pitch, fov;
 
         static float Ease(float a, float b, float v) =>
             Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(a,b,v));
@@ -273,21 +284,30 @@ namespace Signa.Visual
             float open = Ease(.08f,4.75f,z);
             float bend = Ease(5.3f,10.2f,z);
             float street = Ease(12.4f,18.6f,z);
-            float face = 1f - Ease(8f,65f,Mathf.Abs(Mathf.DeltaAngle(0f,yaw)));
+            float face = 1f - Ease(14f,65f,Mathf.Abs(Mathf.DeltaAngle(0f,yaw)));
             float close = (1f-open)*(1f-Ease(.35f,2.4f,Mathf.Abs(path.x)));
             // Before reaching the jamb the eye stays below the eaves. Moving left
             // round the log end shortens the boom before the wall can cut across it.
             float corner = Ease(.65f,2.3f,-path.x)*(1f-Ease(5.7f,8.5f,z))*Ease(3.4f,5.4f,z);
             float left = Ease(2f,4.85f,z)*(1f-Ease(5.1f,7.5f,z))*face;
             float narrow = 1f - Ease(1.27f,1.66f,aspect);
+            // The avenue is framed only on its approach. A turn into the market
+            // or a step onto the side road opens the view back to the normal rig.
+            float avenue = Ease(11.8f,18.4f,z)*(1f-Ease(20f,25.2f,z))
+                * (1f-Ease(.45f,4.8f,Mathf.Abs(path.x+3f)))*face;
+            float weight = Mathf.Lerp(1f-street,1f,avenue);
+            float mix = weight > .0001f ? avenue/weight : 0f;
+            // Keep the boom in the slit between the retaining walls at z=16.
+            float streetSide = .610f - .20f*Ease(17.85f,20.55f,z);
             return new ShelterWalk
             {
-                weight = 1f-street,
-                shoulder = .17f + .42f*close - .53f*left + .36f*corner,
-                distance = 2.96f - .72f*close + .29f*bend - .92f*corner,
-                height = 1.84f + .46f*bend - .13f*corner,
-                pitch = 16.5f - 4.2f*close - 1.8f*bend,
-                fov = 55f - (20f-3f*narrow)*close + 7f*bend + 4f*corner
+                weight = weight,
+                shoulder = Mathf.Lerp(.17f - .03f*close - .53f*left + .36f*corner, streetSide,mix),
+                distance = Mathf.Lerp(2.96f - .71f*close + .29f*bend - .92f*corner,4.36f,mix),
+                height = Mathf.Lerp(1.84f + .46f*bend - .13f*corner - .27f*close,1.47f,mix),
+                yaw = Mathf.Lerp(11.37f*close,1.15f,mix),
+                pitch = Mathf.Lerp(16.5f - 10.65f*close - 1.8f*bend,-.4f,mix),
+                fov = Mathf.Lerp(55f - (23f-4f*narrow)*close + 7f*bend + 4f*corner,42.5f+3f*narrow,mix)
             };
         }
     }

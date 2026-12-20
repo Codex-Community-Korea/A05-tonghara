@@ -53,7 +53,7 @@ namespace Signa.Visual
             for(int i=0;i<6;i++)
                 Timber(new(-1.67f,2.074f+i*.188f,-19.312f),X*.51f+Y*R(-.032f,.043f),Y*.173f,Z*.048f,Shade(Bark,R(.76f,1.22f)),i<3);
             // A single door leaf hanging from its upper hinge, set back from the walking axis.
-            V hingeTop=new(1.783f,4.45f,-19.217f);
+            V hingeTop=new(1.917f,4.45f,-18.556f);
             V down=new(-.116f,-.992f,.026f),swing=V.Normalize(new V(.163f,.049f,.988f));
             V face=V.Normalize(V.Cross(down,swing));
             V Door(float u,float v,float n=0)=>hingeTop+swing*u+down*v+face*n;
@@ -72,7 +72,7 @@ namespace Signa.Visual
                 }
                 Timber(Door(.559f,.958f,.064f*sign),swing*.92f-down*1.298f,
                     swing*.111f+down*.073f,face*.043f,0x8b6b45);
-                Box(1.79f,sign<0?4.21f:2.744f,-19.327f,.175f,.173f,.069f,Rust);
+                Box(1.91f,sign<0?4.21f:2.744f,-18.595f,.175f,.173f,.069f,Rust);
                 V plate=Door(.97f,1.306f,.052f*sign);
                 Block(plate,swing*.118f,down*.247f,face*.028f,0x362e23);
                 Rod(plate,plate+face*sign*.092f,.031f,Rust,9);
@@ -147,13 +147,13 @@ namespace Signa.Visual
                         Shade(0x72604b,R(.56f,1.21f)),broken);
                     if(broken)Timber(new(s*x,4.762f,-18.604f),-Y*.442f,X*.23f,Z*.087f,Bark,true);
                 }
-                Timber(new(s*1.581f,3.42f,-18.51f),Y*2.891f-X*s*.048f,X*.154f,Z*.177f,0x48382c);
+                if(s<0)Timber(new(s*1.619f,3.42f,-18.51f),Y*2.891f-X*s*.048f,X*.154f,Z*.177f,0x48382c);
                 Timber(new(s*3.671f,2.21f,-18.506f),X*4.18f,Y*.255f,Z*.111f,0x36362b);
                 if(s<0)Timber(new(s*2.372f,3.24f,-18.486f),X*1.5f+Y*.43f*s,Y*.151f,Z*.076f,Drift,true);
                 if(s<0)Timber(new(s*3.33f,3.46f,-18.483f),X*1.217f-Y*.566f*s,Y*.117f,Z*.074f,Bark,true);
                 Timber(new(s*4.38f,4.78f,-18.499f),X*2.957f,Y*.193f,Z*.139f,Bark);
-                for(int j=0;j<10;j++){
-                    V p=new(s*R(1.69f,4.56f),4.976f,-18.239f);
+                for(int j=0;j<(s>0?3:10);j++){
+                    V p=new(s*R(s<0?1.69f:4.15f,4.56f),4.976f,-18.239f);
                     int n=(int)R(2,13);
                     for(int k=0;k<n;k++){
                         V q=p+new V(R(-.052f,.052f),-.086f,0);

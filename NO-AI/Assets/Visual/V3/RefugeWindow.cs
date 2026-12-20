@@ -1,0 +1,250 @@
+using V = System.Numerics.Vector3;
+using static System.MathF;
+
+namespace Signa.Visual
+{
+    internal sealed partial class RefugeArt
+    {
+        internal const string Shelter = "LogShelterArtAnchor";
+        const uint Cedar = 21u<<24, Honey = 22u<<24, StillLife = 23u<<24,
+            BladeTip = 24u<<24, Petal = 25u<<24, Crown = 26u<<24, Bough = 27u<<24;
+        const float ShelfY=.718f;
+        static readonly V BaseOffset = -Z*.2f;
+        static readonly string[] Slider = {"Moving sash","Moving trough","Moving glass"};
+
+        void AtShelter(string name,bool glass=false)
+        {
+            Anchored(name,Shelter);
+            b.pivot=BaseOffset;
+            b.glass=glass;
+        }
+        void TintBare(uint kind)
+        {
+            for(int i=0;i<b.colors.Count;i++)
+                if(b.colors[i]>>24==0)b.colors[i]|=kind<<24;
+        }
+
+        // The suspended sash runs behind the fixed worktop. Its track is above
+        // the traveller. Complete the opening well before the nearest sill edge.
+        internal void Slide(float x,float z,bool opening)
+        {
+            float run=opening ? Ease(Max((z-.035f)/1.42f,(Abs(x)-.09f)/1.35f)) : 1;
+            V offset=BaseOffset+X*(2.084f*run);
+            foreach(string id in Slider) parts[id].pivot=offset;
+            parts["West pocket door"].pivot=BaseOffset-X*(1.247f*run);
+        }
+
+        void FrontWindow()
+        {
+            AtShelter("Sill");
+            // Worn cabinet and three boards, set back from the 3.04 m door.
+            Timber(new(2.541f,.347f,2.849f),X*2.012f,Y*.671f,Z*.101f,0x362c23|Cedar);
+            foreach(float x in new[]{1.605f,3.428f}){
+                Timber(new(x,.331f,2.235f),Y*.662f,X*.122f,Z*.126f,0x584030|Cedar);
+                Timber(new(x,.475f,2.541f),Z*.636f-Y*.261f,Y*.099f,X*.083f,0x473427|Cedar);
+                Disc(new(x,.638f,2.046f),.011f,.012f,0x938160|Cedar,8);
+            }
+            Timber(new(2.538f,.631f,2.114f),X*2.016f,Y*.106f,Z*.131f,0x65452e|Cedar);
+            for(int j=0;j<3;j++)
+                Timber(new(2.538f,.695f,2.19f+j*.286f),X*2.018f,Z*.283f,Y*.046f,
+                    Shade(0xa77d49,R(.93f,1.06f))|Honey);
+            Box(2.54f,.685f,2.046f,2.013f,.009f,.006f,0xd7af73|Honey);
+            Box(2.54f,.584f,2.073f,1.96f,.011f,.044f,0x241f1a|Cedar);
+            Face(new(1.531f,.694f,2.047f),new(1.534f,.708f,2.047f),
+                new(1.769f,.704f,2.047f),new(1.72f,.701f,2.047f),0x503923|Honey);
+
+            // Thread-bound notebooks with rubbed corners and separate page edges.
+            for(int i=0;i<3;i++){
+                V mid=new(2.042f-.009f*i,ShelfY+.028f+i*.055f,2.393f+i*.026f);
+                float a=.195f+.095f*i;
+                V along=new(Cos(a),0,-Sin(a)),across=new(Sin(a),0,Cos(a));
+                V u=along*(.396f-.014f*i),v=across*.285f;
+                uint cover=(i==1?0x6a4732u:i==0?0x384347u:0x556367u)|StillLife;
+                Block(mid,u,Y*.045f,v,0xb1a48a|StillLife);
+                foreach(int s in sides)Block(mid+Y*(.024f*s),u*1.035f,Y*.006f,v*1.045f,cover);
+                Block(mid-v*.503f,u*1.028f,Y*.052f,across*.012f,cover);
+                for(int k=0;k<2;k++)
+                    Block(mid-v*.528f-u*(.365f-.05f*k),along*.006f,Y*.036f,across*.002f,0xba9660|StillLife);
+            }
+            Pottery(new(2.462f,ShelfY,2.37f),.342f,.61f,0x815234);
+            Pottery(new(2.913f,ShelfY,2.635f),.423f,.793f,0x603e2e);
+
+            AtShelter("Window rail");
+            // Dark heartwood and a thin amber rebate on the illuminated edges.
+            Timber(new(1.006f,2.494f,2.94f),X*5.112f,Y*.105f,Z*.16f,0x3d3129|Cedar);
+            Box(1.02f,2.437f,3.109f,5.286f,.045f,.269f,0x393127|Cedar);
+            Box(1.012f,2.405f,3.105f,5.253f,.029f,.063f,0x856337|Cedar);
+            Timber(new(2.435f,.791f,2.976f),X*1.814f,Y*.152f,Z*.089f,0x644a32|Cedar);
+            for(int i=0;i<4;i++)
+                Timber(new(3.136f+i*.134f,1.418f,2.997f),Y*2.85f,X*.131f,Z*.11f,
+                    Shade(0x433c2f,R(.74f,1.12f))|Cedar);
+            Stile(3.061f,2.98f,.135f);
+            Stile(2.144f,2.978f,.064f);
+            Timber(new(2.306f,2.198f,2.977f),X*1.55f,Y*.073f,Z*.065f,0x46392e|Cedar);
+            Box(2.306f,2.159f,2.94f,1.55f,.005f,.008f,0xba9257|Cedar);
+            AtShelter("Fixed glass",true);
+            Pane(1.529f,3.067f,2.991f);
+
+            AtShelter("Moving sash");
+            // Only this leaf and the shallow trough behind it run on the overhead rail.
+            Timber(new(.532f,.636f,3.097f),X*1.971f,Y*.131f,Z*.214f,0x573e2a|Cedar);
+            Timber(new(.531f,.699f,3.072f),X*1.97f,Z*.306f,Y*.038f,0xa47f4d|Honey);
+            Box(.531f,.683f,2.918f,1.969f,.008f,.007f,0xe1b26e|Honey);
+            for(int i=0;i<11;i++)
+                Timber(new(-.367f+.179f*i,.338f,3.141f),Y*.598f,X*.178f,Z*.076f,
+                    Shade(0x443228,R(.76f,1.13f))|Cedar);
+            Timber(new(.536f,.123f,3.067f),X*1.955f,Y*.101f,Z*.086f,0x352b23|Cedar);
+            Stile(-.395f,3.106f,.105f);
+            Stile(.187f,3.1f,.058f);
+            Stile(1.486f,3.097f,.047f);
+            Timber(new(.537f,2.208f,3.115f),X*1.898f,Y*.073f,Z*.071f,0x514433|Cedar);
+            Box(.532f,2.169f,3.074f,1.893f,.005f,.009f,0xb89964|Cedar);
+            Timber(new(.533f,2.372f,3.108f),X*1.944f,Y*.074f,Z*.082f,0x453a2d|Cedar);
+            foreach(float x in new[]{-.313f,1.382f}){
+                Disc(new(x,2.38f,3.039f),.046f,.046f,0x251f1e|Cedar,14);
+                Disc(new(x,2.38f,3.034f),.014f,.014f,0xb88e55|Cedar,8);
+            }
+            // A metal pull on the jamb, out of the path of the desk.
+            foreach(float y in new[]{1.104f,1.414f})
+                Box(-.401f,y,3.029f,.048f,.052f,.092f,0x8c7955|Cedar);
+            Rod(new(-.401f,1.095f,2.978f),new(-.401f,1.425f,2.978f),.014f,0x413d31|Cedar,8);
+            Pottery(new(-.145f,.705f,3.367f),.205f,.649f,0x6c472f);
+            Timber(new(1.533f,2.21f,3.115f),X*.134f,Y*.073f,Z*.075f,0x45392d|Cedar);
+            Timber(new(1.547f,.391f,3.176f),Y*.746f,X*.096f,Z*.072f,0x493525|Cedar);
+            // Inset tenon covers the joint between the fixed cabinet and the slide.
+            Timber(new(1.479f,.411f,3.134f),Y*.791f,X*.133f,Z*.114f,0x4a3825|Cedar);
+            AtShelter("Moving glass",true);
+            Pane(-.405f,1.587f,3.126f);
+            AtShelter("Moving trough");
+            Box(.538f,.589f,3.36f,1.921f,.232f,.257f,0x332d21|Cedar);
+            Box(.538f,.686f,3.365f,1.938f,.029f,.267f,0x5d5e41|Cedar);
+            // The blades closest to the glass are shorter and arch across each other.
+            for(int i=0;i<127;i++){
+                float x=R(-.237f,1.435f);
+                float depth=R(0,1);
+                float reach=Min(.185f,Min(x+.414f,1.535f-x)*.66f);
+                Rush(new(x,.693f,3.248f+.18f*depth),.6f+.405f*depth+.077f*Sin(x*6)+R(-.057f,.113f),reach);
+            }
+            foreach(float x in new[]{-.14f,.324f,.628f,1.028f,1.317f})
+                Aster(new(x,.702f,R(3.286f,3.428f)),.981f+.256f*Abs(Sin(6*x)),.875f);
+            // A loose tier of broad leaves behind the fine grass conceals the
+            // low stone course without turning the entire skyline into a hedge.
+            for(int i=0;i<23;i++)
+                FanLeaves(new(-.274f+i*.075f,.708f,3.474f),1.087f+.041f*Sin(.79f*i));
+            Orchard();
+            CabinJoinery();
+            NearWood();
+        }
+
+        void Stile(float x,float z,float width)
+        {
+            Timber(new(x,1.559f,z),Y*1.705f,X*width,Z*.09f,0x4b3929|Cedar);
+            Box(x-width*.46f,1.569f,z-.046f,.006f,1.633f,.006f,0xa9895b|Cedar);
+            Box(x+width*.51f,1.569f,z+.006f,.014f,1.635f,.052f,0x282e28|Cedar);
+            foreach(float y in new[]{.861f,2.308f})Disc(new(x,y,z-.049f),.008f,.008f,0x352e23|Cedar,7);
+        }
+
+        void Pane(float x0,float x1,float z)
+        {
+            Face(new(x0,.714f,z),new(x1,.714f,z),new(x1,2.415f,z),new(x0,2.415f,z),0xffffff);
+        }
+
+        void Pottery(V p,float height,float sprig,uint clay)
+        {
+            float r=height*.527f;
+            Rod(p,p+Y*.024f,r*.93f,Shade(clay,.71f)|StillLife,16,1.07f);
+            Rod(p+Y*.022f,p+Y*(height*.93f),r,clay|StillLife,16,1.29f);
+            Rod(p+Y*(height*.84f),p+Y*height,r*1.36f,0x392e26|StillLife,16,.996f);
+            Rod(p+Y*height,p+Y*(height+.009f),r*1.16f,0x29221a|StillLife,16);
+            for(int i=0;i<6;i++){
+                float a=i*2.4f;
+                V stem=p+Y*height+new V(Cos(a)*r*.42f,0,Sin(a)*r*.325f);
+                V end=stem+new V(Cos(a)*.128f,sprig*R(.58f,1.01f),Sin(a)*.065f);
+                Rod(stem,end,.005f,0x50582d|StillLife,4,.37f);
+                for(int k=2;k<10;k++){
+                    float f=a+2.4f*k;
+                    V d=new V(Cos(f),R(.36f,.96f),Sin(f)*.55f)*R(.085f,.144f);
+                    Blade(V.Lerp(stem,end,k*.1f),d,.034f,Shade(0x516733,R(.71f,1.28f))|StillLife);
+                }
+                if(i%2==0)Flower(end,.68f,StillLife);
+            }
+        }
+
+        void Rush(V foot,float height,float radius)
+        {
+            for(int i=0;i<8;i++){
+                float a=R(0,6.283f);
+                V dir=new(Cos(a),0,Sin(a));
+                V tip=foot+dir*(radius*R(.47f,1.41f))+Y*height*R(.56f,1.06f);
+                V bend=V.Lerp(foot,tip,.52f)+Y*.094f+dir*R(-.087f,.058f);
+                V w=(X*.76f+V.Cross(dir,Y)*.27f)*R(.012f,.035f);
+                uint c=Shade(i%3==0?0x8fa33du:0x51752fu,R(.71f,1.26f))|BladeTip;
+                Face(foot-w,foot+w,bend+w,bend-w,0x20341c|BladeTip,c);
+                Face(bend-w,bend+w,tip,tip,c,Shade(c,1.29f));
+            }
+        }
+        void Aster(V foot,float height,float size)
+        {
+            V knot=foot+Y*(height*.67f)+X*R(-.076f,.076f);
+            V end=foot+Y*height+new V(R(-.083f,.086f),0,R(-.071f,.065f));
+            Rod(foot,knot,.009f,0x375128|Petal,4,.74f);
+            Rod(knot,end,.0067f,0x617835|Petal,4,.63f);
+            for(int j=0;j<5;j++){
+                V p=V.Lerp(knot,end,.064f+j*.151f);
+                float side=j%2==0?1:-1;
+                V bend=p+new V(side*(.143f-.014f*j),.138f,R(-.052f,.06f))*size;
+                V tip=bend+new V(.112f*side,R(-.088f,.018f),.03f)*size;
+                V w=new V(.026f*side,-.032f,.053f)*size;
+                Face(p,bend-w,tip,bend,0x355522|Petal,0x678333|Petal);
+                Face(p,bend,tip,bend+w,0x517124|Petal,0x91a94c|Petal);
+            }
+            Flower(end,size,Petal);
+        }
+        void Flower(V p,float size,uint tag)
+        {
+            float r=.087f*size;
+            for(int j=0;j<7;j++){
+                float a=2*PI*j/7f;
+                V d=new(Cos(a),.282f+Sin(a)*.37f,Sin(a));
+                V w=new V(-Sin(a),.24f*Cos(a),Cos(a))*(.36f*r);
+                V mid=p+d*r*.64f;
+                V tip=p+d*r*R(.87f,1.18f);
+                Face(p,mid-w,tip,mid+w,0xc6d4ae|tag,0xfffee4|tag);
+            }
+            Rod(p,p+Y*.012f,r*.206f,0xe4bc58|tag,6);
+        }
+
+        void FanLeaves(V foot,float height)
+        {
+            V branch=foot+Y*(height*.714f);
+            Rod(foot,branch,.009f,0x3e592f|Petal,3,.53f);
+            for(int j=0;j<7;j++){
+                float a=j*2.39996f;
+                V start=branch-Y*R(.008f,.165f);
+                V tip=foot+new V(.102f*Cos(a),height*R(.944f,1.044f),.061f*Sin(a));
+                V m=V.Lerp(start,tip,.624f);
+                V w=new(.074f,-.024f*Cos(a),.021f*Sin(a));
+                uint c=Shade(0x647f47,R(.61f,.952f))|Petal;
+                Face(start,m-w,tip,m,Shade(c,.53f),c);
+                Face(start,m,tip,m+w,Shade(c,.69f),Shade(c,1.19f));
+            }
+        }
+        void Orchard()
+        {
+            AtShelter("Wild oats");
+            // A second rank starts beyond the fixed sill. Keep its roots out
+            // of the door and off the playable west turn.
+            for(int i=0;i<135;i++){
+                float x=R(1.862f,3.82f),z=R(3.815f,5.391f);
+                Rush(new(x,.012f,z),R(1.54f,1.821f)+.075f*Sin(x*6),.177f);
+                if(i%19==0)Aster(new(x,.016f,z),R(1.746f,2.169f),R(.84f,1.26f));
+            }
+            for(int j=0;j<22;j++){
+                float x=R(1.733f,2.05f);
+                Rush(new(x,.018f,R(3.82f,4.38f)),R(1.59f,1.822f),.091f);
+            }
+            for(int j=0;j<34;j++)
+                FanLeaves(new(1.816f+.071f*j,.014f,4.682f),1.773f+.065f*Sin(j*.54f));
+        }
+    }
+}

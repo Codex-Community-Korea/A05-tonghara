@@ -51,10 +51,17 @@ namespace Signa
             // Both routes join behind RELAY without placing collision on either landing roof.
             Level("West service alley", -5.5f, -1, 11.9f, 3.1f, 5.9f);
             Steps("West entrance stairs", new Vector3(-3f, 0, 10.6f), Vector3.left, 0, -1, 5, 1.8f);
-            Steps("West return stairs", new Vector3(-5.5f, -1, 14.8f), Vector3.forward, -1, 0, 5, 2.2f);
+            Steps("West return stairs", new Vector3(-5.5f, -1, 14.8f), Vector3.forward, -1, 0, 5, 3.1f);
             Level("East maintenance deck", 5.4f, .8f, 11.9f, 3.2f, 5.9f);
             Steps("East entrance stairs", new Vector3(3f, 0, 10.6f), Vector3.right, 0, .8f, 4, 1.8f);
-            Steps("East return stairs", new Vector3(5.4f, .8f, 14.8f), Vector3.forward, .8f, 0, 4, 2.2f);
+            Steps("East return stairs", new Vector3(5.4f, .8f, 14.8f), Vector3.forward, .8f, 0, 4, 3.2f);
+            // Fit the two service aprons to the main roof. Keep the entrance
+            // steps, the timed latch and the diagonal approach unobstructed.
+            foreach (var strip in new[] {new Vector2(9.325f, .75f), new Vector2(13f, 3f)})
+            {
+                Level("Tool deck sill", -3.725f, -1, strip.x, .45f, strip.y);
+                Level("Power deck sill", 3.65f, 0, strip.x, .3f, strip.y);
+            }
             Level("Maintenance junction", 0, 0, 17.05f, 13.8f, 1.8f);
             Level("Latch shelf", 0, 0, 15.8f, 4.8f, 2f);
             Level("Relay return bridge", 0, 0, 14.43f, 2.2f, 1.08f);
@@ -82,6 +89,11 @@ namespace Signa
             if (!filming) return;
             Level("Records top landing", 9.5f, -1.5f, 23.7f, 1.1f, 2.1f);
             Steps("Records service stairs", new Vector3(9.95f, -1.5f, 23.7f), Vector3.right, -1.5f, -2.5f, 5, 1.9f);
+            // Fill only the internal slot between the landing and the lower
+            // alley. The open sides of the building remain real fall boundaries.
+            Level("Records access deck", 10.15f, -2.5f, 25.175f, 2.3f, 1.05f);
+            Level("Records drain cover", 10.90f, -2.5f, 26, .8f, .7f);
+            Level("Records middle cover", 10.90f, -2.5f, 28.38f, .8f, .71f);
             Level("Records alley", 12.8f, -2.5f, 26.55f, 3f, 7.5f);
             Level("Return rooftop landing", 9.7f, -1.5f, 28f, 1.6f, 4.6f);
             Steps("Short return stairs", new Vector3(11.9f, -2.5f, 27.1f), Vector3.left, -2.5f, -1.5f, 5, 1.8f);

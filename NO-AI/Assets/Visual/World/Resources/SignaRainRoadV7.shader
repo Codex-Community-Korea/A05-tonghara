@@ -2,6 +2,9 @@ Shader "Signa/RainRoadV7"
 {
     Properties
     {
+        [HideInInspector] _StreetCube ("Street", Cube) = "" {}
+        [HideInInspector] _Captured ("Capture ready", Float) = 0
+        [HideInInspector] _Contact ("Foot contact", Vector) = (0,0,0,0)
         [HideInInspector] _Junction ("Street origin", Vector) = (0,0,0,0)
     }
     SubShader
@@ -10,7 +13,9 @@ Shader "Signa/RainRoadV7"
         CGPROGRAM
         #pragma target 3.0
         #pragma surface surf Standard fullforwardshadows
-        float4 _Junction;
+        samplerCUBE _StreetCube;
+        float _Captured;
+        float4 _Junction, _Contact;
         struct Input { float3 worldPos; };
 
         float roadHash(float2 p)
@@ -59,18 +64,39 @@ Shader "Signa/RainRoadV7"
             float track = abs(abs(p.y-.1)-1.38);
             float wheels = (1-smoothstep(.075,.37,track))*smoothstep(1.8,4.8,abs(p.x));
             float pool = .47*flow+.30*wear+.23*broken+.085*chips+.08*wheels-.092*repair;
-            float wet = smoothstep(.553,.678,pool);
+            float wet = smoothstep(.475,.703,pool);
             float3 dry = lerp(float3(.143,.172,.186),float3(.267,.284,.293),wear);
-            dry += .073*(flow-.5)+.074*chips+.149*grit;
-            dry *= (1-.26*repair)*(1-.42*tar)*(1-.21*wet);
+            dry += .043*(flow-.5)+.039*chips+.082*grit;
+            dry *= (1-.26*repair)*(1-.42*tar)*(1-.13*wet);
             float top = smoothstep(.486,.499,mul(unity_WorldToObject,float4(i.worldPos,1)).y);
-            o.Albedo = lerp(float3(.087,.111,.129),dry,top);
+            // The visible strip around a sealed cut picks up light on one lip.
+            float lip = (1-smoothstep(.012,.032+px,abs(d-.046)))*.03/(.03+px);
+            float2 offset = (i.worldPos.xz-_Contact.xz)*float2(2.85,3.9);
+            float feet = exp2(-dot(offset,offset)*1.38) * _Contact.w
+                       * (1-smoothstep(.07,.28,abs(i.worldPos.y-_Contact.y)));
+            float verge = smoothstep(2.36,3.04,abs(p.y))*(1-smoothstep(3.04,3.32,abs(p.y)));
+            verge *= smoothstep(3.0,3.35,abs(p.x))*(1-smoothstep(7.1,10.1,p.x));
+            float ao = (1-.48*feet)*(1-.12*verge);
+            o.Albedo = lerp(float3(.087,.111,.129),dry*(1+.16*lip)*ao,top);
 
-            // Grazing skylight stays inside wet pockets. Keep the real shadow pass.
-            float fresnel = pow(1-saturate(v.y),3);
-            float sky = (.64+.36*flow)*wet*(.027+.23*fresnel);
-            o.Emission = float3(.72,.87,.95)*sky*top;
-            o.Smoothness = .105+top*(.39*wet+.063*tar+.055*repair);
+            // Broad reflections of the actual street with a coarse local box
+            // correction. Ripples perturb only the reflected ray, not the road.
+            float ripple = gravel(p*float2(3.4,18))-.5;
+            float3 ray = float3(-v.x,abs(v.y),-v.z);
+            float3 delta = i.worldPos-_Junction.xyz;
+            float3 span = float3(15,12,17);
+            float3 bounds = (span-sign(ray)*delta)/max(abs(ray),.0001);
+            float t = max(.5,min(bounds.x,min(bounds.y,bounds.z)));
+            float3 reflected = normalize(delta+ray*t-float3(0,.74,0));
+            reflected.xz += float2(.045*chips+.03*ripple,.035*grit);
+            reflected.y += .022*(flow-.5)+.032*ripple;
+            float3 sky = lerp(float3(.21,.31,.36),float3(.61,.72,.78),saturate(ray.y+.21));
+            float3 captured = texCUBElod(_StreetCube,float4(reflected,1.35+.85*(1-wet))).rgb;
+            float3 light = lerp(sky,captured,.91*_Captured);
+            float grazing = pow(1-saturate(v.y),3);
+            float reflection = (.038+.126*grazing)*(.26+.74*wet)*(.85+.15*flow);
+            o.Emission = light*reflection*top*ao;
+            o.Smoothness = .082+top*(.173*wet+.035*tar+.027*repair);
             o.Metallic = 0;
         }
         ENDCG

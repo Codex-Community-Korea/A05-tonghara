@@ -1,0 +1,52 @@
+Shader "Signa/HighAirV7"
+{
+    Properties
+    {
+        _Density ("Extinction per metre",Float) = .013
+        _Horizon ("Air",Color) = (.76,.82,.85,1)
+    }
+    SubShader
+    {
+        Tags { "Queue"="Transparent-40" "RenderType"="Transparent" "DisableBatching"="True" "IgnoreProjector"="True" }
+        Pass
+        {
+            Cull Off ZTest LEqual ZWrite Off ColorMask RGB
+            Blend SrcAlpha OneMinusSrcAlpha
+            CGPROGRAM
+            #pragma target 3.0
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "UnityCG.cginc"
+            float _Density;
+            float4 _Horizon;
+            struct Air { float4 pos : SV_POSITION; half4 tint : TEXCOORD0; };
+            // Direct depth tests work for opaque geometry without a ShadowCaster
+            // pass. The interpolated air colour needs no screen or depth copies.
+            Air vert(float4 vertex : POSITION, float2 layer : TEXCOORD0)
+            {
+                Air o;
+                float3 eye = float3(vertex.xy / float2(UNITY_MATRIX_P._m00,UNITY_MATRIX_P._m11),-1);
+                float3 ray = mul((float3x3)UNITY_MATRIX_I_V,eye);
+                float3 d = normalize(ray);
+                float distanceEye = layer.x;
+                float3 p = _WorldSpaceCameraPos + ray*distanceEye;
+                float drift = sin(dot(p.xz,float2(.224,.126))+.034*_Time.y)
+                            + .51*sin(dot(p.xz,float2(-.153,.407))-.041*_Time.y);
+                float ground = exp2(-.34*abs(p.y-.52+.38*drift));
+                float canyon = smoothstep(1,15,-p.y);
+                float lens = pow(saturate(dot(d,normalize(float3(.04,.155,1)))),18);
+                float up = smoothstep(.08,.65,d.y);
+                float3 air = lerp(_Horizon.rgb,float3(.56,.68,.75),up);
+                air += float3(.128,.116,.083)*lens + float3(.035,.045,.042)*ground;
+                float coefficient = (.89+.90*ground+.45*canyon)*(1-.38*up);
+                coefficient *= 1-.23*lens*smoothstep(.04,.18,d.y);
+                float tau = _Density*layer.y*coefficient*min(1.24,length(ray));
+                o.pos = mul(UNITY_MATRIX_P,float4(eye*distanceEye,1));
+                o.tint = half4(air,1-exp2(-1.442695*tau));
+                return o;
+            }
+            half4 frag(Air i) : SV_Target { return i.tint; }
+            ENDCG
+        }
+    }
+}

@@ -170,13 +170,6 @@ public static class G2Smoke
             Walk(position.x, position.z, held);
         }
 
-        void Crossroads()
-        {
-            Walk(0, 5.05f);
-            Walk(-3, 6.0f);
-            Walk(-3, 19);
-        }
-
         void ExteriorStairs()
         {
             Walk(6, 19.2f);
@@ -253,8 +246,27 @@ public static class G2Smoke
         Require(crossing.FeetPosition.x < 3.9f && crossing.IsGrounded && !crossing.ScannerTracking,
             "walking into the forest perimeter is safe");
         Walk(0, 4.7f);
-
-        Crossroads();
+        Walk(0, 5.05f);
+        Walk(-3, 6);
+        Walk(-3, 8.4f);
+        Step(retry: true);
+        Require(crossing.FeetPosition == new Vector3(-3, .08f, 8) &&
+            route.CurrentStage == GrayboxRoute.Stage.Courtyard, "forest retry rejoins the path");
+        Step();
+        for (int i = 0; i < 50; i++)
+        {
+            crossing.Tick(Vector2.up, false, false, false, dt, true);
+            route.Advance(false, false, false, dt);
+        }
+        Require(crossing.IsGrounded && crossing.FeetPosition.z > 11f &&
+            Mathf.Abs(crossing.Velocity.z - DroneCrossing.RunSpeed) < .001f, "Shift accelerates along the trail");
+        Step(move: Vector2.up);
+        Require(crossing.Velocity.z < DroneCrossing.RunSpeed, "releasing Shift returns to walking speed");
+        Walk(-3, 19);
+        Step(retry: true);
+        Require(crossing.FeetPosition == new Vector3(-3, .08f, 19) &&
+            route.CurrentStage == GrayboxRoute.Stage.Intersection, "market retry returns to the junction");
+        Step();
         Require(route.CurrentStage == GrayboxRoute.Stage.Intersection && crossing.IsGrounded && !route.CanLink,
             "bent forest trail leads into the new cross street");
         // Exercise the optional paths from the same public entry. Check actual
@@ -293,8 +305,30 @@ public static class G2Smoke
         Require(route.CurrentStage == GrayboxRoute.Stage.FirstCrossing && crossing.IsGrounded &&
             CityLayout.OnRoof(crossing.FeetPosition, CityLayout.Training, CityLayout.TrainingSize),
             "exterior stair plus turn reaches training roof");
-        Step(retry: true);
-        Crossroads();
+        void RetryOnRoof()
+        {
+            Step(held: true, retry: true);
+            Require(crossing.FeetPosition == CityLayout.TrainingStop && crossing.MustReleaseLinkKey &&
+                route.CurrentStage == GrayboxRoute.Stage.FirstCrossing && !crossing.HasTransferred,
+                "roof checkpoint keeps the release gate and clears transfer");
+            Step(held: true);
+            Require(crossing.State == DroneCrossing.LinkState.Ready, "held E cannot launch on retry");
+            Step();
+        }
+        RetryOnRoof();
+        Hold(202);
+        Require(crossing.State == DroneCrossing.LinkState.Recalled, "first drone recalls after the time limit");
+        RetryOnRoof();
+        Hold(62);
+        Release(200);
+        Require(route.CurrentStage == GrayboxRoute.Stage.FirstCrossing && crossing.IsGrounded &&
+            Vector3.Distance(crossing.FeetPosition, CityLayout.TrainingStop) < .15f, "missed first swing falls back to the roof");
+        // Walk back down to exercise the other entrance without rewinding a save.
+        Walk(10.3f, 28.75f);
+        Walk(10.3f, 21.55f);
+        Walk(6, 21.55f);
+        Walk(6, 19.2f);
+        Walk(-3, 19);
         ServiceStairs();
         Require(route.CurrentStage == GrayboxRoute.Stage.FirstCrossing && crossing.IsGrounded,
             "service alley and its switchback reach the same roof");
@@ -315,9 +349,7 @@ public static class G2Smoke
 
         foreach (int count in new[] { 130, 150, 180 })
         {
-            Step(retry: true);
-            Crossroads();
-            ExteriorStairs();
+            RetryOnRoof();
             Hold(76);
             Require(crossing.FeetPosition.y < CityLayout.Training.y - 1f &&
                 Vector3.ProjectOnPlane(crossing.Velocity, Vector3.up).magnitude > CityLayout.FirstVelocity.magnitude + 3f &&
@@ -332,9 +364,7 @@ public static class G2Smoke
                 releaseFrom.z > CityLayout.FirstAnchor.z + 4, $"{count * .01:F2}s release lands diagonally at the lower roof");
         }
 
-        Step(retry: true);
-        Crossroads();
-        ExteriorStairs();
+        RetryOnRoof();
         Hold(152);
         outline.Refresh();
         Require(crossing.ScannerTracking && !outline.IsVisible, "sustained link reveals pursuit and hides the ground range");
@@ -355,11 +385,22 @@ public static class G2Smoke
         Require(crossing.HasTransferred && crossing.IsGrounded && route.CurrentStage == GrayboxRoute.Stage.Relay,
             "dismount from receiver lands at screened maintenance district");
 
+        Step(retry: true);
+        Require(route.CurrentStage == GrayboxRoute.Stage.Relay &&
+            crossing.FeetPosition == CityLayout.FirstRoof + Vector3.up * .08f,
+            "successful transfer saves the maintenance roof");
+        Step();
         Local(0, 10.6f);
         Local(-5.5f, 10.6f);
         Local(-5.7f, 11.7f);
         Step(interact: true);
         Require(route.ServiceToolsReady && !route.ServicePowerReady, "low alley provides tools only");
+        Step(retry: true);
+        Require(route.ServiceToolsReady && route.CurrentStage == GrayboxRoute.Stage.Relay,
+            "maintenance inventory survives retry");
+        Step();
+        Local(0, 10.6f);
+        Local(-5.5f, 10.6f);
         Local(-5.5f, 11.7f);
         Local(-5.5f, 17);
         EnterRelayRoom();
@@ -410,6 +451,11 @@ public static class G2Smoke
         Require(crossing.Velocity.x > 0 && crossing.Velocity.z > 0, "filming second crossing follows its different diagonal");
         Release(95);
         Require(route.CurrentStage == GrayboxRoute.Stage.DistrictRelays, "second diagonal lands at records building");
+        Step(retry: true);
+        Require(route.CurrentStage == GrayboxRoute.Stage.DistrictRelays &&
+            crossing.FeetPosition == CityLayout.Records + Vector3.up * .08f,
+            "second landing saves the records roof before the next relay");
+        Step();
         Local(6, 26);
         Step(interact: true);
         Require(route.RelaysActivated == 1 && !route.CanLink, "notebook remains hidden before four relays");

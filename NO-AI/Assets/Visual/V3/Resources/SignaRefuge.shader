@@ -7,6 +7,7 @@ Shader "Hidden/Signa/Refuge"
         {
             Cull Off ZWrite On ZTest LEqual
             CGPROGRAM
+            #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_fog
@@ -54,17 +55,107 @@ Shader "Hidden/Signa/Refuge"
                     p.y+=bend*(.026*sin(p.x+_Clock*1.51)+.019*sway);
                     if(k==18)p.x+=.025*sway;
                 }
+                if(k==24 || k==25){
+                    float flex=smoothstep(.71,2.08,p.y);
+                    float gust=sin(1.82*_Clock+.97*p.x+p.z)+.4*sin(2.81*_Clock+p.x*3.22);
+                    p.xz+=flex*float2(.04*gust,.024*sway);
+                }
+                if(k==26 || k==30 || k==31){
+                    float branch=saturate((p.y-1.15)*.83);
+                    p.xz+=branch*float2(.026*sway,.014*sin(1.22*_Clock+1.75*p.z));
+                    p.y+=branch*.016*sin(2.23*p.x+_Clock*1.63);
+                }
                 if(k==4) p.xy+=.135*float2(sin(p.x*5+_Clock),cos(p.z*5+_Clock));
                 o.pos=mul(UNITY_MATRIX_VP,float4(p,1));
-                o.world=fitted?source.xyz:p;
+                o.world=k==20?vertex.xyz:(fitted?source.xyz:p);
                 o.color=color.rgb;
                 o.kind=k;
                 UNITY_TRANSFER_FOG(o,o.pos);
                 return o;
             }
+            // The transceiver retains its own local coordinates. The other
+            // batches use the real shelf, branch and flower positions.
+            float3 morning(float3 p,float3 pigment,float k)
+            {
+                if(k<20.5){
+                    float3 led=(p-float3(-.053,.361,-.097))*float3(17,21,22);
+                    float3 screen=(p-float3(0,.259,-.101))*float3(8,22,24);
+                    float3 c=pigment*float3(.69,.72,.76);
+                    c+=float3(.036,.046,.047)*smoothstep(.27,.412,p.y);
+                    c+=_Receive*float3(.92,.362,.073)*(.77*exp(-dot(led,led))+.28*exp(-dot(screen,screen)));
+                    return c;
+                }
+                float sun=saturate(.56+.29*sin(4.51*p.x+sin(3.3*p.z)+_Clock*.32)+.21*sin(2.95*p.z-p.x));
+                if(k<21.5){
+                    float axis=lerp(p.x,p.y,step(2.154,p.y)*step(p.y,2.278));
+                    float grain=sin(227*axis+2.1*sin(p.y*4.52)+3*sin(23*axis));
+                    float rim=.27*smoothstep(.675,.74,p.y)*sun;
+                    float bleed=exp(-7*abs(p.z-3.02))*smoothstep(.65,1.2,p.y);
+                    float3 frame=pigment*(float3(.58,.614,.663)+rim)+grain*.009;
+                    return frame+bleed*float3(.058,.067,.062)*(.47+.53*sun);
+                }
+                if(k<22.5){
+                    float3 c=pigment*float3(1,.975,.875);
+                    float r=sin(223*p.z+4*sin(2.6*p.x)+3*sin(38*p.z));
+                    float contact=1-smoothstep(.076,.243,length((p.xz-float2(1.695,2.5))*float2(1,1.52)));
+                    contact+=1-smoothstep(.056,.214,length((p.xz-float2(2.056,2.416))*float2(.84,1.27)));
+                    contact+=1-smoothstep(.081,.295,length(p.xz-float2(2.462,2.37)));
+                    contact+=1-smoothstep(.116,.36,length(p.xz-float2(2.913,2.635)));
+                    float2 local=p.xz-float2(1.695,2.50);
+                    float2 footprint=abs(float2(dot(local,float2(.966,-.259)),dot(local,float2(.259,.966))));
+                    float baseShade=1-smoothstep(.004,.054,length(max(footprint-float2(.136,.082),0)));
+                    float penumbra=1-smoothstep(.088,.218,abs(local.x-.32*local.y));
+                    penumbra*=smoothstep(-.413,-.094,local.y)*(1-smoothstep(-.055,.091,local.y));
+                    float mullion=1-smoothstep(.034,.089,abs(p.x+.246*(3-p.z)-2.144));
+                    float sky=.954+.14*sun-.164*mullion;
+                    c*=sky*(1-.63*saturate(.68*contact+.57*baseShade+.5*penumbra));
+                    return c+.013*r+.013;
+                }
+                if(k<23.5){
+                    float upper=smoothstep(.718,1.47,p.y);
+                    float3 c=pigment*lerp(float3(.74,.77,.78),float3(.98,1.06,.91),upper);
+                    float back=saturate((pigment.g-pigment.r)*5.6);
+                    float soil=1-smoothstep(.715,.806,p.y);
+                    c*=1-.34*soil;
+                    return c+float3(.085,.113,.057)*upper*sun*(1+.56*back);
+                }
+                if(k<25.5){
+                    float rim=smoothstep(.83,1.88,p.y);
+                    float3 c=pigment*lerp(float3(.37,.53,.41),float3(.99,1.075,.92),rim);
+                    c+=float3(.076,.091,.063)*rim*sun;
+                    return c;
+                }
+                if(k>27.5 && k<29.5){
+                    float knot=sin(p.y*5.12+sin(p.x*12.3));
+                    float u=p.x+.008*knot+.004*sin(23*p.y+p.x);
+                    float fibre=sin(u*206+1.33*sin(u*34))+.39*sin(u*429);
+                    float outside=smoothstep(3.18,3.91,p.z);
+                    float bounce=saturate(.35+.51*sun+.18*p.y);
+                    float3 oak=pigment*lerp(float3(.55,.626,.69),float3(.946,.94,.861),outside);
+                    float3 cut=pigment*(.79+.24*sun);
+                    return lerp(oak+.011*fibre,cut,step(28.5,k))+bounce*float3(.023,.031,.035);
+                }
+                float height=smoothstep(1.46,2.87,p.y);
+                float haze=.10+.19*height+.24*smoothstep(4.69,6.33,p.x);
+                if(k>30.5) haze+=.136;
+                if(k>26.5 && k<27.5) haze*=.46;
+                float3 leaf=pigment*float3(.89,.97,.91)+float3(.075,.096,.066)*sun;
+                return lerp(leaf,float3(.752,.836,.843),haze);
+            }
             float4 frag(v2f i):SV_Target
             {
                 float3 p=i.world, c=i.color;
+                if(i.kind>19.5){
+                    if(i.kind>20.5) clip(length(p-_WorldSpaceCameraPos)-.24);
+                    c=morning(p,c,i.kind);
+                    if(_Locked>.5) c=lerp(c,dot(c,float3(.23,.66,.11))*float3(.55,.78,.92),.68);
+                    #ifndef UNITY_COLORSPACE_GAMMA
+                        c=GammaToLinearSpace(c);
+                    #endif
+                    float4 painted=float4(c,1);
+                    UNITY_APPLY_FOG(i.fogCoord,painted);
+                    return painted;
+                }
                 float3 eye=_WorldSpaceCameraPos-_ForestShift.xyz;
                 // The R2 interior beam and R4 gable can cross the camera boom.
                 // Fade just the overhead boards, retaining jambs and collision geometry.
@@ -120,7 +211,13 @@ Shader "Hidden/Signa/Refuge"
                     float strip=1-smoothstep(.018,.05,abs(p.x-.93-.22*(p.z+20)));
                     float light=smoothstep(-21.67,-19.41,p.z)*(.38+.62*sun)*(1-.81*strip);
                     float3 shadeColor=c*float3(.49,.52,.56)+float3(.012,.024,.029);
-                    shadeColor+=float3(.117,.095,.051)*shaft*(.61+.39*sun);
+                    // Project the bright opening and its mullions diagonally across the floor.
+                    float sx=p.x+.31*(-19.22-p.z);
+                    float lattice=smoothstep(.014,.089,abs(sx-.11))*smoothstep(.015,.093,abs(sx-.799));
+                    float beyond=smoothstep(-.43,-.17,sx)*(1-smoothstep(1.56,1.91,sx));
+                    float poolLight=beyond*lattice*smoothstep(-21.44,-20.1,p.z)*(1-smoothstep(-19.72,-19.45,p.z));
+                    shadeColor+=float3(.106,.106,.085)*shaft*(.44+.41*sun);
+                    shadeColor+=float3(.136,.149,.125)*poolLight*floorMask*(.51+.49*sun);
                     shadeColor+=floorMask*(timber*.012+float3(.139,.096,.042)*light);
                     shadeColor*=lerp(1,board*(.61+.39*shaft),floorMask);
                     float contact=exp(-length((p.xz-float2(.974,-19.87))*float2(7,12)));
@@ -161,12 +258,6 @@ Shader "Hidden/Signa/Refuge"
                 if(_Locked>.5 && p.x>5.17 && abs(p.y-3.8)<.18 && abs(p.z+15)<.35)c=i.color;
                 if(i.kind>=5 && i.kind<15.5)c=lerp(float3(.79,.90,.92),float3(1.13,.515,.106),_Receive);
                 if(i.kind>15.5 && i.kind<16.5)c=lerp(float3(.8,.93,.95),float3(1.19,.701,.215),_Receive);
-                float3 d=p-float3(.921,3.206,-19.968);
-                if(i.kind<5 && p.z < -19.48){
-                    float glow=exp(-dot(d,d)*372)+.18*exp(-dot(d,d)*54);
-                    float3 panel=(p-float3(.974,3.104,-19.972))*float3(8,22,18);
-                    c+=_Receive*float3(.71,.221,.033)*(.68*glow+.32*exp(-dot(panel,panel)));
-                }
                 #ifndef UNITY_COLORSPACE_GAMMA
                     c=GammaToLinearSpace(c);
                 #endif

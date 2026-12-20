@@ -72,6 +72,19 @@ namespace Signa.Visual
                 float width=side==0?w:d, pitch=width/4;
                 V top=roof+n*((side==0?d:w)*.5f);
                 Panel(top+u*(width*.442f)+n*.15f-Y*30,n,.15f,60,.19f,Joint);
+                if(variant==8 || variant==5)
+                {
+                    V service=top+u*(width*.231f);
+                    Panel(service+n*.38f-Y*24,n,.748f,51,.96f,Joint);
+                    Panel(service+n*.93f-Y*24,n,.19f,51,.23f,Iron);
+                    for(int j=0;j<8;j++)
+                    {
+                        V brace=service-Y*(6.46f*j);
+                        Panel(brace+n*.88f,n,1.04f,.174f,1.22f,Zinc);
+                        if(j%3!=1)
+                            Panel(top-Y*(j*6.46f+.19f)+n*.36f,n,width+.38f,.356f,.9f,Iron);
+                    }
+                }
                 for(int i=0;i<floors;i++)
                 {
                     V row=top-Y*(i*3.23f+1.61f);
@@ -80,7 +93,13 @@ namespace Signa.Visual
                     {
                         V q=row+u*((k-1.5f)*pitch);
                         int pane=rng.Next(13)==0?Occupied:(rng.Next(3)==0?Petrol:Glass);
-                        Panel(q+n*.049f,n,pitch*.69f,1.74f,.118f,pane);
+                        float paneWidth=variant==8 && k==2?.38f:((i+2*variant)%5==2?.55f:.69f);
+                        bool closed=(i*5+variant*3+k)%13==4;
+                        Panel(q+n*.049f,n,pitch*paneWidth,closed?.61f:1.74f,.118f,closed?Joint:pane);
+                        if((i+k*5+variant)%7==1)
+                            Panel(q+n*.137f+Y*.227f,n,pitch*paneWidth,.075f,.087f,Zinc);
+                        if(variant==8 && (i+k)%4==2)
+                            Panel(q+n*.146f+Y*.61f,n,pitch*.714f,.623f,.35f,Iron);
                         if(i>=8)continue;
                         Panel(q+n*.128f,n,.059f,1.8f,.09f,Zinc);
                         Panel(q+n*.145f-Y*.88f,n,pitch*.79f,.11f,.33f,Stone);
@@ -156,8 +175,42 @@ namespace Signa.Visual
                                 Box(row+new V(-w*.16f*side,.91f,-.01f),w*.19f,.69f,.114f,Occupied);
                         }
                     }
-                    for(int k=0;k<14;k++)
+                    if(forest) DistantWindows(p,w,layer,j);
+                    else for(int k=0;k<14;k++)
                         Box(p-Y*(1.55f+3*k)-Z*5.54f,w*.87f,.9f,.17f,k%7==0?Zinc:Ink);
+                }
+            }
+        }
+
+        // At skyline distance one face is sufficient. Vary the span, parapet and number
+        // of lights by building, keeping the bright interval behind the north beacon.
+        void DistantWindows(V roof,float width,int layer,int lot)
+        {
+            int form=(lot+24+3*layer)%5;
+            float rise=2.96f+form*.195f;
+            int bays=form==1?1:form==4?4:form==3?2:3;
+            float pitch=width*.87f/bays;
+            float sill=form==1?.84f:form==2?1.94f:1.27f;
+            if(layer==0 && form==3)
+            {
+                V cap=roof+new V(.14f*width,2.5f,.11f);
+                Box(cap,width*.63f,5,8,Iron);
+                Box(cap+Y*2.53f,width*.68f,.23f,8.36f,Slate);
+                Box(cap+Y*4.4f,.18f,4.15f,.21f,Joint);
+            }
+            for(int floor=0;floor<13;floor++)
+            {
+                if(floor==5 && form==4)continue;
+                V row=roof-Y*(1.88f+rise*floor)-Z*5.54f;
+                bool service=(floor+form)%6==3;
+                for(int k=0;k<bays;k++)
+                {
+                    if(service && k==form%bays && bays>1)continue;
+                    V centre=row+X*(pitch*(k-.5f*(bays-1)));
+                    V half=X*(pitch*(service?.32f:form==3?.388f:.415f));
+                    V top=Y*(sill*(service?.25f:.5f));
+                    int tint=(k+lot*2+floor*5)%29==8?Occupied:service?Joint:form==4?Recess:Glazing;
+                    Face(centre-half-top,centre-half+top,centre+half+top,centre+half-top,tint);
                 }
             }
         }
@@ -205,7 +258,7 @@ namespace Signa.Visual
             // Tall, uninterrupted lift cores set a larger scale than domestic windows.
             Core(new V(-24,14,31),10,12,3);
             Core(new V(-42,48,55),12,15,1);
-            Core(new V(-26,21,76),13,17,2);
+            Core(new V(forest?-35:-26,21,76),13,17,2);
             Core(new V(48,23,43),14,12,0);
             Core(new V(44,46,72),12,17,1);
             Core(new V(30,6,63),10,12,3);
