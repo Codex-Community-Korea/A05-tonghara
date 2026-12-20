@@ -20,6 +20,8 @@ namespace Signa
         DroneCrossing crossing;
         GameObject relayMarker;
         GameObject notebookMarker;
+        MaterialPropertyBlock grayboxColor;
+        GUIStyle routeLabel;
         public bool RadioVisible { get; private set; } = true;
 
         public Stage CurrentStage { get; private set; }
@@ -29,8 +31,9 @@ namespace Signa
         void Awake()
         {
             crossing = GetComponent<DroneCrossing>();
+            grayboxColor = new MaterialPropertyBlock();
             BuildCourtyard();
-            Box("Distant City Landmark", new Vector3(0, 3, 42), new Vector3(3, 13, 3), false);
+            Box("Distant City Landmark", new Vector3(0, 3, 42), new Vector3(3, 13, 3), false, shade: .38f);
             Box("Graybox Second Landing", new Vector3(6, -1.75f, 25), new Vector3(6, .5f, 7), true);
             relayMarker = Box("Graybox Relay", RelayMarker, new Vector3(.65f, .9f, .65f), false);
             notebookMarker = Box("Graybox Notebook", NotebookMarker, new Vector3(.85f, .25f, .65f), false);
@@ -112,23 +115,23 @@ namespace Signa
         {
             Transform root = new GameObject("Graybox Courtyard").transform;
             root.SetParent(transform, false);
-            Box("Start Room Floor", new Vector3(0, 1.75f, -20.75f), new Vector3(4.4f, .5f, 3.6f), true, root);
+            Box("Start Room Floor", new Vector3(0, 1.75f, -20.75f), new Vector3(4.4f, .5f, 3.6f), true, root, .38f);
             Box("Start Room Back Wall", new Vector3(0, 3.5f, -22.5f), new Vector3(4.4f, 3, .4f), true, root);
             Box("Start Room West Wall", new Vector3(-2.2f, 3.5f, -20.75f), new Vector3(.4f, 3, 3.5f), true, root);
             Box("Start Room East Wall", new Vector3(2.2f, 3.5f, -20.75f), new Vector3(.4f, 3, 3.5f), true, root);
-            Box("Courtyard Floor", new Vector3(0, 1.75f, -14), new Vector3(12, .5f, 10), true, root);
+            Box("Courtyard Floor", new Vector3(0, 1.75f, -14), new Vector3(12, .5f, 10), true, root, .5f);
             Box("Courtyard South West Wall", new Vector3(-3.8f, 3.5f, CourtyardEntrance), new Vector3(4.4f, 3, .4f), true, root);
             Box("Courtyard South East Wall", new Vector3(3.8f, 3.5f, CourtyardEntrance), new Vector3(4.4f, 3, .4f), true, root);
             Box("West Wall", new Vector3(-6, 3.5f, -14), new Vector3(.4f, 3, 10), true, root);
             Box("Window Wall", new Vector3(6, 3.5f, -14), new Vector3(.4f, 3, 10), true, root);
-            Box("Window Recess Marker", new Vector3(5.76f, 3.8f, -15), new Vector3(.09f, 1.5f, 3), false, root);
+            Box("Window Recess Marker", new Vector3(5.76f, 3.8f, -15), new Vector3(.09f, 1.5f, 3), false, root, .25f);
             Box("Window Ledge", new Vector3(5.45f, 3f, -15), new Vector3(.8f, .12f, 3.2f), false, root);
-            Box("West Planter Marker", new Vector3(-4, 2.25f, -14), new Vector3(1.4f, .5f, 2.2f), false, root);
-            Box("East Planter Marker", new Vector3(4, 2.25f, -12), new Vector3(1.4f, .5f, 2.2f), false, root);
+            Box("West Planter Marker", new Vector3(-4, 2.25f, -14), new Vector3(1.4f, .5f, 2.2f), false, root, .32f);
+            Box("East Planter Marker", new Vector3(4, 2.25f, -12), new Vector3(1.4f, .5f, 2.2f), false, root, .32f);
             Box("West Exit Wall", new Vector3(-3.8f, 3.5f, ExitPlane), new Vector3(4.4f, 3, .4f), true, root);
             Box("East Exit Wall", new Vector3(3.8f, 3.5f, ExitPlane), new Vector3(4.4f, 3, .4f), true, root);
-            Box("Exit Header", new Vector3(0, 4.7f, ExitPlane), new Vector3(3.2f, .6f, .4f), true, root);
-            Box("Protected Approach Floor", new Vector3(0, 1.75f, -6.75f), new Vector3(3.2f, .5f, 4.6f), true, root);
+            Box("Exit Header", new Vector3(0, 4.7f, ExitPlane), new Vector3(3.2f, .6f, .4f), true, root, .28f);
+            Box("Protected Approach Floor", new Vector3(0, 1.75f, -6.75f), new Vector3(3.2f, .5f, 4.6f), true, root, .44f);
             Box("Approach West Rail", new Vector3(-1.6f, 3.5f, -6.75f), new Vector3(.25f, 3, 4.6f), true, root);
             Box("Approach East Rail", new Vector3(1.6f, 3.5f, -6.75f), new Vector3(.25f, 3, 4.6f), true, root);
             AddReference(root, "WindowAnchor", new Vector3(5.7f, 3.8f, -15), Quaternion.Euler(0, -90, 0));
@@ -142,7 +145,7 @@ namespace Signa
             sign.anchor = TextAnchor.MiddleCenter;
             sign.fontSize = 48;
             sign.characterSize = .08f;
-            sign.color = Color.black;
+            sign.color = Color.white;
             sign.text = "EXIT  /  TRAINING";
         }
 
@@ -153,7 +156,8 @@ namespace Signa
             marker.SetPositionAndRotation(position, rotation);
         }
 
-        GameObject Box(string label, Vector3 position, Vector3 scale, bool solid, Transform parent = null)
+        GameObject Box(string label, Vector3 position, Vector3 scale, bool solid, Transform parent = null,
+            float shade = .67f)
         {
             GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
             box.name = label;
@@ -161,6 +165,8 @@ namespace Signa
             box.transform.SetPositionAndRotation(position, Quaternion.identity);
             box.transform.localScale = scale;
             box.GetComponent<Collider>().enabled = solid;
+            grayboxColor.SetColor("_Color", new Color(shade, shade, shade));
+            box.GetComponent<Renderer>().SetPropertyBlock(grayboxColor);
             return box;
         }
 
@@ -181,7 +187,13 @@ namespace Signa
                 Stage.Ending => "SIGNAL RETURNED  |  H-0842  |  Green-zone window locked",
                 _ => ""
             };
-            GUI.Box(new Rect(18, 80, Mathf.Min(640, Screen.width - 36), 42), message);
+            routeLabel ??= new GUIStyle(GUI.skin.box)
+            {
+                fontSize = 14,
+                wordWrap = true,
+                alignment = TextAnchor.MiddleCenter
+            };
+            GUI.Box(new Rect(18, 80, Mathf.Min(640, Screen.width - 36), 46), message, routeLabel);
         }
     }
 }
