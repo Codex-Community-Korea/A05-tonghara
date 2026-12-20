@@ -18,7 +18,9 @@ namespace Signa
         public Transform DroneAnchor { get; private set; }
         public Vector3 Velocity { get; private set; }
         public bool IsGrounded => player.isGrounded;
+        public Vector3 FeetPosition => player.transform.position;
         public event Action<LinkState> StateChanged;
+        public event Action Retried;
 
         static readonly Vector3 DefaultSpawn = new(0, 2, -2);
         Vector3 checkpoint = DefaultSpawn;
@@ -26,13 +28,19 @@ namespace Signa
         Vector3 droneVelocity = Vector3.forward * 6f;
         CharacterController player;
         Camera view;
+        GrayboxRoute route;
         double linkedSeconds;
         float trip;
         bool needsRelease;
         bool finalArmed;
+        float viewYaw;
+        float viewPitch = 8f;
 
         void Awake()
         {
+            TryGetComponent(out route);
+            if (route && route.enabled)
+                checkpoint = GrayboxRoute.StartSpawn;
             MakePlatform("Departure", new Vector3(0, 1.75f, -2), new Vector3(5, .5f, 5));
             MakePlatform("Landing", new Vector3(0, -.25f, 11), new Vector3(6, .5f, 6));
             player = new GameObject("Player").AddComponent<CharacterController>();
@@ -60,15 +68,33 @@ namespace Signa
 
         void LateUpdate()
         {
+            Vector3 eye = player.transform.position + Vector3.up * 1.1f;
+            Vector3 behind = Quaternion.Euler(0, viewYaw, 0) * Vector3.back;
+            const float followDistance = .85f;
+            float distance = Physics.Raycast(eye, behind, out RaycastHit wall, followDistance)
+                ? Mathf.Max(0, wall.distance - .06f)
+                : followDistance;
             view.transform.SetPositionAndRotation(
-                player.transform.position + new Vector3(0, 1.1f, -.85f),
-                Quaternion.Euler(8, 0, 0));
+                eye + behind * distance, Quaternion.Euler(viewPitch, viewYaw, 0));
         }
 
-        void Update() => Tick(
-            new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")),
-            Input.GetKeyDown(KeyCode.Space), Input.GetKey(KeyCode.E),
-            Input.GetKeyDown(KeyCode.R), Time.deltaTime);
+        void Update()
+        {
+            if (Input.GetMouseButton(1))
+            {
+                viewYaw = Mathf.Repeat(viewYaw + Input.GetAxisRaw("Mouse X") * 3f, 360f);
+                viewPitch = Mathf.Clamp(viewPitch - Input.GetAxisRaw("Mouse Y") * 3f, -60f, 65f);
+            }
+            Vector3 move = Quaternion.Euler(0, viewYaw, 0) *
+                new Vector3(Input.GetAxisRaw("Horizontal"), 0, Input.GetAxisRaw("Vertical"));
+            bool routeActive = route && route.isActiveAndEnabled;
+            Tick(
+                new Vector2(move.x, move.z),
+                Input.GetKeyDown(KeyCode.Space), Input.GetKey(KeyCode.E),
+                Input.GetKeyDown(KeyCode.R), Time.deltaTime);
+            if (routeActive)
+                route.Advance(Input.GetKeyDown(KeyCode.F));
+        }
 
         public void SetCheckpoint(Vector3 feetPosition) => checkpoint = feetPosition;
         public void SetFinalArmed(bool armed) => finalArmed = armed;
@@ -94,6 +120,7 @@ namespace Signa
             trip = 0;
             needsRelease = true;
             SetState(LinkState.Ready);
+            Retried?.Invoke();
         }
 
         public void Tick(Vector2 move, bool jump, bool held, bool retry, float dt)
@@ -110,7 +137,11 @@ namespace Signa
             if (!held)
                 needsRelease = false;
 
-            if (State == LinkState.Ready && held && !needsRelease &&
+            bool canLink = !route || !route.isActiveAndEnabled || route.CanLink;
+            if (!canLink && held)
+                needsRelease = true;
+
+            if (State == LinkState.Ready && canLink && held && !needsRelease &&
                 Vector3.Distance(DroneAnchor.position, Hand.position) <= 2.2f)
             {
                 trip = 0;
@@ -173,7 +204,11 @@ namespace Signa
 
         void OnGUI()
         {
-            string prompt = State switch
+            if (route && route.isActiveAndEnabled && !route.CanLink && State == LinkState.Ready)
+                return;
+            string prompt = route && route.isActiveAndEnabled && route.IsFinalAttempt && State == LinkState.Linked
+                ? $"Keep holding E for {HoldSeconds:F2} seconds"
+                : State switch
             {
                 LinkState.Linked => Progress >= WarningProgress ? "Release E now" : $"Release E before {HoldSeconds:F2} seconds",
                 LinkState.Recalled => "Recalled. Press R to retry",

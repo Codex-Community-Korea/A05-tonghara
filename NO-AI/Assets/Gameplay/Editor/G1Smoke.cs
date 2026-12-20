@@ -25,6 +25,9 @@ public static class G1Smoke
         try
         {
             DroneCrossing crossing = UnityEngine.Object.FindAnyObjectByType<DroneCrossing>();
+            crossing.GetComponent<GrayboxRoute>().enabled = false;
+            crossing.SetCheckpoint(new Vector3(0, 2, -2));
+            crossing.Retry();
             Require(crossing.Hand && crossing.DroneAnchor &&
                 crossing.DroneAnchor.Find("DroneSkin(Clone)"), "scene anchors and skin");
             Require(crossing.HoldSeconds == 2f, "Main Inspector default is 2 s");
