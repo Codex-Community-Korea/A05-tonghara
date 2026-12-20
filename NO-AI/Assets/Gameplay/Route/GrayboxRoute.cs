@@ -20,6 +20,9 @@ namespace Signa
         DroneCrossing crossing;
         GameObject relayMarker;
         GameObject notebookMarker;
+        GameObject firstStopLine;
+        GameObject relayStopLine;
+        GameObject finalStopLine;
         MaterialPropertyBlock grayboxColor;
         GUIStyle routeLabel;
         public bool RadioVisible { get; private set; } = true;
@@ -33,6 +36,7 @@ namespace Signa
             crossing = GetComponent<DroneCrossing>();
             grayboxColor = new MaterialPropertyBlock();
             BuildCourtyard();
+            BuildRooftops();
             Box("Distant City Landmark", new Vector3(0, 3, 42), new Vector3(3, 13, 3), false, shade: .38f);
             Box("Graybox Second Landing", new Vector3(6, -1.75f, 25), new Vector3(6, .5f, 7), true);
             relayMarker = Box("Graybox Relay", RelayMarker, new Vector3(.65f, .9f, .65f), false);
@@ -79,6 +83,23 @@ namespace Signa
             }
             else if (IsFinalAttempt && crossing.State == DroneCrossing.LinkState.FinalLinked)
                 CurrentStage = Stage.Ending;
+
+            bool readyInRange = crossing.State == DroneCrossing.LinkState.Ready && crossing.IsInLinkRange;
+            UpdateStopLine(firstStopLine, Stage.FirstCrossing, readyInRange);
+            UpdateStopLine(relayStopLine, Stage.SecondCrossing, readyInRange);
+            UpdateStopLine(finalStopLine, Stage.FinalCrossing, readyInRange);
+        }
+
+        void UpdateStopLine(GameObject line, Stage stage, bool readyInRange)
+        {
+            bool active = CurrentStage == stage;
+            line.SetActive(active);
+            if (!active) return;
+            var color = readyInRange && !crossing.MustReleaseLinkKey
+                ? new Color(.24f, .85f, .68f)
+                : new Color(.95f, .63f, .2f);
+            grayboxColor.SetColor("_Color", color);
+            line.GetComponent<Renderer>().SetPropertyBlock(grayboxColor);
         }
 
         void RestartAtRelay()
@@ -149,6 +170,66 @@ namespace Signa
             sign.text = "EXIT  /  TRAINING";
         }
 
+        void BuildRooftops()
+        {
+            Transform root = new GameObject("Graybox Rooftops").transform;
+            root.SetParent(transform, false);
+            Box("Street Below", new Vector3(2, -10.15f, 11), new Vector3(30, .3f, 41), false, root, .28f);
+            for (int i = 0; i < 6; i++)
+                Box("Alley Stripe", new Vector3(0, -9.98f, 2 + i * 5), new Vector3(.14f, .03f, 1.5f), false, root, .52f);
+
+            Rooftop(root, "Training", new Vector3(0, 2, -2), new Vector2(5, 5), .50f);
+            Rooftop(root, "Relay", new Vector3(0, 0, 11), new Vector2(6, 6), .64f);
+            Rooftop(root, "Records", new Vector3(6, -1.5f, 25), new Vector2(6, 7), .55f);
+            firstStopLine = Box("Training Link Stop Line", new Vector3(0, 2.014f, -1.7f),
+                new Vector3(2.4f, .025f, .16f), false, root, .7f);
+            relayStopLine = Box("Relay Link Stop Line", new Vector3(0, .014f, 11f),
+                new Vector3(2.4f, .025f, .16f), false, root, .7f);
+            finalStopLine = Box("Records Link Stop Line", new Vector3(6, -1.486f, 26f),
+                new Vector3(2.4f, .025f, .16f), false, root, .7f);
+            firstStopLine.SetActive(false);
+            relayStopLine.SetActive(false);
+            finalStopLine.SetActive(false);
+        }
+
+        void Rooftop(Transform root, string name, Vector3 roof, Vector2 size, float shade)
+        {
+            Transform building = new GameObject($"{name} Building").transform;
+            building.SetParent(root, false);
+            building.position = roof;
+            float height = roof.y + 10f;
+            Box($"{name} Body", roof - Vector3.up * (height * .5f + .24f),
+                new Vector3(size.x - .1f, height - .48f, size.y - .1f), false, building, shade);
+            Box($"{name} Roof Edge", roof - Vector3.up * .24f,
+                new Vector3(size.x + .04f, .42f, size.y + .04f), false, building, .28f);
+            if (name == "Records")
+                Box($"{name} Roof Deck", roof + Vector3.up * .006f,
+                    new Vector3(size.x - .04f, .012f, size.y - .04f), false, building, .53f);
+            if (name != "Training")
+                Box($"{name} Landing Stripe", roof + new Vector3(0, .018f, -.5f * size.y + .28f),
+                    new Vector3(size.x * .9f, .012f, .16f), false, building, .95f);
+            for (int i = 1; i <= 3; i++)
+            {
+                float floor = roof.y - i * 1.65f;
+                Box("Facade Window Band", new Vector3(roof.x, floor, roof.z - size.y * .5f),
+                    new Vector3(size.x * .72f, .44f, .035f), false, building, .22f);
+                Box("Side Window Band", new Vector3(roof.x - size.x * .5f, floor, roof.z),
+                    new Vector3(.035f, .44f, size.y * .72f), false, building, .22f);
+            }
+            AddReference(building, $"{name}RoofArtAnchor", roof, Quaternion.identity);
+            if (name == "Training") return;
+            Vector3 signPosition = roof + new Vector3(0, .95f, size.y * .5f - .38f);
+            Box($"{name} Sign Back", signPosition, new Vector3(2.55f, .57f, .15f), false, building, .22f);
+            var label = new GameObject($"{name} Roof Label").AddComponent<TextMesh>();
+            label.transform.SetParent(building, false);
+            label.transform.position = signPosition - Vector3.forward * .09f;
+            label.anchor = TextAnchor.MiddleCenter;
+            label.fontSize = 46;
+            label.characterSize = .065f;
+            label.text = name.ToUpperInvariant();
+            label.color = Color.white;
+        }
+
         static void AddReference(Transform parent, string label, Vector3 position, Quaternion rotation)
         {
             Transform marker = new GameObject(label).transform;
@@ -179,9 +260,9 @@ namespace Signa
                     : "Walk into the courtyard ahead.",
                 Stage.Courtyard => "Courtyard safe zone. Right-drag to look. Follow EXIT / TRAINING.",
                 Stage.Approach => "Protected approach. Continue to the separate practice platform.",
-                Stage.FirstCrossing => "First crossing: release E over the far platform.",
+                Stage.FirstCrossing => "Stop when the rooftop line turns green. Hold E, then release toward RELAY.",
                 Stage.Relay => "Approach the relay box and press F to activate the checkpoint.",
-                Stage.SecondCrossing => "Relay online. The next drone flies diagonally to the right.",
+                Stage.SecondCrossing => "Relay online. Stop at the line. Follow the drone diagonally toward RECORDS.",
                 Stage.Notebook => "Approach the notebook box and press F to read H-0841.",
                 Stage.FinalCrossing => "H-0841 confirmed. Move to the stationary drone and hold E to complete the link.",
                 Stage.Ending => "SIGNAL RETURNED  |  H-0842  |  Green-zone window locked",
