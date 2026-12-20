@@ -53,8 +53,9 @@ Shader "Signa/NorthLightV2"
                               +.042*sin(i.world.x*2.27-_Time.y*.19);
                     float height=q.y+gust;
                     float density=exp2(-3.3*q.x*q.x-5.4*height*height);
-                    alpha=density*(profile<2.5?.56:profile<3.5?.31:.127)*(1-.79*flight);
-                    light=float3(.858,.922,.93);
+                    float strength=profile<2.5?.52:profile<3.5?.34:profile<4.5?.191:.126;
+                    alpha=density*strength*(1-.84*flight);
+                    light=lerp(float3(.858,.922,.93),float3(.62,.717,.742),smoothstep(2,5,profile));
                 }
                 return half4(light,saturate(alpha)*edge*range*smoothstep(14,19,_Unveil));
             }

@@ -10,7 +10,7 @@ namespace Signa.Visual
             BladeTip = 24u<<24, Petal = 25u<<24, Crown = 26u<<24, Bough = 27u<<24;
         const float ShelfY=.718f;
         static readonly V BaseOffset = -Z*.2f;
-        static readonly string[] Slider = {"Moving sash","Moving trough","Moving glass"};
+        static readonly string[] Slider = {"Moving sash","Moving glass"};
 
         void AtShelter(string name,bool glass=false)
         {
@@ -108,14 +108,19 @@ namespace Signa.Visual
             foreach(float y in new[]{1.104f,1.414f})
                 Box(-.401f,y,3.029f,.048f,.052f,.092f,0x8c7955|Cedar);
             Rod(new(-.401f,1.095f,2.978f),new(-.401f,1.425f,2.978f),.014f,0x413d31|Cedar,8);
-            Pottery(new(-.145f,.705f,3.367f),.205f,.649f,0x6c472f);
             Timber(new(1.533f,2.21f,3.115f),X*.134f,Y*.073f,Z*.075f,0x45392d|Cedar);
             Timber(new(1.547f,.391f,3.176f),Y*.746f,X*.096f,Z*.072f,0x493525|Cedar);
             // Inset tenon covers the joint between the fixed cabinet and the slide.
             Timber(new(1.479f,.411f,3.134f),Y*.791f,X*.133f,Z*.114f,0x4a3825|Cedar);
             AtShelter("Moving glass",true);
             Pane(-.405f,1.587f,3.126f);
-            AtShelter("Moving trough");
+            // The planting is rooted on the east return, beyond the running
+            // track. This batch never participates in Slide, even on re-entry.
+            AtShelter("East flower box");
+            b.pivot+=new V(2.16f,0,.355f);
+            Pottery(new(-.096f,.704f,3.366f),.205f,.649f,0x6c472f);
+            foreach(float x in new[]{-.315f,1.394f})
+                Box(x,.242f,3.36f,.103f,.484f,.193f,0x493729|Cedar);
             Box(.538f,.589f,3.36f,1.921f,.232f,.257f,0x332d21|Cedar);
             Box(.538f,.686f,3.365f,1.938f,.029f,.267f,0x5d5e41|Cedar);
             // The blades closest to the glass are shorter and arch across each other.
@@ -130,10 +135,11 @@ namespace Signa.Visual
             // A loose tier of broad leaves behind the fine grass conceals the
             // low stone course without turning the entire skyline into a hedge.
             for(int i=0;i<23;i++)
-                FanLeaves(new(-.274f+i*.075f,.708f,3.474f),1.087f+.041f*Sin(.79f*i));
+                FanLeaves(new(-.274f+i*.075f,.708f,3.474f),1.01f+.074f*Sin(.79f*i));
             Orchard();
             CabinJoinery();
             NearWood();
+            SashGarden();
         }
 
         void Stile(float x,float z,float width)
@@ -152,21 +158,43 @@ namespace Signa.Visual
         void Pottery(V p,float height,float sprig,uint clay)
         {
             float r=height*.527f;
-            Rod(p,p+Y*.024f,r*.93f,Shade(clay,.71f)|StillLife,16,1.07f);
-            Rod(p+Y*.022f,p+Y*(height*.93f),r,clay|StillLife,16,1.29f);
-            Rod(p+Y*(height*.84f),p+Y*height,r*1.36f,0x392e26|StillLife,16,.996f);
-            Rod(p+Y*height,p+Y*(height+.009f),r*1.16f,0x29221a|StillLife,16);
+            // Wheel-thrown clay. The underside of the lip is open to the
+            // viewer, with a stepped heel and soil recessed below the rim.
+            void Ring(float y0,float r0,float y1,float r1,uint c){
+                const int n=30;
+                V Point(int j,float y,float width){
+                    float a=2*PI*j/n;
+                    return p+Y*(height*y)+new V(Cos(a),0,Sin(a))*(r*width*(1+.005f*Sin(3*a)));
+                }
+                for(int j=0;j<n;j++)
+                    Face(Point(j,y0,r0),Point(j+1,y0,r0),Point(j+1,y1,r1),Point(j,y1,r1),c|Clay);
+            }
+            Ring(0,.873f,.026f,.976f,Shade(clay,.55f));
+            Ring(.026f,.976f,.066f,.994f,Shade(clay,.82f));
+            Ring(.066f,.994f,.834f,1.262f,clay);
+            Ring(.834f,1.262f,.858f,1.349f,Shade(clay,.59f));
+            Ring(.858f,1.349f,.974f,1.366f,Shade(clay,.76f));
+            Ring(.974f,1.366f,1,1.332f,Shade(clay,1.28f));
+            Ring(1,1.332f,1,1.171f,Shade(clay,1.19f));
+            Ring(1,1.171f,.936f,1.142f,Shade(clay,.56f));
+            Rod(p+Y*(height*.907f),p+Y*(height*.944f),r*1.154f,0x2a2518|StillLife,24);
+            for(int i=0;i<23;i++){
+                float a=i*2.39f;
+                V pebble=p+Y*(height*.944f)+new V(Cos(a),0,Sin(a))*r*(.3f+.704f*(i%7)/6);
+                Rod(pebble,pebble+Y*(.0035f+.002f*Cos(a)),.0045f,
+                    (i%3==0?0x7d7b35u:0x4c4127u)|StillLife,4,.68f);
+            }
             for(int i=0;i<6;i++){
                 float a=i*2.4f;
-                V stem=p+Y*height+new V(Cos(a)*r*.42f,0,Sin(a)*r*.325f);
+                V stem=p+Y*(height*.933f)+new V(Cos(a)*r*.42f,0,Sin(a)*r*.325f);
                 V end=stem+new V(Cos(a)*.128f,sprig*R(.58f,1.01f),Sin(a)*.065f);
                 Rod(stem,end,.005f,0x50582d|StillLife,4,.37f);
                 for(int k=2;k<10;k++){
                     float f=a+2.4f*k;
                     V d=new V(Cos(f),R(.36f,.96f),Sin(f)*.55f)*R(.085f,.144f);
-                    Blade(V.Lerp(stem,end,k*.1f),d,.034f,Shade(0x516733,R(.71f,1.28f))|StillLife);
+                    FoldedLeaf(V.Lerp(stem,end,k*.1f),d,.034f,Shade(0x526a29,R(.71f,1.28f)));
                 }
-                if(i%2==0)Flower(end,.68f,StillLife);
+                if(i%2==0)Flower(end,.68f,SunLeaf);
             }
         }
 
@@ -175,12 +203,12 @@ namespace Signa.Visual
             for(int i=0;i<8;i++){
                 float a=R(0,6.283f);
                 V dir=new(Cos(a),0,Sin(a));
-                V tip=foot+dir*(radius*R(.47f,1.41f))+Y*height*R(.56f,1.06f);
-                V bend=V.Lerp(foot,tip,.52f)+Y*.094f+dir*R(-.087f,.058f);
-                V w=(X*.76f+V.Cross(dir,Y)*.27f)*R(.012f,.035f);
-                uint c=Shade(i%3==0?0x8fa33du:0x51752fu,R(.71f,1.26f))|BladeTip;
-                Face(foot-w,foot+w,bend+w,bend-w,0x20341c|BladeTip,c);
-                Face(bend-w,bend+w,tip,tip,c,Shade(c,1.29f));
+                V lean=dir*(radius*R(.47f,1.16f));
+                float h=height*R(.56f,1.06f);
+                float curve=R(-.47f,.25f);
+                float width=R(.009f,.025f);
+                uint c=Shade(i%3==0?0x91aa35u:0x638021u,R(.72f,1.18f))|BladeTip;
+                Ribbon(foot,lean,h,width,curve,c);
             }
         }
         void Aster(V foot,float height,float size)
@@ -222,8 +250,8 @@ namespace Signa.Visual
                 float a=j*2.39996f;
                 V start=branch-Y*R(.008f,.165f);
                 V tip=foot+new V(.102f*Cos(a),height*R(.944f,1.044f),.061f*Sin(a));
-                V m=V.Lerp(start,tip,.624f);
-                V w=new(.074f,-.024f*Cos(a),.021f*Sin(a));
+                V m=V.Lerp(start,tip,.624f)+Y*.042f-X*.046f;
+                V w=new(.028f,-.019f*Cos(a),.012f*Sin(a));
                 uint c=Shade(0x647f47,R(.61f,.952f))|Petal;
                 Face(start,m-w,tip,m,Shade(c,.53f),c);
                 Face(start,m,tip,m+w,Shade(c,.69f),Shade(c,1.19f));
@@ -244,7 +272,7 @@ namespace Signa.Visual
                 Rush(new(x,.018f,R(3.82f,4.38f)),R(1.59f,1.822f),.091f);
             }
             for(int j=0;j<34;j++)
-                FanLeaves(new(1.816f+.071f*j,.014f,4.682f),1.773f+.065f*Sin(j*.54f));
+                FanLeaves(new(1.816f+.071f*j,.014f,4.682f),1.691f+.096f*Sin(j*.54f));
         }
     }
 }

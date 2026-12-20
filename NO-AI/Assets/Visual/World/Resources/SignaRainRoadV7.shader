@@ -2,6 +2,10 @@ Shader "Signa/RainRoadV7"
 {
     Properties
     {
+        [HideInInspector] _Zebra ("Crossing", Vector) = (0,0,0,0)
+        [HideInInspector] _Lane ("Lane", Vector) = (0,0,0,0)
+        [HideInInspector] _Spacing ("Paint spacing", Vector) = (0,0,0,0)
+        [HideInInspector] _Beacon ("Hub", Vector) = (0,0,0,0)
         [HideInInspector] _StreetCube ("Street", Cube) = "" {}
         [HideInInspector] _Captured ("Capture ready", Float) = 0
         [HideInInspector] _Contact ("Foot contact", Vector) = (0,0,0,0)
@@ -15,7 +19,7 @@ Shader "Signa/RainRoadV7"
         #pragma surface surf Standard fullforwardshadows
         samplerCUBE _StreetCube;
         float _Captured;
-        float4 _Junction, _Contact;
+        float4 _Junction, _Contact, _Zebra, _Lane, _Spacing, _Beacon;
         struct Input { float3 worldPos; };
 
         float roadHash(float2 p)
@@ -37,6 +41,12 @@ Shader "Signa/RainRoadV7"
             float2 d = abs(p)-extent;
             return max(d.x,d.y);
         }
+        float paintDistance(float2 p,float4 row,float spacing,float last)
+        {
+            float2 delta = p-row.xy;
+            delta.x -= spacing*clamp(floor(delta.x/max(.001,spacing)+.5),0,last);
+            return cut(delta,row.zw);
+        }
         void surf(Input i, inout SurfaceOutputStandard o)
         {
             // Junction-relative metres, continuous across the three abutting road pieces.
@@ -51,52 +61,90 @@ Shader "Signa/RainRoadV7"
             float flow = gravel(p*float2(.77,1.18)+.13*broken);
             float wear = gravel(p*.36+3.2);
 
-            // Unequal saw-cut repairs and a narrow sealed utility trench.
-            float2 q = p + .064*(broken-.5)+.025*chips;
+            // Large irregular paving cuts with chipped lips. Resolve into a
+            // single value as the camera pulls back from the intersection.
+            float2 q = p + .046*(broken-.5)+.022*chips;
+            float2 seam = abs(frac((q+float2(1.24,.81))/float2(2.64,3.56)+.5)-.5)
+                          *float2(2.64,3.56);
+            float seamDistance = min(seam.x,seam.y);
+            float joint = (1-smoothstep(.005,.014+px,seamDistance))*.018/(.018+px);
             float d = min(cut(q-float2(-1.58,-1.84),float2(.82,.58)),
                           cut(q-float2(3.62,-.66),float2(1.52,.58)));
             d = min(d,cut(q-float2(.83,5.34),float2(.61,1.07)));
             d = min(d,cut(q-float2(9.12,.15),float2(.265,2.93)));
             float repair = 1-smoothstep(-px,px,d);
             float tar = (1-smoothstep(.012,.034+px,abs(d)))*.04/(.04+px);
-
-            // Old wheel paths carry moisture. They fade out inside the junction.
+            float ripple = gravel(p*float2(3.4,18))-.5;
             float track = abs(abs(p.y-.1)-1.38);
             float wheels = (1-smoothstep(.075,.37,track))*smoothstep(1.8,4.8,abs(p.x));
-            float pool = .47*flow+.30*wear+.23*broken+.085*chips+.08*wheels-.092*repair;
-            float wet = smoothstep(.475,.703,pool);
-            float3 dry = lerp(float3(.143,.172,.186),float3(.267,.284,.293),wear);
-            dry += .043*(flow-.5)+.039*chips+.082*grit;
-            dry *= (1-.26*repair)*(1-.42*tar)*(1-.13*wet);
+            float centre = 1-smoothstep(.47,2.35,abs(p.x));
+            float pool = .49*flow+.23*wear+.28*broken+.11*chips+.08*wheels-.060*repair;
+            pool += .073*centre+.041*ripple;
+            float wet = smoothstep(.513,.663,pool)*(1-.42*joint);
+            float3 dry = lerp(float3(.112,.143,.158),float3(.226,.266,.283),wear);
+            dry += .047*(flow-.5)+.052*chips+.082*grit;
+            dry *= (1-.21*repair)*(1-.42*tar)*(1-.29*wet);
             float top = smoothstep(.486,.499,mul(unity_WorldToObject,float4(i.worldPos,1)).y);
-            // The visible strip around a sealed cut picks up light on one lip.
+
+            // Use the measured primitive footprint. Gaps in the old paint expose
+            // the exact asphalt beneath, including aggregate, repairs and water.
+            float paint = 0;
+            if (_Spacing.z>.5 && p.y>-.3 && p.y<2.7)
+            {
+                float cross = paintDistance(p,_Zebra,_Spacing.x,4);
+                float dash = paintDistance(p,_Lane,_Spacing.y,9);
+                float bite = .026*(broken-.5)+.054*chips+.023*grit;
+                float border = min(cross,dash) + bite;
+                float edgeWear = smoothstep(-.09,0,border);
+                float flakes = .54*broken+.33*flow+.13*wear+.38*chips+.40*grit;
+                float coverage = smoothstep(.247,.386,flakes-.116*edgeWear);
+                paint = (1-smoothstep(-px,px,border))*coverage;
+            }
+            float3 chalk = lerp(float3(.47,.49,.47),float3(.68,.689,.641),broken);
+            dry = lerp(dry,chalk*(1-.22*wet+.13*grit),paint)*(1-.57*joint);
+
             float lip = (1-smoothstep(.012,.032+px,abs(d-.046)))*.03/(.03+px);
             float2 offset = (i.worldPos.xz-_Contact.xz)*float2(2.85,3.9);
             float feet = exp2(-dot(offset,offset)*1.38) * _Contact.w
                        * (1-smoothstep(.07,.28,abs(i.worldPos.y-_Contact.y)));
-            float verge = smoothstep(2.36,3.04,abs(p.y))*(1-smoothstep(3.04,3.32,abs(p.y)));
-            verge *= smoothstep(3.0,3.35,abs(p.x))*(1-smoothstep(7.1,10.1,p.x));
-            float ao = (1-.48*feet)*(1-.12*verge);
+            float verge = smoothstep(1.65,3.18,abs(q.x)+.41*(flow-.5));
+            float flank = smoothstep(.14,3.32,q.y)*verge;
+            float ao = (1-.49*feet)*(1-.26*flank)*(1-.075*wheels);
             o.Albedo = lerp(float3(.087,.111,.129),dry*(1+.16*lip)*ao,top);
 
-            // Broad reflections of the actual street with a coarse local box
-            // correction. Ripples perturb only the reflected ray, not the road.
-            float ripple = gravel(p*float2(3.4,18))-.5;
+            // One existing low-resolution street probe. Break the image into
+            // narrow horizontal streaks without a second camera or mirror pass.
             float3 ray = float3(-v.x,abs(v.y),-v.z);
             float3 delta = i.worldPos-_Junction.xyz;
             float3 span = float3(15,12,17);
             float3 bounds = (span-sign(ray)*delta)/max(abs(ray),.0001);
             float t = max(.5,min(bounds.x,min(bounds.y,bounds.z)));
             float3 reflected = normalize(delta+ray*t-float3(0,.74,0));
-            reflected.xz += float2(.045*chips+.03*ripple,.035*grit);
-            reflected.y += .022*(flow-.5)+.032*ripple;
+            reflected.xz += float2(.048*chips+.044*ripple,.035*grit);
+            reflected.y += .025*(flow-.5)+.075*ripple;
             float3 sky = lerp(float3(.21,.31,.36),float3(.61,.72,.78),saturate(ray.y+.21));
-            float3 captured = texCUBElod(_StreetCube,float4(reflected,1.35+.85*(1-wet))).rgb;
+            float3 captured = texCUBElod(_StreetCube,float4(reflected,.68+1.45*(1-wet))).rgb;
             float3 light = lerp(sky,captured,.91*_Captured);
             float grazing = pow(1-saturate(v.y),3);
-            float reflection = (.038+.126*grazing)*(.26+.74*wet)*(.85+.15*flow);
-            o.Emission = light*reflection*top*ao;
-            o.Smoothness = .082+top*(.173*wet+.035*tar+.027*repair);
+            float reflection = (.062+.24*grazing)*(.14+.86*wet)*(.92+.16*ripple);
+
+            // Radiance from the same world-space beacon as the real ring.
+            // At the horizon a broad vertical lobe fragments across shallow water.
+            float3 toHub = _Beacon.xyz-i.worldPos;
+            float inv = rcp(max(1,toHub.z));
+            float2 error = ray.xy-ray.z*toHub.xy*inv;
+            error += float2(.043*ripple+.029*chips,.08*ripple+.022*grit);
+            float2 e = error*float2(21,5.1);
+            float glimmer = exp2(-dot(e,e)) * saturate(ray.z*3) * _Beacon.w;
+            float2 rimUV = error*float2(1,1.05);
+            float rim = exp2(-106*abs(dot(rimUV,rimUV)-.044));
+            float ring = rim*saturate(ray.z*3)*_Beacon.w;
+            float shattered = saturate(.61+1.18*ripple+.54*chips+.45*grit);
+            float3 beacon = float3(.344,.306,.218)*glimmer + float3(.083,.114,.13)*ring;
+            float reveal = smoothstep(-4.95,-2.55,_Contact.z-_Junction.z);
+            float3 glints = beacon*shattered*wet*(1-.54*paint)*reveal;
+            o.Emission = (light*reflection+glints)*top*ao;
+            o.Smoothness = .074+top*(.163*wet+.035*tar+.027*repair);
             o.Metallic = 0;
         }
         ENDCG

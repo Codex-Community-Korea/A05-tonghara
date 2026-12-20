@@ -50,10 +50,25 @@ Shader "Signa/Sunbank"
     float2 f=frac(q),p=floor(q); f=f*f*(3-2*f);
     return lerp(lerp(h(p),h(p+float2(1,0)),f.x),lerp(h(p+float2(0,1)),h(p+1),f.x),f.y);
    }
+   float fleck(float2 uv){
+     float2 sway=float2(.048,.021)*sin(_Time.y*1.56+uv.x*.92+uv.y*.56);
+     float2 a=uv+sway;
+     float broad=stains(a*1.17+float2(.42,2.1));
+     float frond=stains(a*float2(6.7,4.3)+broad);
+     float fringe=stains(a*19.0);
+     float shape=.55*broad+.30*frond+.15*fringe;
+     float feather=.035+min(.13,fwidth(shape));
+     return smoothstep(.553-feather,.553+feather,shape);
+   }
    half4 frag(Vary i):SV_Target {
     float3 p=i.worldPos;
     float3 n=normalize(cross(ddy(p),ddx(p)));
     float2 q=float2(p.z+p.x,p.y+.41*p.x-.24*p.z);
+    // Blend away from edge-on projection on oblique stone planes and crowns.
+    float overhead=smoothstep(.41,.87,abs(n.y));
+    float facing=smoothstep(.07,.48,abs(n.x-n.z));
+    float2 bankUV=lerp(float2(p.z-p.x,p.y+.16*p.x),q,facing);
+    q=lerp(q,lerp(bankUV,p.xz,overhead),1-smoothstep(14.7,16.2,p.z));
     float shade=stains(q*2.15);
     float grit=stains(q*42);
     float damp=stains(float2(q.x*7,p.y*1.84));
@@ -69,6 +84,20 @@ Shader "Signa/Sunbank"
     // Ochre soil under slate, with mineral streaks instead of a green wash.
     float wash=stains(float2(q.x*1.15,p.y*5.2+shade*1.4));
     albedo*=1+stone*(.21*(wash-.5)+.12*(damp-.5));
+    // Jagged sediment lines: compress the striations vertically and break
+    // them up with runoff. No repeated blocks or rectangular mortar joints.
+    float rock=stone*smoothstep(.255,.357,i.color.g)*(1-smoothstep(15.2,16.6,p.z));
+    float2 cut=float2(p.x+p.z,p.y-.071*p.z+.064*p.x);
+    float erosion=stains(cut*float2(2.1,3.9))+.2*stains(cut*14.6);
+    float bed=cut.y*2.75+.93*erosion+.29*shade;
+    float fold=abs(frac(bed)-.5);
+    float crack=(1-smoothstep(.008,.038+min(.09,fwidth(bed)),fold))*smoothstep(.26,.61,damp);
+    float fissure=1-smoothstep(.009,.042,abs(frac(cut.x*.95+.29*wash+.18*erosion)-.5));
+    float3 slate=lerp(float3(.204,.212,.191),float3(.395,.402,.376),saturate(erosion*.63+wash*.29+.22*(grit-.5)));
+    slate*=.89+.21*grit-.41*crack-.27*fissure*shade;
+    float lichen=smoothstep(.61,.79,.5*shade+.21*grit+.31*wash+.19*abs(n.y));
+    slate=lerp(slate,float3(.278,.316,.147)*(.62+.62*grit),lichen);
+    albedo=lerp(albedo,slate,rock*.89);
     float dry=smoothstep(12.8,22,p.z);
     float3 straw=float3(1.11,.99,.82)*dot(albedo,float3(.27,.61,.12));
     albedo=lerp(albedo,straw,plant*(.13+.47*dry));
@@ -87,6 +116,16 @@ Shader "Signa/Sunbank"
        (float3(.096,.123,.064)+rim*rim*float3(.138,.153,.054));
     float bark=(1-plant)*grove*(1-smoothstep(.22,.32,i.color.g))*(1-abs(n.y));
     c*=1+bark*(.56*(damp-.5)+.23*(wash-.5));
+    float leafSun=fleck(p.xz+float2(.56,-.26)*p.y);
+    float under=grove*(1-smoothstep(3.1,5.7,p.y));
+    c*=lerp(float3(1,1,1),float3(.78,.87,.92)+float3(.86,.63,.34)*leafSun,under);
+    // Break the triangular underside into patches of cool and sunlit leaf colour.
+    float fineLeaf=greenLeaf*smoothstep(1.65,2.48,p.y);
+    float vein=smoothstep(.36,.74,.53*wash+.29*shade+.18*grit);
+    c*=1+fineLeaf*(vein-.5)*.43;
+    float transmitted=greenLeaf*(.21+.79*leafSun)*(.25+.75*rim);
+    c+=float3(.265,.282,.086)*transmitted;
+    c+=float3(.087,.062,.022)*leafSun*rock;
     // Fade leaves at the lens. Never discard a wall or a road marking.
     if(i.color.a>.01){
      float fade=smoothstep(.32,1.04,distance(p,_WorldSpaceCameraPos.xyz));

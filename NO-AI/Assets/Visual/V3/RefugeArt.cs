@@ -122,7 +122,7 @@ namespace Signa.Visual
             ['I']="100001111111100001", ['T']="000001111111000001",
             ['R']="111111001101110011", ['A']="111110001001111110",
             ['N']="111111001100111111", ['G']="111111100001111001",
-            ['H']="111111100100111111", ['-']="001000001000001000",
+            ['H']="111111000100111111", ['-']="001000001000001000",
             ['0']="111111100001111111", ['8']="111111101001111111",
             ['4']="001111001000111111", ['1']="100010111111100000",
             ['2']="111001101001101111", ['L']="111111100000100000",
@@ -130,12 +130,13 @@ namespace Signa.Visual
         };
         void Text(string word,float x,float y,float z,float unit,uint color)
         {
+            float radius=unit*((color>>24)==35?.464f:.485f);
             x-=(word.Length*4-2)*.5f*unit;
             foreach(char glyph in word){
                 string pattern=font[glyph];
                 for(int i=0;i<18;i++)if(pattern[i]=='1'){
                     V p=new(x+i/6*unit,y+(i%6-2.5f)*unit,z);
-                    V u=X*(unit*.485f),v=Y*(unit*.485f);
+                    V u=X*radius,v=Y*radius;
                     Face(p-u-v,p+u-v,p+u+v,p-u+v,color);
                 }
                 x+=unit*4;
@@ -171,21 +172,6 @@ namespace Signa.Visual
             Box(0,.113f,-.021f,.65f,.002f,.001f,Iron);
             Group("Scan",hinge);
             Box(0,.174f,-.025f,.004f,.147f,.002f,Gold);
-        }
-        void Lock()
-        {
-            Group("Clamp");
-            Box(0,.06f,2.18f,.65f,.27f,.092f,Ink);
-            Box(0,.06f,2.125f,.606f,.223f,.025f,Iron);
-            foreach(int s in sides){
-                Box(s*.26f,.06f,2.103f,.022f,.18f,.02f,Red|Lamp);
-                Box(s*.49f,.06f,2.205f,.34f,.084f,.049f,Edge);
-            }
-            Group("Identity");
-            Box(0,.053f,2.097f,.463f,.206f,.012f,0x131f23);
-            Text("H-0842",0,.093f,2.086f,.015f,Ivory);
-            for(int i=0;i<52;i++)
-                Box((i-25.5f)*.007f,.001f,2.086f,i%7<2?.0058f:i%5<2?.0034f:.0018f,.059f,.002f,Ivory);
         }
         internal enum Shot { Hidden, Opening, Laptop, Locked }
         static float Ease(float t)

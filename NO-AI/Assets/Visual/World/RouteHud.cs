@@ -246,10 +246,13 @@ namespace Signa.Visual
         void Header(float x,float y,float width,string area,string goal,string key,string action,
                     string notice,float progress,bool danger,bool latch)
         {
+            // Persistent navigation keys are in the help grid. Keep time-sensitive prompts.
+            if (!danger && progress<0 && (key=="Shift" || key=="T" || (key=="WASD" && action=="이동")))
+                key=action=null;
             bool hint = Has(key) || Has(action);
             bool meter = progress>=0;
             if (!Has(area) && !Has(goal) && !hint && !Has(notice) && !meter) return;
-            float limit = Mathf.Min(width,Px(675));
+            float limit = Mathf.Min(width,Mathf.Max(Px(315),width*.31f));
             if (width>=2*Px(410)) limit=Mathf.Min(limit,width-Px(395));
             int title = Fit(goal,Px(25),Px(17),limit,true);
             int small = Fit(area,Px(16),Px(13),limit-Px(19),true);
@@ -269,7 +272,12 @@ namespace Signa.Visual
             length = Mathf.Clamp(length,Px(176),limit);
             float high = (Has(area)?Px(26):0)+gh+(hint?hh+Px(9):0)+(meter?Px(29):0)+(nh>0?nh+Px(10):0);
             headerBottom=y+high;
-            Scrim(new Rect(0,0,(x+length+Px(5))*1.27f,(y+high+Px(2))*1.46f),true);
+            float end=x+length+Px(5);
+            float fade=Px(36);
+            GUI.color=new Color(.018f,.048f,.065f,.71f);
+            float depth=(y+high+Px(2))*1.35f;
+            GUI.DrawTextureWithTexCoords(new Rect(0,0,end,depth),shade,new Rect(.5f,0,.34f,.5f));
+            GUI.DrawTextureWithTexCoords(new Rect(end,0,fade,depth),shade,new Rect(.84f,0,.16f,.5f));
             if (Has(area))
             {
                 Fill(x,y+Px(7),Px(11),Px(4),Amber);
@@ -380,11 +388,11 @@ namespace Signa.Visual
             if (lines.Length==0) return;
             float pitch=Mathf.Ceil(captionSize*1.36f);
             float h=lines.Length*pitch;
-            float bottom=safe.yMax-pad;
-            float label=Px(24);
+            float bottom=safe.yMax-Px(16);
+            float label=Px(21);
             float top=bottom-h-label;
             float span=Mathf.Max(Px(184),Mathf.Min(w,captionWidth)+Px(24));
-            float sw=span*1.39f, sh=(h+label+Px(5))*1.64f;
+            float sw=span*1.27f, sh=(h+label+Px(5))*1.36f;
             Scrim(new Rect(mid-sw*.5f,(top+bottom-sh)*.5f,sw,sh),false);
             float tag=Width("무전",Px(16),true);
             float start=mid-(tag+Px(35))*.5f;

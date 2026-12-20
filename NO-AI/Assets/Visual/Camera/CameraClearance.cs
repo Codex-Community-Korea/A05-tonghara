@@ -8,7 +8,7 @@ namespace Signa.Visual
         const float Radius = .19f;
         readonly RaycastHit[] hits = new RaycastHit[24];
         const float Minimum = 1.90f;
-        float compression, shoulder, renderedLift, pitchStep, walkingFov;
+        float compression, shoulder, renderedLift, pitchStep, walkingFov, pitchBlend;
         Vector3 lastEye, displayed;
         public float LiftPitch { get; private set; }
         public float Relief { get; private set; }
@@ -35,7 +35,7 @@ namespace Signa.Visual
         }
 
         public Vector3 Resolve(Vector3 pivot, Vector3 ideal, Transform player, float dt,
-            float trail = 0f, bool walk = true)
+            float trail = 0f, bool walk = true, Vector3 back = default)
         {
             Vector3 boom = ideal-pivot;
             float length = boom.magnitude;
@@ -113,12 +113,16 @@ namespace Signa.Visual
                 float rise = Mathf.Min(3.42f,length*.93f);
                 eye += side*((.38f+shoulder*.37f)*lift);
                 eye.y = Mathf.Lerp(eye.y,Mathf.Max(eye.y,rise),lift);
+                // Avoid passing over the head when the side arm runs out of room.
+                // SweepCorner still checks this candidate against the parapet.
+                float reach = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(1.6f,3.2f,eye.y));
+                eye += back*Mathf.Max(0f,1.75f*reach-Vector3.Dot(eye,back));
             }
             if (walk && continuous && (compression > 0f || LiftPitch > .01f))
                 eye = Vector3.MoveTowards(lastEye-pivot,eye,dt*18f);
             if (walk)
                 eye = SweepCorner(pivot,eye,side,player,radius,continuous,dt);
-            eye = FrameFromCover(pivot,eye,player,radius,walk,continuous,dt);
+            eye = FrameFromCover(pivot,eye,player,radius,walk,continuous,dt,trail);
 
             // Follow the actual elevation, including recovery. Keep a small dead band
             // so the correction does not chase minor changes in the surface normal.
@@ -129,7 +133,8 @@ namespace Signa.Visual
             LiftPitch = walk ? Mathf.Clamp(next,correction-17f,correction+16f) : 0f;
             float close = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.015f,.50f,compression));
             Relief = Mathf.MoveTowards(Relief,walk?close:0f,dt*(close>Relief?2.2f:1.7f));
-            pitchStep=continuous?dt*170f:180f;
+            pitchStep = continuous ? dt*105f : 180f;
+            pitchBlend = continuous ? 1f-Mathf.Exp(-dt*14f) : 1f;
             if (!walk) renderedLift=walkingFov=0f;
             tracking = true;
             lastPivot = pivot;
@@ -229,7 +234,7 @@ namespace Signa.Visual
         }
 
         Vector3 FrameFromCover(Vector3 pivot,Vector3 eye,Transform player,float radius,
-            bool walk,bool continuous,float dt)
+            bool walk,bool continuous,float dt,float trail)
         {
             // Under a low roof, both the wall and ceiling can be within arm's
             // reach. Keep the cast endpoint inside, moving only the projection
@@ -249,13 +254,21 @@ namespace Signa.Visual
                 CutDepth = Mathf.Max(0f,Minimum-gap)+.05f;
                 eye=ray*Minimum;
             }
-            if (walk && continuous && (exitingCover || CutDepth>0f || eye.sqrMagnitude<4.4f))
+            if (walk && continuous && (exitingCover || CutDepth>0f || compression>0f || LiftPitch>.01f))
             {
-                Vector3 previous=displayed-pivot;
-                Vector3 eased=Vector3.MoveTowards(previous,eye,dt*(exitingCover?8.4f:13f));
-                if(eased.sqrMagnitude<Minimum*Minimum) eased=eased.normalized*Minimum;
+                // Limit zoom relative to the actor. World-space speed alone allows
+                // a sprint towards the eye to compound the shortening of the arm.
+                Vector3 previous = displayed-lastPivot;
+                // A tall open wall needs a faster upward arc than a low eave.
+                float open = (1f-trail)*Mathf.InverseLerp(2.7f,3.2f,previous.magnitude);
+                float speed = exitingCover ? 9f : Mathf.Lerp(12f,18f,open);
+                Vector3 eased = Vector3.MoveTowards(previous,eye,dt*speed);
+                float rate = Mathf.Lerp(3.8f,9.5f,Mathf.InverseLerp(2.65f,3.65f,previous.magnitude));
+                eased.y = Mathf.MoveTowards(previous.y,eased.y,dt*Mathf.Lerp(rate,15f,open));
+                float floor = Mathf.Max(Minimum,previous.magnitude-dt*8f);
+                if (eased.sqrMagnitude<floor*floor) eased=eased.normalized*floor;
                 float visible=Limit(pivot,eased.normalized,eased.magnitude,player,radius);
-                if (visible>.83f)
+                if (visible>.83f && (visible>=1.51f || eased.magnitude<2.7f))
                 {
                     eye=eased;
                     CutDepth=visible<eye.magnitude-.0001f?eye.magnitude-visible+.05f:0f;
@@ -297,12 +310,20 @@ namespace Signa.Visual
         // the eye faster than the pitch filter, especially during a sprint.
         public float FitPitch(Vector3 offset, Vector3 back, float pitch, float fov)
         {
-            float depth = Vector3.Dot(offset,back);
+            // A nearly side-on camera can see the head and foot at opposite
+            // edges. Keep the safety angles continuous across that singularity.
+            float depth = Mathf.Max(.74f,Vector3.Dot(offset,back));
             float foot = Mathf.Atan2(offset.y+1.25f,depth)*Mathf.Rad2Deg;
             float head = Mathf.Atan2(offset.y-.60f,depth)*Mathf.Rad2Deg;
             float pad = .47f*fov;
-            float target = pitch + Mathf.MoveTowards(renderedLift,LiftPitch,pitchStep);
-            if (Relief>0f || LiftPitch>0f)
+            // In a gentle rise, leave more of the vertical motion to the
+            // lens framing margin, keeping fine mouse input legible.
+            float lead = Mathf.InverseLerp(.28f*fov,.43f*fov,foot-pitch-renderedLift);
+            float wanted = Mathf.Max(0f,LiftPitch-4f*(1f-lead));
+            float correction = Mathf.Lerp(renderedLift,wanted,Mathf.Lerp(pitchBlend,1f,lead));
+            if (Mathf.Abs(correction)<.01f) correction=0f;
+            float target = pitch + Mathf.MoveTowards(renderedLift,correction,pitchStep*(1f+.22f*lead));
+            if (Relief>0f || LiftPitch>0f || renderedLift>.01f)
             {
                 target = Mathf.Max(foot-pad,target);
                 target = Mathf.Min(head+pad,target);
@@ -327,7 +348,8 @@ namespace Signa.Visual
             float down = -front.y + Mathf.Sqrt(Mathf.Max(0f,1f-front.y*front.y))
                 * Mathf.Tan(fov*.5f*Mathf.Deg2Rad);
             float floor = (offset.y+1.05f)/Mathf.Max(.01f,down);
-            return Mathf.Max(.07f,Mathf.Min(2.45f,Mathf.Min(depth-1.46f,floor)));
+            float coat = Mathf.Lerp(.93f,1.46f,Mathf.InverseLerp(2.1f,3.2f,depth));
+            return Mathf.Max(.07f,Mathf.Min(2.45f,Mathf.Min(depth-coat,floor)));
         }
 
         float Limit(Vector3 pivot, Vector3 ray, float length, Transform player, float radius)

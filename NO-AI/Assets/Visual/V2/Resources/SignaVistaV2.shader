@@ -14,7 +14,17 @@ Shader "Signa/VistaV2"
             #include "UnityCG.cginc"
             #include "Lighting.cginc"
 
-            float _Unveil;
+            #include "SignaStrideV2.cginc"
+            float _Unveil, _VistaPart;
+            // Matches VistaGeometry.Part. Never apply a street grade to another team's roofs.
+            #define ARCADE 1
+            #define PAVEMENT 2
+            #define EXCHANGE 3
+            #define RESIDENCE 4
+            #define CROWD 5
+            #define PIER 6
+            #define GROVE 7
+            #define GATE 8
             struct Vertex
             {
                 float4 vertex : POSITION;
@@ -39,29 +49,21 @@ Shader "Signa/VistaV2"
                 // Only the procession mesh has UV0. Its shared 60 m cycle avoids overtaking.
                 if (v.gait.y > .8)
                 {
-                    float t = _Time.y * .88;
-                    float z = frac((v.gait.x+t)/60)*60;
-                    float bone = v.gait.z;
-                    float h = v.gait.y;
-                    float height = (o.ws.y-v.gait.w)/h;
-                    float seed = v.gait.x*1.372 + h*9.12;
-                    float stride = 1.155*h;
-                    float cycle = frac(t/stride+seed);
-                    float legCycle = frac(cycle+(bone<0 ? .5 : 0));
-                    float swing = saturate((legCycle-.56)/.44);
-                    float lift = sin(swing*3.14159265);
-                    float phase = cycle*6.28318531;
-                    // The heel is planted for 56% of each step. Keep the world-space
-                    // velocity of the sole at zero until toe-off, then lead with the knee.
-                    o.ws.z += z-v.gait.x;
+                    float bone=v.gait.z;
+                    float h=v.gait.y;
+                    NorthStep stepper=northStep(v.gait.x,h,bone);
+                    float height=(o.ws.y-v.gait.w)/h;
+                    float phase=stepper.cycle*6.28318531;
+                    float legCycle=stepper.leg;
+                    float lift=stepper.lift;
+                    o.ws.z+=stepper.z-v.gait.x;
                     if (abs(bone)<2.5)
                     {
                         float ankle = saturate((.87-height)/.75);
                         float knee = saturate(1-abs(height-.428)*2.77);
-                        float reach = .28-min(legCycle,.56)+.56*smoothstep(0,1,swing);
                         if (abs(bone)==1)
                         {
-                            o.ws.z += stride*reach*ankle + .138*h*lift*knee;
+                            o.ws.z += stepper.reach*ankle + .138*h*lift*knee;
                             o.ws.y += .121*h*lift*ankle;
                         }
                         else if (abs(bone)==2)
@@ -78,8 +80,11 @@ Shader "Signa/VistaV2"
                         o.ws.y += h*.024*(1-ankle)*(.5-.5*cos(2*phase));
                         o.ws.x += .025*h*sin(phase)*saturate(height*1.34);
                     }
-                    o.visibility=smoothstep(0,.48,z)*(1-smoothstep(47,60,z));
+                    o.visibility=stepper.visibility;
                 }
+                // The distant ring must leave no pale silhouette between canopy leaves.
+                if ((_VistaPart==GATE || _VistaPart==CROWD) && _Unveil<16.45)
+                    o.visibility*=smoothstep(14.05,16.45,_Unveil);
                 o.pos = UnityWorldToClipPos(o.ws);
                 o.normal = UnityObjectToWorldNormal(v.normal);
                 o.paint = v.color;
@@ -107,6 +112,7 @@ Shader "Signa/VistaV2"
             float4 _NorthSeam;
             half4 frag(Pixel i) : SV_Target
             {
+                if (i.visibility <= 0) discard;
                 if (i.visibility < 1)
                     clip(i.visibility - frac(dot(floor(i.pos.xy),float2(.7548777,.5698403))) - .001);
                 float3 n = normalize(i.normal);
@@ -126,31 +132,124 @@ Shader "Signa/VistaV2"
                 float3 alloy = i.paint.rgb*(.84+.22*wet)*light;
                 alloy += (.12*grazing+.28*sheen)*(.17+wet)*float3(.77,.91,1);
                 float lamp = i.paint.a;
-                // UV-independent, world-locked glazing. The low alpha code is used
-                // exclusively on the new office panes, not for transparency.
-                if (lamp>.002 && lamp<.006)
+                float3 road=i.ws-_NorthSeam.xyz;
+                float ax=abs(road.x);
+                float facing=saturate(dot(n,v));
+                float window=step(.002,lamp)*(1-step(.006,lamp));
+                float vertical=1-saturate(abs(n.y));
+                float wetWall=stain*.36+runs*.64;
+                float dist=length(_WorldSpaceCameraPos.xyz-i.ws);
+
+                if(window>.5)
                 {
-                    float sky = saturate(.53+reflect(-v,n).y*.85);
-                    float blinds = smoothstep(.22,.7,frac(i.ws.y*3.8))*.046;
-                    float room=hash(floor(uv*float2(.42,.27)));
-                    alloy = lerp(float3(.045,.086,.113),float3(.27,.365,.405),sky*.6+grazing*.25);
-                    alloy *= .68+.36*room+blinds;
+                    // Sky and distant masonry shift across the glass, interior blinds stay put.
+                    float3 ray=reflect(-v,n);
+                    float2 roomUV=uv*float2(.59,.27);
+                    float room=hash(floor(roomUV));
+                    float ripple=(runs-.5)*.013*fade;
+                    float2 skyline=ray.xz/max(.08,abs(ray.x)+abs(ray.z));
+                    float slice=floor((skyline.x+skyline.y+ripple)*11);
+                    float sill=.24*hash(float2(slice,.814))-.06;
+                    float sky=smoothstep(sill-.061,sill+.035,ray.y+ripple);
+                    float interior=.55+.36*room+.082*stain;
+                    float blinds=smoothstep(.23,.65,frac(uv.y*3.81+.02))*fade;
+                    float stripe=exp2(-10*abs(frac(uv.x*.714)-.5));
+                    float3 reflected=lerp(float3(.093,.135,.161),float3(.294,.373,.399),sky);
+                    alloy=lerp(float3(.043,.068,.087)*interior,reflected,.31+.44*grazing+.24*room);
+                    alloy+=(.017*blinds+.024*stripe)*float3(.76,.88,.85);
+                    alloy*=.86+.18*wet;
                     lamp=0;
                 }
-                // The slab seams and wet reflection continue from the playable road
-                // along the bridge. Keep them off the kerbs, shoes and structural steel.
-                float3 road=i.ws-_NorthSeam.xyz;
-                if (_RingBasis.w>.5 && road.z>=0 && abs(road.x)<3.03 && abs(road.y)<.0018 && n.y>.97)
+
+                if(_RingBasis.w>.5)
                 {
-                    float2 coord=road.xz*float2(.5,.306);
-                    float2 gaps=abs(frac(coord+.5)-.5);
-                    float jointLine=1-smoothstep(.002,.011,min(gaps.x,gaps.y));
-                    float cloud=noise(road.xz*float2(1.23,.59))*.66+wet*.34;
-                    float pool=smoothstep(.46,.75,cloud);
-                    float skyPath=exp2(-.77*road.x*road.x);
-                    float sheenPath=(.096+.147*pool)*grazing*(.64+.71*skyPath);
-                    alloy=float3(.186,.225,.245)*(.72+.42*cloud)+float3(.79,.9,.94)*sheenPath;
-                    alloy*=1-.27*jointLine*fade;
+                    if(_VistaPart==ARCADE || _VistaPart==RESIDENCE || _VistaPart==EXCHANGE)
+                    {
+                        // Lintel drip marks, mineral staining, and less skylight under projections.
+                        float rain=noise(uv*float2(3.64,.215));
+                        float runoff=smoothstep(.46,.78,wetWall*.67+.33*rain);
+                        float fine=lerp(rain,runs,fade);
+                        float marks=vertical*(1-window*.65);
+                        alloy*=1-marks*(.23*runoff+.124*(1-rain)+.22*(1-fine));
+                        alloy+=marks*.041*smoothstep(.7,.95,rain)*float3(.86,.662,.487);
+                        alloy*=1-.32*saturate(-n.y);
+                        float ledge=saturate(n.y)*(.046+.043*wet);
+                        alloy+=ledge*float3(.73,.84,.856);
+                        if(_VistaPart==ARCADE)
+                        {
+                            float atBase=1-smoothstep(.12,1.02,road.y);
+                            float eave=exp2(-1.64*abs(road.y-2.77));
+                            float shadow=1-smoothstep(2.61,3.11,road.y);
+                            float courtyard=road.x<0 ? .66:.79;
+                            float mouth=1-smoothstep(7.07,8.91,ax);
+                            alloy*=lerp(.9,courtyard,shadow)*(1-.48*atBase)*(1-.45*eave);
+                            alloy*=1-.123*mouth;
+                        }
+                        else
+                        {
+                            float pitch=_VistaPart==EXCHANGE?3.71:3.23;
+                            float drop=frac((road.y-.67)/pitch);
+                            float shade=exp2(-8*(1-drop));
+                            float fluting=exp2(-12*abs(frac(uv.x*.755)-.5));
+                            float lift=smoothstep(-5,30,i.ws.y);
+                            alloy*=lerp(.78,1.02,lift)*(1-.24*shade*vertical);
+                            alloy+=.013*fluting*vertical*(1-runoff);
+                        }
+                    }
+                    if(_VistaPart==CROWD)
+                    {
+                        // A single cool line catches the turned shoulders. The back of the
+                        // coat stays dark even where the axial sky is almost white.
+                        float rise=smoothstep(.12,1.98,road.y);
+                        float rim=pow(1-facing,2.7)*saturate(.26+n.z*.5+n.y*.61);
+                        alloy=alloy*lerp(.464,.94,rise)+rim*float3(.149,.178,.184);
+                        alloy*=.93+.108*wet;
+                    }
+                    if(_VistaPart==GROVE)
+                    {
+                        float root=smoothstep(.21,1.37,road.y);
+                        alloy*=lerp(.47,.83,root)*(.84+.23*wet);
+                        alloy+=.036*grazing*float3(.68,.72,.41)*smoothstep(.31,.69,stain);
+                    }
+                    if(_VistaPart==PIER)
+                    {
+                        float rain=smoothstep(.42,.81,wetWall);
+                        alloy*=.92-.203*rain*vertical-.24*saturate(-n.y);
+                        alloy+=saturate(n.y)*.039;
+                    }
+                    if (_VistaPart==PAVEMENT && road.z>=0 && n.y>.97 && road.y>=-.01 && road.y<.116)
+                    {
+                        // The wet asphalt is continuous with V7 across the gameplay seam.
+                        // Disjoint pools catch the real ring, bollards and reflected sky.
+                        float2 p=road.xz;
+                        float2 coord=p*float2(.5,.306);
+                        float2 d=abs(frac(coord+.5)-.5);
+                        float px=clamp(fwidth(coord.x)+.16*fwidth(coord.y),.002,.068);
+                        float jointLine=1-smoothstep(.001,.008+px,min(d.x,d.y));
+                        float flow=noise(p*float2(.78,.493));
+                        float grit=noise(p*float2(9.9,7.37))-.5;
+                        float ripples=noise(p*float2(3.46,15.58))-.5;
+                        float pool=smoothstep(.442,.649,.48*flow+.26*wet+.26*stain+.126*grit+.088*ripples);
+                        float center=exp2(-.47*road.x*road.x);
+                        float3 rock=lerp(float3(.103,.128,.148),float3(.225,.257,.259),wet);
+                        rock*=.83+.26*flow+.191*grit;
+                        rock*=1-pool*.31;
+                        float3 ray=float3(-v.x,abs(v.y),-v.z);
+                        float3 hub=normalize(_RingOrigin.xyz-i.ws);
+                        float2 error=ray.xy-hub.xy+float2(.049*ripples+.018*grit,.085*ripples);
+                        float2 offset=error*float2(19,5);
+                        float shimmer=exp2(-dot(offset,offset))*saturate(ray.z*3);
+                        float rim=exp2(-72*abs(dot(error,error)-.044))*saturate(ray.z*4);
+                        float3 sky=float3(.447,.545,.584)*(.56+.36*center+.29*ripples);
+                        float3 refl=sky*(.084+.412*grazing)+shimmer*float3(.57,.446,.26)+rim*float3(.094,.132,.14);
+                        float post=abs(frac((p.y-2.33)/7.34+.5)-.5)*7.34;
+                        float2 nearLamp=float2((ax-3.12+.12*ripples)*4.7,post*.94);
+                        refl+=exp2(-dot(nearLamp,nearLamp))*float3(.674,.42,.145);
+                        alloy=rock+refl*(.078+.91*pool)*(.82+.34*ripples);
+                        float verge=smoothstep(2.3,3.84,ax);
+                        float bed=1-smoothstep(.82,1.96,abs(ax-4.18));
+                        alloy*=(1-.49*jointLine*.018/(.018+px))*(1-.28*verge-.19*bed);
+                    }
                 }
                 float3 rgb = lerp(alloy,i.paint.rgb*(.85+.42*lamp),lamp);
                 // Reduced skylight at street level; keep lamps and V1 fog independent.
@@ -161,6 +260,20 @@ Shader "Signa/VistaV2"
                 #endif
                 float3 preFog = rgb;
                 UNITY_APPLY_FOG(i.fogCoord,rgb);
+                if (_RingBasis.w>.5)
+                {
+                    // A thin fog bank belongs to the street. Leave the first complete
+                    // stride and the occupied deck untouched from every camera.
+                    float street=smoothstep(3.55,24.5,road.z)*(1-smoothstep(45,76,road.z));
+                    float bank=sin(road.x*.792+road.z*.303+_Time.y*.112)*.126;
+                    float ground=exp2(-1.22*abs(road.y-.309+bank));
+                    float family=(1-smoothstep(6,13,ax))*smoothstep(-.68,-.07,road.y);
+                    float cold=street*ground*family*(1-.56*smoothstep(3.1,7.6,_WorldSpaceCameraPos.y));
+                    rgb=lerp(rgb,float3(.672,.755,.771),.438*cold);
+                    float abyss=smoothstep(1.13,19.7,-road.y)*smoothstep(4,27,dist);
+                    float drift=.64+.23*stain+.117*sin(i.ws.z*.253+i.ws.x*.32+_Time.y*.066);
+                    rgb=lerp(rgb,float3(.544,.642,.707)+.079*drift,.76*abyss*drift);
+                }
                 // Limit the lens to the metal itself. Leave sky exposure to CityLight.
                 float3 delta = i.ws-_RingOrigin.xyz;
                 if (_RingBasis.w > .5)
@@ -185,8 +298,8 @@ Shader "Signa/VistaV2"
                 // avenue and the distant ring. The final grading is unchanged from z=19.
                 if (_RingBasis.w > .5 && _Unveil < 19)
                 {
-                    float distanceWeight = smoothstep(7,25,length(_WorldSpaceCameraPos-i.ws));
-                    float reveal = lerp(smoothstep(7.8,18.5,_Unveil),smoothstep(14,19,_Unveil),
+                    float distanceWeight = smoothstep(5.7,17.4,dist);
+                    float reveal = lerp(smoothstep(11.4,18.7,_Unveil),smoothstep(14.1,19,_Unveil),
                                         smoothstep(6,44,road.z));
                     float3 air = lerp(float3(.754,.828,.852),float3(.515,.627,.697),smoothstep(.03,.71,-v.y));
                     rgb = lerp(rgb,air,(1-reveal)*distanceWeight);

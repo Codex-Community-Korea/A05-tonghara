@@ -144,6 +144,7 @@ namespace Signa.Visual
                 } else node.SetPositionAndRotation(p,q);
             }
             paint.SetFloat("_Clock",Time.time);
+            paint.SetFloat("_SashTravel",art.parts["Moving sash"].pivot.X);
             // The warm change is visual only. G2 continues to own broadcast and dismissal.
             float receive=shot==Shot.Opening && (!route || route.RadioVisible)
                 ? 1f : 0f;

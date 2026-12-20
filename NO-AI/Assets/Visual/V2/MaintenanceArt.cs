@@ -35,7 +35,11 @@ namespace Signa.Visual
             forestLayout = forest != null;
             if (forestLayout && TryGetComponent(out CityVista vista))
                 vista.BindForest(forest,shader);
-            metal = new Material(shader) { name = "Service | cast metal" };
+            // This material is private to the V4 meshes. CityVista and the two
+            // interactive landing floors retain their existing materials.
+            var weather = Resources.Load<Shader>("SignaMarketV4");
+            metal = new Material(weather && weather.isSupported ? weather : shader)
+                { name = "Service | wet steel and enamel" };
             if (forestLayout) DressMarket(forest);
             foreach (Transform obj in service)
             {
@@ -163,6 +167,8 @@ namespace Signa.Visual
 
     internal sealed partial class VistaGeometry
     {
+        // Vertex alpha 2..4 identifies a finish on opaque surfaces. Keep lamp codes intact.
+        const int WetSteel=0x02000000, ShopLacquer=0x03000000, Scuffed=0x04000000;
         const int ServiceGreen=unchecked((int)0xff55ecc3), Enamel=0x496262, Oxide=0x97603b;
         internal bool Service(string id,V size,bool active)
         {
@@ -366,14 +372,15 @@ namespace Signa.Visual
             float span=Math.Max(w,d),run=Math.Min(w,d);
             V a=across?X:Z,b=across?Z:X;
             Box(-Y*.025f,w-.012f,h-.05f,d-.012f,Joint);
-            Box(Y*(h*.5f-.032f),w-.016f,.062f,d-.016f,0x808581);
+            Box(Y*(h*.5f-.032f),w-.016f,.062f,d-.016f,WetSteel|0x566068);
             for(int j=-1;j<=1;j++)
                 Panel(Y*(h*.5f)+b*(j*.049f),b,span-.09f,.004f,.013f,Iron);
             for(int s=-1;s<=1;s+=2)
             {
                 Panel(Y*(h*.5f)+b*(s*(run*.5f-.038f)),b,span-.018f,.005f,.034f,0xb0834c);
                 Panel(a*(s*(span*.5f-.094f))-Y*.191f,b,.099f,.165f,run,Iron);
-                Panel(a*(s*(span*.5f-.075f))+Y*(h*.5f+.003f),b,.087f,.005f,run-.113f,BeaconCore);
+                Panel(a*(s*(span*.5f-.075f))+Y*(h*.5f+.003f),b,.087f,.005f,run-.113f,Scuffed|0xd9a341);
+                Panel(a*(s*(span*.5f-.075f))+Y*(h*.5f-.025f)-b*(run*.5f-.005f),b,.087f,.028f,.016f,unchecked((int)0xb5e9a246));
             }
         }
 
@@ -385,9 +392,10 @@ namespace Signa.Visual
             for(int i=0;i<nx;i++) for(int j=0;j<nz;j++)
             {
                 V q=new V((i+.5f)*dx-w*.5f,h*.5f-.043f,(j+.5f)*dz-d*.5f);
-                Box(q,dx-.016f,.086f,dz-.016f,(i*3+j)%3==0?0x828782:0x737e7e);
+                Box(q,dx-.016f,.086f,dz-.016f,WetSteel|((i*3+j)%3==0?0x606c71:0x566269));
                 for(int s=-1;s<=1;s+=2)
                 {
+                    Box(q+X*(s*(dx*.5f-.013f))+Y*.043f,.008f,.003f,dz-.043f,0x747c7a);
                     V plate=q+new V(s*(dx*.5f-.104f),.044f,dz*.5f-.085f);
                     Box(plate,.103f,.003f,.04f,Iron);
                     Box(plate+Y*.002f,.073f,.003f,.012f,Tar);
@@ -409,7 +417,8 @@ namespace Signa.Visual
             int count=(int)Math.Ceiling(span/.72f);
             Box(V.zero,w-.023f,h-.044f,d-.023f,Joint);
             for(int j=0;j<count;j++)
-                Panel(u*((j+.5f)*span/count-span*.5f),n,span/count-.026f,h-.11f,thick,gate?Iron:0x566767);
+                Panel(u*((j+.5f)*span/count-span*.5f),n,span/count-.026f,h-.11f,thick,
+                    ShopLacquer|(gate?Iron:0x434f52));
             for(int s=-1;s<=1;s+=2)
             {
                 Panel(Y*(s*(h*.5f-.042f)),n,span,.084f,thick+.01f,Zinc);

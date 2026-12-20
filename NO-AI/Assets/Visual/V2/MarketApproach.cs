@@ -6,29 +6,7 @@ namespace Signa.Visual
     internal sealed partial class VistaGeometry
     {
         // Two turn decisions. Keep a quiet road between them, with no live objective marker.
-        const int BrassPaint=0x32dfac34, RubbedPaint=0xab8541, RoadAsh=0x555a55;
-
-        internal void WornCrossing(V p,V size,bool zebra)
-        {
-            // Keep the original footprint, removing the tall white sides of the blockout.
-            V along=zebra?Z:X, across=zebra?X:Z;
-            float width=zebra?size.x:size.z,span=zebra?size.z:size.x;
-            int count=zebra?7:3;
-            int seed=(int)((p.x+12)*19);
-            V origin=new V(p.x,.006f,p.z);
-            for(int j=0;j<count;j++)
-            {
-                float phase=(j+.5f)/count-.5f;
-                float wear=((seed+5*j)%11)*.009f;
-                V q=origin+along*(phase*span)+across*(width*(wear-.045f)*.65f);
-                float length=span/count-.001f-((seed+j)%7==1?.016f:0);
-                int tint=zebra?((j+seed)%5==0?0x82847c:0x8c8d83):0x777b74;
-                MarketBeam(q-along*(length*.5f),q+along*(length*.5f),across,width*(.96f-wear),.004f,tint);
-                if(!zebra || (seed+j)%3!=0)continue;
-                V chip=q+across*(width*((seed+j)%2==0?.442f:-.442f))+Y*.003f;
-                Box(chip,.021f+wear,.003f,.016f+wear*.55f,RoadAsh);
-            }
-        }
+        const int BrassPaint=0x04cc9936, RubbedPaint=0x04987b4e, RoadAsh=0x555a55;
 
         void BentMark(V tip,float run,float spread,float width)
         {

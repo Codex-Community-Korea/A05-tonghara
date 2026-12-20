@@ -7,14 +7,15 @@ namespace Signa.Visual
     {
         static readonly int Unveil = Shader.PropertyToID("_Unveil");
         DroneCrossing crossing;
-        Material surface, haze;
+        Material surface, haze, contact;
         float origin, previous = -1;
 
-        internal void Bind(Material matter, Material air, float seamZ)
+        internal void Bind(Material matter, Material air, Material sole, float seamZ)
         {
             crossing = GetComponentInParent<DroneCrossing>();
             surface = matter;
             haze = air;
+            contact = sole;
             origin = seamZ - 29.42f;
             LateUpdate();
         }
@@ -26,6 +27,7 @@ namespace Signa.Visual
             previous = z;
             if (surface) surface.SetFloat(Unveil, z);
             if (haze) haze.SetFloat(Unveil, z);
+            if (contact) contact.SetFloat(Unveil, z);
         }
     }
 }

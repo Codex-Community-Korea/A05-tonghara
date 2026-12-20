@@ -8,7 +8,7 @@
 
 ## 실행
 
-Unity Hub에서 이 저장소의 `NO-AI` 폴더를 Unity **6000.7.1f1**로 연다. `Assets/Scenes/Main.unity`를 열고 **Play**를 누른다. 카메라는 재생할 때 생성된다. R10 숲·시장과 그네 비행 통합본은 Unity에서 확인한다. 기존 Windows 공개 실행 파일은 `SIGNA-Forest-R2.exe`이며 첫 화면에 **FOREST R2/R5 0.8**이 표시된다.
+Unity Hub에서 이 저장소의 `NO-AI` 폴더를 Unity **6000.7.1f1**로 연다. `Assets/Scenes/Main.unity`를 열고 **Play**를 누른다. 카메라는 재생할 때 생성된다. R11 숲·시장과 그네 비행 통합본은 Unity에서 확인한다. 기존 Windows 공개 실행 파일은 `SIGNA-Forest-R2.exe`이며 첫 화면에 **FOREST R2/R5 0.8**이 표시된다.
 
 - **마우스**로 시점을 돌린다. 에디터에서는 Game 창을 먼저 클릭한다. **Esc**로 커서를 풀고 다시 클릭하면 시점 조작을 재개한다.
 - **WASD** 이동 · **Shift** 달리기 · **Space** 점프 · **E** 연결 또는 레버 조작 · **F** 조사 및 송신 · **T** 무전 다시 듣기 · **R** 경유지부터 재시도 · **H** 조작 안내
@@ -32,6 +32,6 @@ Unity 에디터를 닫고 저장소 루트에서 실행한다. 아래 `Unity`는
 Unity -batchmode -nographics -projectPath "./NO-AI" -executeMethod G2Smoke.RunPublic -logFile -
 ```
 
-R10까지 OpenAI Codex로 숲과 시장 동선에 오두막, 도시 원경과 조명, 옥상 설비, 캐릭터를 연결했다. 첫 연결과 공중 환승에서 양쪽 허리의 훅이 드론으로 발사돼 약 0.12초 뒤 체결된다. 무전은 Windows의 Microsoft Heami Desktop으로 로컬 합성했다. 도시 소품과 재질은 [Poly Haven CC0 출처 목록](NO-AI/Assets/Visual/UrbanCC0/Source/SOURCES.md)에 정리했다.
+R11까지 OpenAI Codex로 숲과 시장 동선에 오두막, 도시 원경과 조명, 옥상 설비, 캐릭터를 연결했다. 첫 연결과 공중 환승에서 양쪽 허리의 훅이 드론으로 발사돼 약 0.12초 뒤 체결된다. ChatGPT로 만든 목표 이미지는 미술 검토에만 썼고 Unity가 실제 장면을 렌더링한다. 무전은 Windows의 Microsoft Heami Desktop으로 로컬 합성했다. 도시 소품과 재질은 [Poly Haven CC0 출처 목록](NO-AI/Assets/Visual/UrbanCC0/Source/SOURCES.md)에 정리했다.
 
 카메라와 비주얼 통합에는 OpenAI Codex를 사용했다. 팀의 기존 Unity 프로젝트를 바탕으로 3인칭 시점, 공중 전환 구도와 연결선 추적을 구현하고 검증했다. 외부 카메라 패키지는 추가하지 않았다. [카메라 변경 내역](CAMERA_HANDOFF.md)과 [무전 음원 제작 기록](CITY_DEMO.md)을 참고한다.

@@ -64,15 +64,15 @@ namespace Signa.Visual
                 Box(winch+Y*.47f,1.76f,.09f,1.81f,Zinc);
                 Bundle(lug,winch);
             }
-            Flush("North | gate foundations",emit);
+            Flush("North | gate foundations",emit,Part.Pier);
 
             // Their overlap is deliberately asymmetric when looking past the moving drone.
             Exchange(datum+new V(30.6f,39.2f,-25),10.4f,11.7f,0);
             Exchange(datum+new V(41.6f,23.6f,-13.1f),10.8f,15.2f,1);
-            Flush("North | exchange towers",emit);
+            Flush("North | exchange towers",emit,Part.Exchange);
             Exchange(datum+new V(26.73f,29.3f,1.5f),9.1f,11.6f,2);
             Exchange(datum+new V(-25.9f,28.3f,11.62f),10.6f,13.1f,3);
-            Flush("North | threshold towers",emit);
+            Flush("North | threshold towers",emit,Part.Exchange);
         }
 
         void Exchange(V roof,float width,float depth,int form)
@@ -153,7 +153,7 @@ namespace Signa.Visual
                         bool patched=(i+k*3+form)%9==2;
                         Panel(pane+n*.037f,n,pitch*.752f,2.79f,.13f,Ink);
                         Panel(pane+n*.114f+Y*.051f,n,pitch*(panelled?.54f:.67f),patched?1.34f:2.52f,.056f,
-                            lit?Frosted:(k+i)%4==0?0x435a62:Glazing);
+                            lit?Frosted:(k+i)%4==0?0x293d47:Glazing);
                         if(patched)
                             Panel(pane+n*.205f-Y*.995f,n,pitch*.72f,.69f,.24f,Iron);
                         if(panelled)

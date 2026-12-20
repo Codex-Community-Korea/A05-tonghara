@@ -13,6 +13,7 @@ namespace Signa.Visual
         internal static V ForestArc(V p) => focus + (p-focus)*RingScale;
 
         internal readonly List<Vector4> walkCycle = new List<Vector4>();
+        internal readonly List<Vector4> tracks=new List<Vector4>(64);
         const int Amber=unchecked((int)0xffffd896);
         const int Bark=0x30383a, Asphalt=0x36454c;
 
@@ -57,6 +58,27 @@ namespace Signa.Visual
             }
         }
 
+        void ServiceSpan(V start,V end,int span,int side)
+        {
+            for(int line=0;line<3;line++)
+            {
+                V a=start+X*(line*.15f),b=end+X*(line*.15f);
+                V previous=a;
+                float sag=1.41f+.524f*line+.19f*((span+side+line+2)%3);
+                float thick=line==0?.034f:line==1?.023f:.016f;
+                for(int j=1;j<=21;j++)
+                {
+                    float t=j/21f;
+                    float drop=4*t*(1-t);
+                    V next=V.Lerp(a,b,t)-Y*(drop*sag)+X*(drop*side*(line*.081f+.036f));
+                    Spar(previous,next,thick,thick,WireBlack,4);
+                    if(line==0 && (j==3 || j==17))
+                        Spar(V.Lerp(previous,next,.42f),V.Lerp(previous,next,.71f),.062f,.062f,Iron,5);
+                    previous=next;
+                }
+            }
+        }
+
         // Each side has its own feeder. Keep the aperture and the lens clear of wires.
         void StreetWires(V seam)
         {
@@ -77,7 +99,9 @@ namespace Signa.Visual
                         Box(contact-Y*.026f,.093f,.161f,.093f,Stone);
                         Box(contact+Y*.028f,.126f,.048f,.126f,Ink);
                     }
-                    if(i>0) Bundle(previous,end);
+                    Spar(end-Y*.59f,end-X*.241f-Y*.111f,.034f,.028f,Iron);
+                    Spar(end-Y*.59f,end+X*.467f-Y*.111f,.034f,.028f,Iron);
+                    if(i>0) ServiceSpan(previous,end,i,side);
                     previous=end;
                 }
             }
@@ -117,6 +141,7 @@ namespace Signa.Visual
         internal void Avenue(V seam,float width,float length,float boundary,Action<string,VistaGeometry> emit)
         {
             // The gameplay street and promenade meet the boulevard at a shared world-space edge.
+            tracks.Clear();
             Closure(new V(seam.x,seam.y,boundary),width);
             StreetWires(seam);
             AvenueGround(seam,width,length,emit);
@@ -129,6 +154,22 @@ namespace Signa.Visual
                     float station=3.9f+j*7.34f+R(-.45f,.45f);
                     V foot=seam+new V(s*R(3.95f,4.35f),.112f,station);
                     WinterTree(foot,R(4.45f,6.66f)*(j<=1?1:.79f));
+                    for(int k=0;k<5;k++)
+                    {
+                        float a=Turn*.2f*k+j*.747f;
+                        V ray=Ray(a),dir=X*ray.x+Z*ray.y;
+                        Spar(foot+Y*.31f,foot+dir*(.298f+.033f*k)+Y*.005f,.088f,.019f,0x33332b,5);
+                    }
+                    // Irregular fallen leaves cling to the downstream lip of each planter.
+                    for(int k=0;k<(j<5?23:7);k++)
+                    {
+                        float a=2.81f*k+.34f*j;
+                        V ray=Ray(a),dir=X*ray.x+Z*ray.y;
+                        V leaf=foot+new V((k%3==0?.54f:-.49f)*ray.x,.024f,ray.y*(.11f+.061f*k));
+                        V along=dir*(.038f+.005f*(k%6));
+                        V cross=V.Cross(Y,dir)*.028f;
+                        Face(leaf-along,leaf-cross,leaf+along+Y*.023f,leaf+cross,k%4==1?0x98713c:0x6b5b37);
+                    }
                     for(int k=0;k<42;k++)
                     {
                         V grass=foot+new V(R(-.41f,.41f)-s*.045f,.013f,R(-1.28f,1.28f));
@@ -136,16 +177,16 @@ namespace Signa.Visual
                         Spar(grass,end,.024f,.001f,k%3==0?0x766f51:0x4b5546,3);
                     }
                 }
-                Flush(s<0?"North | west grove":"North | east grove",emit);
+                Flush(s<0?"North | west grove":"North | east grove",emit,Part.Grove);
             }
             for(int s=-1;s<=1;s+=2)
                 for(int i=0;i<32;i++)
                 {
                     float phase=i==0 ? .31f+.082f*s : i*1.875f+R(-.18f,.4f);
                     float lane=(i%2==0 ? 2.29f:1.42f)+R(-.123f,.123f);
-                    Walker(seam+new V(s*lane,.012f,.28f+phase),phase,R(1.12f,1.254f));
+                    Walker(seam+new V(s*lane,.002f,.28f+phase),phase,R(1.12f,1.254f));
                 }
-            Flush("North | procession",emit);
+            Flush("North | procession",emit,Part.Crowd);
             walkCycle.Clear();
         }
 
@@ -181,7 +222,9 @@ namespace Signa.Visual
                 V knee=ankle+new V(0,.37f,.02f)*h;
                 Spar(ankle,knee+Y*.016f,.06f*h,.071f*h,Ink);
                 Spar(knee,hip+X*(s*.094f*h),.074f*h,.092f*h,Ink);
-                Box(ankle+Z*(.04f*h),.126f*h,.109f*h,.23f*h,Ink);
+                Box(ankle+Z*(.024f*h)+Y*(.011f*h),.119f*h,.101f*h,.209f*h,Ink);
+                Box(ankle+Z*(.049f*h)-Y*(.043f*h),.132f*h,.03f*h,.249f*h,0x111b20);
+                Box(ankle+Z*(.121f*h)-Y*(.012f*h),.119f*h,.057f*h,.096f*h,Ink);
                 TagWalk(phase,h,s,foot.y);
                 V hand=hip+X*(s*.244f*h)-Y*.066f;
                 V elbow=hand+new V(s*.009f,.28f,-.048f)*h;
@@ -190,10 +233,7 @@ namespace Signa.Visual
                 Spar(hand,hand-Y*(.082f*h),.054f*h,.038f*h,Ink);
                 TagWalk(phase,h,s*2,foot.y);
             }
-            // Low-profile pools of contact shade that travel with the feet.
-            Tube(foot-Y*.006f,foot-Y*.003f,X*1.14f,-Z,.26f*h,0x2b3940);
-            Tube(foot-Y*.002f,foot,X,-Z*.8f,.199f*h,0x1f2a32);
-            TagWalk(phase,h,3,foot.y);
+            tracks.Add(new Vector4(foot.x,foot.z,phase,h));
         }
 
         void TagWalk(float phase,float height,float bone,float ground)

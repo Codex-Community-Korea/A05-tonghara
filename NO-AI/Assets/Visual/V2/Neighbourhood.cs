@@ -95,6 +95,7 @@ namespace Signa.Visual
                         int pane=rng.Next(13)==0?Occupied:(rng.Next(3)==0?Petrol:Glass);
                         float paneWidth=variant==8 && k==2?.38f:((i+2*variant)%5==2?.55f:.69f);
                         bool closed=(i*5+variant*3+k)%13==4;
+                        if(pane!=Occupied && (i+2*k+variant)%5!=2)pane=Glazing;
                         Panel(q+n*.049f,n,pitch*paneWidth,closed?.61f:1.74f,.118f,closed?Joint:pane);
                         if((i+k*5+variant)%7==1)
                             Panel(q+n*.137f+Y*.227f,n,pitch*paneWidth,.075f,.087f,Zinc);
@@ -237,24 +238,24 @@ namespace Signa.Visual
         internal void Neighbourhood(Action<string,VistaGeometry> emit,bool forest)
         {
             DistantBlocks(forest);
-            Flush("Skyline",emit);
+            Flush("Skyline",emit,Part.Flats);
             Flats(new V(forest?-33.5f:-28,24,9),11,12,Plaster,0,true);
             Flats(new V(36,-2,8),11,12,Brick,1,false);
-            Flush("Courtyard apartments",emit);
+            Flush("Courtyard apartments",emit,Part.Flats);
             Flats(new V(forest?-34.75f:-32,3.7f,25),11,10,Brick,2,true);
             Flats(new V(40,7,31),10,9,Plaster,3,true);
-            Flush("Tenements",emit);
+            Flush("Tenements",emit,Part.Flats);
             Flats(new V(-34,31,42),16,13,Slate,5,false);
             Flats(new V(-18,-15,49),10.8f,11,Patina,4,true);
-            Flush("Low roofs",emit);
+            Flush("Low roofs",emit,Part.Flats);
             Flats(new V(-37,13,64),12,14,Plaster,6,false);
             Flats(new V(37,-3,50),12,13,Brick,7,true);
-            Flush("Market row",emit);
+            Flush("Market row",emit,Part.Flats);
             Flats(new V(forest?57.4f:54,38,59),13,14,Zinc,8,false);
             Flats(new V(-55,29,60),12,16,Brick,9,false);
-            Flush("North ridge",emit);
+            Flush("North ridge",emit,Part.Flats);
             Flanks();
-            Flush("Outer blocks",emit);
+            Flush("Outer blocks",emit,Part.Flats);
             // Tall, uninterrupted lift cores set a larger scale than domestic windows.
             Core(new V(-24,14,31),10,12,3);
             Core(new V(-42,48,55),12,15,1);
@@ -262,7 +263,7 @@ namespace Signa.Visual
             Core(new V(48,23,43),14,12,0);
             Core(new V(44,46,72),12,17,1);
             Core(new V(30,6,63),10,12,3);
-            Flush("Elevator banks",emit);
+            Flush("Elevator banks",emit,Part.Flats);
             if(!forest)
             {
                 Bundle(new V(-17.2f,5,16),new V(-24,11,27));

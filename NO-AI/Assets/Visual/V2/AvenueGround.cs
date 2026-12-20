@@ -7,7 +7,7 @@ namespace Signa.Visual
     {
         // All distances are relative to the north street's actual far edge.
         // The east escarpment ends before the first launch and leaves the valley open.
-        const float Run=130, EastBank=11.38f, WestBank=18.25f;
+        const float Run=130, EastBank=7.21f, WestBank=18.25f, Apron=4.17f;
         const int Shale=0x444f51, Granite=0x616e6e, Pitch=0x253037, Paving=0x566262;
 
         void Land(V datum,float west,float east,float near,float far,float top,float foot,int color)
@@ -21,16 +21,18 @@ namespace Signa.Visual
             float half=width*.5f;
             // Contiguous town, including the soil under the market and western apartment court.
             // The only playable surface is the original route on the near side of the posts.
-            Land(seam,-WestBank,EastBank,-approach-6.05f,0,-.35f,-46,Shale);
+            Land(seam,-WestBank,EastBank+Apron,-approach-6.05f,0,-.35f,-46,Shale);
             Land(seam,-WestBank,-8.1f,-approach-6.05f,0,-.07f,-.38f,Paving);
             Land(seam,-WestBank,EastBank,0,Run,-.117f,-46,Shale);
             Land(seam,-half,half,0,Run,0,-.133f,Asphalt);
             Land(seam,-WestBank,-half,0,Run,-.004f,-.14f,Asphalt);
             Land(seam,half,EastBank,0,Run,-.004f,-.14f,Asphalt);
             // The lower bank is a maintenance lane. The viaducts below enter its abutments.
-            Land(seam,EastBank,EastBank+2.31f,5.1f,Run,-4.99f,-46,Joint);
-            Land(seam,EastBank,EastBank+2.32f,5.1f,Run,-4.83f,-5.01f,Iron);
-
+            // The top of the promenade continues past the corner. Beyond it, the shops
+            // face the lower service deck. Nothing stands on the two upper walking lanes.
+            Land(seam,EastBank,EastBank+Apron,0,5.1f,-.004f,-46,Shale);
+            Land(seam,EastBank,EastBank+Apron,5.1f,Run,-4.83f,-5.17f,Iron);
+            Land(seam,EastBank,EastBank+Apron+.018f,5.1f,Run,-5.17f,-5.34f,Joint);
             for(int side=-1;side<=1;side+=2)
             {
                 // At each side lane the sidewalk stops at a dropped kerb. No trees across a lane.
@@ -70,11 +72,11 @@ namespace Signa.Visual
                 }
             }
             for(int j=0;j<38;j++)
-                Box(seam+Z*(j*3.27f+2.34f)+Y*.002f,width-.26f,.003f,.018f,Joint);
+                Box(seam+Z*(j*3.27f+2.34f)+Y*.00075f,width-.26f,.0013f,.018f,Joint);
             // Preserve V1's diagnostic object name for the same street group.
-            Flush("North | deck and trestles",emit);
+            Flush("North | deck and trestles",emit,Part.Pavement);
             Embankment(seam);
-            Flush("North | service cut and abutments",emit);
+            Flush("North | service cut and abutments",emit,Part.Pier);
         }
 
         void Footway(V seam,int side,float half,float a,float b,int bay)
@@ -112,8 +114,12 @@ namespace Signa.Visual
             Box(mid+new V(.03f,.064f,0),.31f,.14f,run,Granite);
             Box(mid+Y*.755f,.062f,.074f,run,Iron);
             Box(mid+Y*.389f,.043f,.035f,run,Joint);
-            Box(mid+new V(2.31f,-4.86f,0),.26f,.31f,run,Zinc);
-            Box(mid+new V(2.35f,-5.28f,0),.22f,.48f,run,Iron);
+            Box(mid+new V(Apron,-4.86f,0),.24f,.28f,run,Zinc);
+            Box(mid+new V(Apron,-4.04f,0),.058f,.067f,run,Iron);
+            Box(mid+new V(Apron,-4.51f,0),.045f,.039f,run,Joint);
+            Box(mid+new V(Apron-.26f,-5.49f,0),.51f,.56f,run,Shale);
+            // A continuous supporting beam and cap keep the deep view between piers open.
+            Box(mid+new V(Apron,-5.28f,0),.22f,.48f,run,Iron);
             for(int j=0;j<2;j++)
             {
                 V u=basePoint+new V(.35f,-.99f-j*.37f,5.21f);
@@ -124,12 +130,26 @@ namespace Signa.Visual
                 V p=basePoint+Z*(5.3f+k*3.04f);
                 Box(p+Y*.41f,.071f,.765f,.082f,Joint);
                 Box(p+new V(.26f,-1.048f,0),.58f,.88f,.09f,Iron);
+                Box(p+new V(Apron,-4.44f,0),.066f,.814f,.062f,Joint);
                 if(k%2==0)
                 {
                     Box(p+new V(.063f,-2.65f,0),.22f,4.69f,.51f,Iron);
                     Box(p+new V(.225f,-.575f,0),.52f,.34f,.74f,Granite);
-                    Box(p+new V(2.35f,-19,0),.47f,27,.45f,Joint);
-                    Box(p+new V(2.22f,-6.7f,0),.86f,2.12f,.69f,Iron);
+                    // Each pair of concrete haunches takes the lower deck down into the mist.
+                    V cap=p+new V(Apron-.38f,-5.87f,0);
+                    Box(cap-Y*18.93f,.87f,37.96f,1.03f,Joint);
+                    Box(cap+X*.326f-Y*14,.301f,28,.64f,Shale);
+                    Box(cap,1.22f,.65f,2.45f,Iron);
+                    Box(cap+Y*.226f,1.41f,.244f,3.13f,Granite);
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        V a=cap-X*.486f-Y*.19f+Z*(side*.25f);
+                        V c=a+Z*(side*1.1f);
+                        V tip=a-Y*1.53f;
+                        if(side<0) Slab(a,c,tip-Z*.11f,tip,X*.976f,Shale);
+                        else Slab(c,a,tip,tip+Z*.11f,X*.976f,Shale);
+                    }
+                    Box(cap-Y*.12f-X*1.43f,3.94f,.94f,.71f,Joint);
                 }
                 else
                 {
@@ -154,7 +174,7 @@ namespace Signa.Visual
             foreach(float z in new[]{43f,66f,79f,98f})
             {
                 float y=z==43?-3.85f:z==66?-9.6f:z==79?-23.5f:-14.8f;
-                V joint=new V(basePoint.x+2.26f,y,z);
+                V joint=new V(basePoint.x+Apron-.11f,y,z);
                 Box(joint,.81f,2.69f,4.19f,Iron);
                 Box(joint+Y*.83f,.95f,.21f,4.48f,Granite);
                 for(int s=-1;s<=1;s+=2)

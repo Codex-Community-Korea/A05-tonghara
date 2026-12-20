@@ -12,10 +12,16 @@ namespace Signa.Visual
             // The narrow, unglazed leaf runs west on the other side of the header.
             // Keep both panels and the flower box outside the walking corridor on approach.
             AtShelter("West pocket door");
-            Box(-1.019f,1.237f,2.875f,1.228f,2.392f,.053f,0x211f1b|Cedar);
+            Box(-1.019f,.288f,2.875f,1.228f,.494f,.053f,0x211f1b|Cedar);
+            Box(-1.019f,2.284f,2.875f,1.228f,.298f,.053f,0x211f1b|Cedar);
             for(int j=0;j<7;j++){
                 float x=-1.548f+j*.176f;
                 uint stain=Shade(j==5?0x5e472eu:0x413a2eu,R(.69f,1.16f))|OakPlank;
+                if(j>0 && j<6){
+                    Timber(new(x,.295f,2.822f),Y*.488f,X*.172f,Z*.065f,stain);
+                    Box(x,2.277f,2.822f,.172f,.313f,.065f,stain);
+                    continue;
+                }
                 Timber(new(x,1.242f,2.822f),Y*2.382f+X*R(-.009f,.009f),X*.172f,Z*.065f,stain);
                 if(j%2==1)Knot(new(x+.009f,R(.88f,1.77f),2.787f),.026f);
                 for(int i=0;i<4;i++){
@@ -25,6 +31,11 @@ namespace Signa.Visual
                     Face(a,a+X*.004f,tip,tip,0x7f6844|OakPlank,0x635641|OakPlank);
                 }
             }
+            // A single deep reveal keeps the left jamb readable against the woods.
+            Timber(new(-1.006f,.547f,2.82f),X*1.064f,Y*.077f,Z*.179f,0x6a4c31|Cedar);
+            Box(-1.006f,.585f,2.81f,1.053f,.007f,.173f,0xbb935e|Honey);
+            Timber(new(-.614f,1.331f,2.81f),Y*1.682f,X*.108f,Z*.13f,0x4a3626|OakPlank);
+            Box(-.669f,1.35f,2.81f,.009f,1.571f,.115f,0x815e3b|Cedar);
             foreach(float y in new[]{.243f,2.204f}){
                 Timber(new(-1.002f,y,2.757f),X*1.199f+Y*.022f,Y*.128f,Z*.066f,0x443627|Cedar);
                 foreach(float x in new[]{-1.45f,-1.084f,-.589f})
@@ -40,10 +51,39 @@ namespace Signa.Visual
                 Disc(new(-.629f,y,2.741f),.006f,.006f,0x99784e|Cedar,7);
             }
             Rod(new(-.604f,.961f,2.691f),new(-.604f,1.234f,2.691f),.017f,0x5a4736|Cedar,8);
+            // This trellis stands beside the hazel, in a separate stationary
+            // mesh. Neither stems nor the planter can travel with the west leaf.
+            AtShelter("West trellis");
+            b.pivot+=new V(-1.017f,0,1.218f);
+            foreach(float x in new[]{-1.415f,-1.098f})
+                Box(x,1.082f,2.942f,.045f,2.164f,.046f,0x50422d|Cedar);
+            Box(-1.277f,2.155f,2.917f,.459f,.053f,.059f,0x574433|Cedar);
+            Box(-1.255f,.555f,2.882f,.36f,.04f,.175f,0x4d3926|Cedar);
+            for(int j=0;j<5;j++){
+                V a=new(-1.463f+j*.078f,2.161f,2.899f);
+                int segments=8-j;
+                for(int k=0;k<segments;k++){
+                    float phase=k*1.74f+.914f*j;
+                    V tip=a+new V(.032f+.047f*Sin(phase),-.068f+.031f*Cos(phase),.006f);
+                    Rod(a,tip,.0048f,0x4f5632|Bough,4,.91f);
+                    V mid=V.Lerp(a,tip,.76f);
+                    V leaf=new V((k%2==0?.119f:-.105f)*(.83f+.17f*Cos(phase)),-.098f+.039f*Sin(phase),.04f);
+                    FoldedLeaf(mid,leaf,.042f,Shade(0x7a862e,.86f+.22f*Sin(phase)));
+                    a=tip;
+                }
+            }
+            Box(-1.255f,.582f,2.88f,.351f,.068f,.103f,0x463528|Cedar);
+            Box(-1.255f,.616f,2.88f,.336f,.01f,.091f,0x32261b|Cedar);
+            for(int j=0;j<24;j++){
+                V root=new(-1.414f+.012f*j,.618f,2.868f);
+                float a=j*2.4f;
+                V end=new(.11f*Cos(a)+.086f,0,.03f*Sin(a));
+                Ribbon(root,end,.126f+.117f*(1+Cos(a)),.014f,.48f*Sin(a),0x869437|BladeTip);
+            }
             // The exterior ledge meets the log face, covering the thin line of daylight at the joint.
             AtShelter("Cedar reveals");
             Timber(new(2.529f,.367f,3.529f),X*1.995f,Y*.742f,Z*.054f,0x4a3626|Cedar);
-            Timber(new(1.576f,.948f,2.975f),Y*1.899f,X*.099f,Z*.063f,0x63482e|Cedar);
+            Timber(new(1.576f,.384f,2.975f),Y*.77f,X*.099f,Z*.063f,0x63482e|Cedar);
             WornEdge(2.144f,2.932f,.06f);
             WornEdge(3.061f,2.932f,.119f);
             WornEdge(-1.654f,3.417f,.151f);

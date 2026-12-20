@@ -38,7 +38,10 @@ Shader "Signa/HighAirV7"
                 float up = smoothstep(.08,.65,d.y);
                 float3 air = lerp(_Horizon.rgb,float3(.56,.68,.75),up);
                 air += float3(.128,.116,.083)*lens + float3(.035,.045,.042)*ground;
-                float coefficient = (.89+.90*ground+.45*canyon)*(1-.38*up);
+                // Cool the lower air, keeping the opening above the procession warm.
+                air += float3(-.058,-.019,.008)*canyon;
+                air -= float3(.035,.027,.018)*(1-lens)*(1-up)*(1-canyon);
+                float coefficient = (.89+1.03*ground+.54*canyon)*(1-.38*up);
                 coefficient *= 1-.23*lens*smoothstep(.04,.18,d.y);
                 float tau = _Density*layer.y*coefficient*min(1.24,length(ray));
                 o.pos = mul(UNITY_MATRIX_P,float4(eye*distanceEye,1));

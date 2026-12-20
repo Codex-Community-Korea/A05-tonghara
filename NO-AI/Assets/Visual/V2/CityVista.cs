@@ -25,6 +25,7 @@ namespace Signa.Visual
             surface.SetVector("_RingOrigin",transform.TransformPoint(VistaGeometry.focus));
             district = new GameObject("City | V2");
             district.transform.SetParent(transform, false);
+            surface.SetFloat("_Unveil",19);
             var geometry = new VistaGeometry();
             geometry.Build(Install);
             BindRoofs(geometry);
@@ -105,6 +106,12 @@ namespace Signa.Visual
             part.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = part.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = surface;
+            if (data.part!=VistaGeometry.Part.Other)
+            {
+                var block=new MaterialPropertyBlock();
+                block.SetFloat("_VistaPart",(float)data.part);
+                renderer.SetPropertyBlock(block);
+            }
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
         }
@@ -117,6 +124,7 @@ namespace Signa.Visual
             foreach (Mesh mesh in meshes) if (mesh) Destroy(mesh);
             if (surface) Destroy(surface);
             if (haze) Destroy(haze);
+            if (contact) Destroy(contact);
         }
     }
 
@@ -162,15 +170,20 @@ namespace Signa.Visual
         internal void Build(Action<string,VistaGeometry> emit, bool forest=false)
         {
             Gate(forest);
-            Flush("01 | Far ring",emit);
+            Flush("01 | Far ring",emit,Part.Gate);
             Valley(forest);
-            Flush("Viaducts",emit);
+            Flush("Viaducts",emit,Part.Pier);
             Neighbourhood(emit,forest);
         }
 
-        void Flush(string name,Action<string,VistaGeometry> emit)
+        // Material regions share one shader. All properties are scoped to the individual renderer.
+        internal enum Part { Other, Arcade, Pavement, Exchange, Flats, Crowd, Pier, Grove, Gate }
+        internal Part part;
+        void Flush(string name,Action<string,VistaGeometry> emit,Part region=Part.Other)
         {
+            part=region;
             emit(name,this);
+            part=Part.Other;
             points.Clear(); paint.Clear(); index.Clear();
         }
     }

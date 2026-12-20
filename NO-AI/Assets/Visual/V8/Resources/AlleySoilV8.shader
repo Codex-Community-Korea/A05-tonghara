@@ -36,6 +36,18 @@ Shader "Signa/V8/AlleySoil" {
      return lerp(lerp(hash2(i),hash2(i+float2(1,0)),f.x),
        lerp(hash2(i+float2(0,1)),hash2(i+1),f.x),f.y);
    }
+   // Project the same moving canopy across loam and rock. The broad limb
+   // shadows stay in place while only their fine fringe shifts in the wind.
+   float fleck(float2 uv){
+     float2 sway=float2(.048,.021)*sin(_Time.y*1.56+uv.x*.92+uv.y*.56);
+     float2 a=uv+sway;
+     float broad=noise2(a*1.17+float2(.42,2.1));
+     float frond=noise2(a*float2(6.7,4.3)+broad);
+     float fringe=noise2(a*19.0);
+     float shape=.55*broad+.30*frond+.15*fringe;
+     float feather=.035+min(.13,fwidth(shape));
+     return smoothstep(.553-feather,.553+feather,shape);
+   }
    fixed4 frag(data i):SV_Target {
      float3 p=i.world, n=i.normal;
      float3 c=i.tint*(float3(.55,.63,.68)+.44*saturate(dot(n,float3(.4,.75,-.55)))+.08*n.y);
@@ -47,7 +59,7 @@ Shader "Signa/V8/AlleySoil" {
        float wear=1-smoothstep(.18,.98,p.x+.3*(lichen-.67));
        float3 loam=lerp(float3(.244,.289,.182),float3(.548,.452,.331),wear);
        float3 dirt=lerp(loam,i.tint,.31);
-       float shade=.62+.48*smoothstep(.25,.75,canopy+.07*sin(uv.y*3+_Time.y*.85));
+       float shade=.64+.26*canopy+.37*fleck(uv);
        float roots=1-smoothstep(.34,.85,abs(uv.x+5.43-.21*(uv.y-10.5)));
        shade*=1-.43*roots*(1-smoothstep(.9,1.48,abs(uv.y-10.5)));
        c=dirt*shade*(.78+.25*grain+.16*lichen);
@@ -89,10 +101,30 @@ Shader "Signa/V8/AlleySoil" {
        c=lerp(c,float3(.49,.403,.303)*(.8+grit*.21+warp*.15),_WestGlade*branch);
        // Broken shade tapers away before the open street.
        float veil=_WestGlade*(1-smoothstep(12.3,15.63,q.y));
-       float leafLight=noise2(q*1.1+float2(.032*_Time.y,0));
-       float sunPatch=smoothstep(.55,.73,leafLight+.23*warp);
-       c*=1+veil*(.24*sunPatch-.065);
-       c+=veil*sunPatch*float3(.041,.043,.019);
+       float sun=fleck(q);
+       float2 flow=q*float2(2.14,1.42)+.23*warp;
+       float scratch=noise2(q*float2(32,19)+warp);
+       float gritFine=noise2(q*87.0);
+       float rut=abs(abs(q.x+3+.12*sin(q.y*1.63))-.77);
+       float pools=noise2(flow)+.27*noise2(flow*3.8)+.12*scratch-.24*rut;
+       float water=smoothstep(.918,.965,pools);
+       float damp=smoothstep(.74,.945,pools);
+       float shoulder=abs(q.x+3+.16*sin(q.y));
+       float track=smoothstep(6.72,8.52,q.y)*(1-smoothstep(14.21,15.78,q.y));
+       float3 clay=lerp(float3(.255,.241,.204),float3(.433,.346,.256),smoothstep(.16,.8,scratch*.47+.55*warp+.36));
+       clay*=.86+.23*gritFine+.12*warp;
+       float3 dirt=lerp(c,clay,track*.76);
+       dirt*=1-.24*damp;
+       float contact=smoothstep(1.04,1.53,shoulder+.12*warp);
+       dirt*=1-.35*contact*track;
+       float3 earthLit=dirt*(float3(.73,.82,.88)+sun*float3(.89,.68,.38));
+       earthLit+=float3(.108,.085,.045)*sun*(.5+.5*gritFine);
+       float fresnel=pow(1-saturate(v.y),3);
+       float ripple=noise2(q*float2(12,41)+.026*sin(_Time.y*1.2));
+       float3 sky=lerp(float3(.28,.354,.37),float3(.71,.804,.838),saturate(fresnel+sun*.39+ripple*.26));
+       earthLit=lerp(earthLit,sky,water*track*(.35+.59*fresnel));
+       earthLit+=float3(.17,.147,.114)*water*sun*smoothstep(.54,.75,ripple);
+       c=lerp(c,earthLit,veil);
 
      }
      #ifndef UNITY_COLORSPACE_GAMMA

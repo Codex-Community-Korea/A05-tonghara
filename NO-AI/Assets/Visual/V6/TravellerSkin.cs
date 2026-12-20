@@ -12,18 +12,18 @@ namespace Signa.Visual
         public Transform HarnessL { get; private set; }
         public Transform HarnessR { get; private set; }
         readonly Transform[] shins=new Transform[2], boots=new Transform[2];
-        readonly Vector3[] directions=new Vector3[N+1];
+        readonly Vector3[] directions=new Vector3[N+1],path=new Vector3[N+1];
         float yaw, turn, hang, jump;
         bool resetCloth=true;
         Transform root, body, head, ribbon;
         readonly Transform[] upper = new Transform[2], lower = new Transform[2],
             hands = new Transform[2], legs = new Transform[2];
-        readonly Material[] cloth = new Material[20];
-        const int Shell=0, Seam=1, Ink=2, Red=3, Hem=4, Steel=5, N=24;
-        const int Canvas=7, Leather=8, Binding=9, Patch=10, Ash=11;
-        Mesh round, roll, silk, pocket, hair, shoe, tread, jacket, hood;
-        Texture2D weathering, panels;
-        Material outer;
+        readonly Material[] cloth = new Material[21];
+        const int Shell=0, Seam=1, Ink=2, Red=3, Hem=4, Steel=5, N=32;
+        const int Canvas=7, Leather=8, Binding=9, Patch=10, Ash=11, Wine=20;
+        Mesh round, roll, silk, pocket, hair, shoe, tread, jacket, hood, wrap;
+        Texture2D weathering, panels, backMap, hoodMap;
+        Material outer, backCloth, hoodCloth;
         Transform bag;
         readonly Vector3[] strip = new Vector3[(N+1)*8];
         float phase, speed, fall, stride, clock, impact;
@@ -52,19 +52,19 @@ namespace Signa.Visual
             if (!shader) return;
             Color32[] palette = {
                 new(235,239,231,255), new(175,185,182,255), new(21,26,32,255),
-                new(199,23,39,255), new(161,16,33,255), new(67,82,91,255), new(255,127,20,255),
+                new(177,22,34,255), new(144,16,32,255), new(67,82,91,255), new(255,127,20,255),
                 new(49,53,58,255), new(101,65,45,255), new(37,39,42,255), new(180,149,107,255), new(40,39,40,255),
                 new(231,185,155,255), new(227,172,148,255), new(54,35,31,255), new(220,212,201,255),
-                new(113,68,35,255), new(23,17,17,255), new(255,249,227,255), new(155,100,83,255)
+                new(113,68,35,255), new(23,17,17,255), new(255,249,227,255), new(155,100,83,255), new(110,17,27,255)
             };
             weathering=MakeFabric();
             for (int i=0; i<cloth.Length; i++)
             {
                 var m = cloth[i] = new Material(shader) { color = palette[i] };
-                m.SetFloat("_Glossiness", i>=Sclera && i<=Glint ? .44f : i==Ash ? .35f : i==Steel ? .42f : i==Leather ? .26f : .11f);
-                if(i<Skin && i!=Steel && i!=6) m.mainTexture=weathering;
+                m.SetFloat("_Glossiness", i>=Sclera && i<=Glint ? .44f : i==Ash ? .39f : i==Shell ? .235f : i==Red ? .185f : i==Steel ? .42f : i==Leather ? .26f : .11f);
+                if((i<Skin || i==Wine) && i!=Steel && i!=6) m.mainTexture=weathering;
                 m.EnableKeyword("_EMISSION");
-                m.SetColor("_EmissionColor", m.color * (i==Glint ? .72f : i==Skin ? .13f : i==6 ? 1.15f : i==Red ? .21f : i==Shell ? .15f : i==Seam ? .105f : .065f));
+                m.SetColor("_EmissionColor", m.color * (i==Glint ? .72f : i==Skin ? .13f : i==6 ? 1.15f : i==Red ? .173f : i==Shell ? .112f : i==Seam ? .105f : .065f));
             }
             round = Lathe(false);
             roll = Lathe(true);
@@ -82,11 +82,12 @@ namespace Signa.Visual
             BuildCoat();
             var torso=Part(body,"Coat",Shell,default,Vector3.one);
             torso.GetComponent<MeshFilter>().sharedMesh=jacket;
-            torso.GetComponent<MeshRenderer>().sharedMaterial=outer;
             Part(body,"Waist",Binding,new(0,.117f,0),new(.407f,.043f,.345f),true);
             Part(body,"Belt facing",Seam,new(0,.118f,0),new(.410f,.031f,.35f),true);
             hood=Hood();
-            Part(body,"Gathered hood",Shell,default,Vector3.one).GetComponent<MeshFilter>().sharedMesh=hood;
+            var cowl=Part(body,"Gathered hood",Shell,default,Vector3.one);
+            cowl.GetComponent<MeshFilter>().sharedMesh=hood;
+            Tailoring(torso,cowl);
             for(int s=-1;s<=1;s+=2)
             {
                 Part(body,"Princess seam",Seam,new(.103f*s,.282f,-.125f),new(.005f,.316f,.008f),true)
@@ -102,9 +103,10 @@ namespace Signa.Visual
                 Case(radio,"Grille",Ink,new(0,-.009f-.009f*j,-.03f),new(.06f,.004f,.007f));
             Part(radio,"Aerial",Ink,new(.026f,.108f,0),new(.006f,.123f,.006f),true)
                 .localRotation=Quaternion.Euler(0,0,-5);
-            Part(body,"Wrap",Red,new(0,.612f,0),new(.323f,.096f,.30f),true);
-            Part(body,"Fold",Red,new(0,.654f,-.013f),new(.302f,.070f,.301f),true).localRotation=Quaternion.Euler(0,0,-9);
-            Part(body,"Scarf knot",Red,new(-.156f,.618f,-.127f),new(.115f,.107f,.117f),true);
+            FitWrap();
+            Part(body,"Scarf knot",Red,new(-.156f,.618f,-.127f),new(.117f,.102f,.116f),true).localRotation=Quaternion.Euler(15,12,-18);
+            Part(body,"Knot return",Hem,new(-.151f,.622f,-.153f),new(.064f,.105f,.074f),true)
+                .localRotation=Quaternion.Euler(-11,8,-19);
             Part(body,"Storm placket",Seam,new(.018f,.322f,.137f),new(.046f,.431f,.022f),true);
             head=Node(body,"Head");
             head.localPosition=new(0,.652f,0);
@@ -121,9 +123,11 @@ namespace Signa.Visual
                 if(i==0) HarnessL=port; else HarnessR=port;
                 port.localPosition=new(.158f*side,.494f,-.182f);
                 Part(port,"Socket",Ink,new(0,0,.012f),new(.053f,.057f,.039f),true);
+                Case(port,"Anchor pad",Binding,new(0,-.002f,.042f),new(.052f,.05f,.067f));
                 Part(port,"Pin",Steel,new(0,0,-.013f),new(.03f,.034f,.015f),true);
                 Span(Part(pack,"Webbing",Ink,default,Vector3.one,true),
-                    new(.155f*side,.509f,-.177f),new(-.166f*side,.115f,-.14f),.037f);
+                    new(.155f*side,.494f,-.168f),new(-.166f*side,.115f,-.149f),.036f);
+                Case(pack,"Belt saddle",Binding,new(.168f*side,.11f,-.116f),new(.046f,.05f,.068f));
                 Part(pack,"Clasp",Ink,new(side*.171f,.107f,-.145f),new(.057f,.063f,.037f),true);
                 Part(body,"Shoulder strap",Binding,new(.124f*side,.354f,.095f),new(.045f,.346f,.055f),true)
                     .localRotation=Quaternion.Euler(0,0,-side*7);
@@ -143,17 +147,9 @@ namespace Signa.Visual
                         .localRotation=Quaternion.Euler(0,0,j==1?9:-9);
                 Part(boots[i],"Heel pull",Leather,new(0,.084f,-.061f),new(.025f,.071f,.014f),true);
                 Part(boots[i],"Ankle strap",Ink,new(0,.057f,0),new(.129f,.032f,.147f),true);
-                upper[i]=Part(body,"Shoulder",Shell,default,Vector3.one,true);
-                lower[i] = Part(body,"Sleeve",Shell,default,Vector3.one,true);
-                upper[i].GetComponent<MeshFilter>().sharedMesh=sleeve;
-                lower[i].GetComponent<MeshFilter>().sharedMesh=sleeve;
-                Band(upper[i],Seam,-.034f,1.055f,.072f);
-                // Sleeve coordinates run from -.5 at the elbow to +.5 at the wrist.
-                Band(lower[i],Seam,-.255f,1.023f,.11f);
-                if(i==1) Band(lower[i],Patch,-.155f,1.035f,.062f);
-                Band(lower[i],Seam,.24f,1.014f,.032f);
-                Band(lower[i],Ink,.39f,.98f,.19f);
-                Band(lower[i],Leather,.36f,1.002f,.063f);
+                upper[i]=Node(body,"Upper sleeve guide");
+                lower[i]=Node(body,"Lower sleeve guide");
+                BuildSleeve(i);
                 hands[i] = Node(body,"Glove");
                 Part(hands[i],"Palm",Ink,new(0,.045f,0),new(.086f,.128f,.066f));
                 Part(hands[i],"Back plate",Steel,new(0,.053f,-.029f),new(.06f,.059f,.012f),true);
@@ -172,13 +168,15 @@ namespace Signa.Visual
         {
             bag=Node(harness,"Trail pack");
             bag.localPosition=new(0,.299f,-.202f);
-            Case(bag,"Cordura backing",Binding,new(0,0,.035f),new(.159f,.192f,.046f));
+            Case(bag,"Cordura backing",Binding,new(0,0,.035f),new(.161f,.192f,.058f));
             Case(bag,"Receiver",Canvas,default,new(.148f,.183f,.097f));
-            Case(bag,"Recess",Ink,new(0,.005f,-.05f),new(.107f,.086f,.012f));
-            Case(bag,"Signal",6,new(0,.004f,-.058f),new(.075f,.016f,.006f));
+            Case(bag,"Face bevel",Binding,new(0,.004f,-.048f),new(.132f,.154f,.01f));
+            Case(bag,"Recess",Ink,new(0,.005f,-.053f),new(.107f,.086f,.012f));
+            Case(bag,"Signal",6,new(0,.004f,-.061f),new(.075f,.016f,.006f));
             for(int s=-1;s<=1;s+=2)
             {
                 Case(bag,"Side rail",Steel,new(.072f*s,0,-.007f),new(.009f,.157f,.064f));
+                Case(bag,"Rivet",Steel,new(.056f*s,-.063f,-.055f),new(.005f,.005f,.004f));
                 Case(bag,"Buckle",Ink,new(.083f*s,-.061f,.024f),new(.026f,.038f,.032f));
             }
         }
@@ -188,8 +186,31 @@ namespace Signa.Visual
             Part(parent,label,material,position,size).GetComponent<MeshFilter>().sharedMesh=pocket;
         }
 
+        // Map the padded X harness to the rear panel in garment coordinates.
+        // The soft contact band falls off across the webbing and receiver edges.
+        static float Seat(float u,float v)
+        {
+            float x=Mathf.Abs(u-.5f)*.38f,y=.087f+.519f*v;
+            float diagonal=Mathf.Abs(y-.302f)*.81f;
+            float straps=Bell(x-diagonal,.035f)*Mathf.SmoothStep(0,1,(.51f-y)/.05f);
+            float pad=Bell(Mathf.Max(0,x-.076f),.023f)*Bell(Mathf.Max(0,Mathf.Abs(y-.299f)-.091f),.024f);
+            float belt=Bell(y-.116f,.029f);
+            float hoodShade=Bell(y-.403f-.092f*x*x/.024f,.042f);
+            return 1-.21f*straps-.24f*pad-.23f*belt-.14f*hoodShade;
+        }
+
+        void Tailoring(Transform torso,Transform cowl)
+        {
+            backMap=MakeFabric(false,true);
+            hoodMap=MakeFabric(false,false,true);
+            backCloth=new Material(cloth[Shell]) {mainTexture=backMap};
+            hoodCloth=new Material(cloth[Shell]) {mainTexture=hoodMap};
+            torso.GetComponent<MeshRenderer>().sharedMaterial=backCloth;
+            cowl.GetComponent<MeshRenderer>().sharedMaterial=hoodCloth;
+        }
+
         // Small shared albedo map. Dirt collects near edges, with a finer woven grain.
-        static Texture2D MakeFabric(bool seams=false)
+        static Texture2D MakeFabric(bool seams=false,bool jacketPanel=false,bool hoodPanel=false)
         {
             const int size=128;
             var tex=new Texture2D(size,size,TextureFormat.RGBA32,true) {
@@ -205,11 +226,29 @@ namespace Signa.Visual
                 float grit=Mathf.PerlinNoise(31*u,28*v);
                 float edge=Mathf.SmoothStep(0,1,(Mathf.Abs(v-.5f)-.22f)*4);
                 float dirt=edge*(.051f+.23f*wear)+.18f*Mathf.Max(0,.61f-grit);
-                float light=.972f+.092f*(wear-.5f)+.052f*((float)random.NextDouble()-.5f);
+                float nap=.013f*((x&1)==0?1:-1)+.012f*((y&1)==0?1:-1);
+                float light=.984f+.11f*(wear-.5f)+nap+.046f*((float)random.NextDouble()-.5f);
+                if(jacketPanel)
+                {
+                    // Both front and back use a half of the same texture.
+                    float panel=u<.5f?u*2:2*u-1;
+                    if(u<.5f) light*=Seat(panel,v);
+                    float line=Mathf.Abs(Mathf.Abs(panel-.5f)-.268f);
+                    if(line<.009f) light*=.86f;
+                }
+                if(hoodPanel)
+                {
+                    float thread=Mathf.Abs(u-.5f+.003f*Mathf.Sin(12*v));
+                    if(thread<.0065f) light*=y%4==0?.86f:.73f;
+                    else if(thread<.016f) light+=.056f;
+                    light*=1-.14f*Bell(v-.95f,.14f)-.09f*Bell(v-.37f,.08f);
+                }
                 if(seams)
                 {
                     float line=Mathf.Abs(Mathf.Abs(u-.5f)-.224f);
-                    if(line<.004f || y==4) light-=.23f;
+                    float mud=Mathf.SmoothStep(0,1,(.205f-v+.14f*(wear-.5f))/.17f);
+                    dirt+=mud*(.06f+.52f*Mathf.Max(0,grit-.37f));
+                    if(line<.005f || y==4) light-=y%4==0?.125f:.245f;
                     else if(line<.012f) light+=.045f;
                 }
                 pixels[x+y*size]=new Color(light-.78f*dirt,light-.9f*dirt,light-dirt,1);
@@ -238,6 +277,131 @@ namespace Signa.Visual
 
         void Band(Transform parent,int color,float y,float diameter,float height) =>
             Part(parent,"Trim",color,new(0,y,0),new(diameter,height,diameter),true);
+
+        // One continuous sleeve per arm. The sleeve follows both bones, with a
+        // curved centreline and compression folds on the inside of the elbow.
+        const int Rings=44, Around=24;
+        readonly Mesh[] sleeves=new Mesh[2];
+        readonly Vector3[][] clothPoints={new Vector3[(Rings+1)*Around],new Vector3[(Rings+1)*Around]};
+        readonly Vector2[] circle=new Vector2[Around];
+
+        void BuildSleeve(int side)
+        {
+            var mesh=sleeves[side]=new Mesh {name=side==0?"Left sleeve":"Right sleeve"};
+            mesh.MarkDynamic();
+            var uv=new Vector2[(Rings+1)*Around];
+            var panels=new System.Collections.Generic.List<int>[5];
+            for(int i=0;i<panels.Length;i++)panels[i]=new System.Collections.Generic.List<int>();
+            for(int j=0;j<Around;j++){
+                float theta=2*Mathf.PI*j/Around;
+                circle[j]=new Vector2(Mathf.Cos(theta),Mathf.Sin(theta));
+                for(int r=0;r<=Rings;r++){
+                    int p=r*Around+j,q=r*Around+(j+1)%Around;
+                    uv[p]=new Vector2(.5f+.5f*circle[j].x,1-r/(float)Rings);
+                    if(r==Rings)continue;
+                    int material=r==8||r==34?1:r==40?2:r>=41?3:side==1&&r==29?4:0;
+                    var tris=panels[material];
+                    tris.Add(p);tris.Add(q);tris.Add(p+Around);
+                    tris.Add(q);tris.Add(q+Around);tris.Add(p+Around);
+                }
+            }
+            mesh.vertices=clothPoints[side];
+            mesh.uv=uv;
+            mesh.subMeshCount=panels.Length;
+            for(int i=0;i<panels.Length;i++)mesh.SetTriangles(panels[i],i);
+            var part=Node(body,mesh.name);
+            part.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+            part.gameObject.AddComponent<MeshRenderer>().sharedMaterials=
+                new[]{cloth[Shell],cloth[Seam],cloth[Leather],cloth[Ink],cloth[Patch]};
+        }
+
+        void DressArm(int side,Vector3 shoulder,Vector3 elbow,Vector3 wrist,Quaternion arm,Quaternion forearm)
+        {
+            Vector3 upperAxis=arm*Vector3.down,lowerAxis=forearm*Vector3.down;
+            Vector3 inward=lowerAxis-upperAxis;
+            float bend=Mathf.Clamp01(1-Vector3.Dot(upperAxis,lowerAxis));
+            var points=clothPoints[side];
+            for(int r=0;r<=Rings;r++)
+            {
+                float t=r/(float)Rings;
+                float distance=t*.653f-.056f;
+                float along=distance-.307f;
+                float mix=Mathf.Clamp01(.5f+along/.15f);
+                // A quadratic fillet keeps the tangent continuous at the elbow.
+                Vector3 mid=along<-.075f ? shoulder+upperAxis*distance :
+                    along>.075f ? wrist+lowerAxis*(distance-.58f) :
+                    elbow+.075f*(lowerAxis*(mix*mix)-upperAxis*((1-mix)*(1-mix)));
+                Vector3 axis=Vector3.Lerp(upperAxis,lowerAxis,mix).normalized;
+                Vector3 cross=Vector3.ProjectOnPlane(Vector3.Lerp(arm*Vector3.right,forearm*Vector3.right,mix),axis).normalized;
+                Vector3 depth=Vector3.Cross(axis,cross);
+                float cap=Mathf.Sqrt(Mathf.Clamp01(1-Mathf.Pow(Mathf.Min(0,distance)/.056f,2)));
+                float width=(.065f-.016f*t)*cap;
+                if(r==Rings)width=.035f;
+                else if(r>=40)width=.048f;
+                else if(r==8||r==9||r==34||r==35)width+=.0016f;
+                float crease=Bell(along,.113f);
+                float bunched=Bell(t-.846f,.064f);
+                float buckle=.5f*turn+.28f*run+.44f*tug+.36f*impact;
+                float phase=distance*104+side*1.82f+buckle;
+                float slack=(.0015f+.0031f*crease+.0025f*bunched)*cap;
+                float rib=Mathf.Sin(phase*.61f);
+                float p=Mathf.Sin(phase),q=Mathf.Cos(phase);
+                for(int j=0;j<Around;j++)
+                {
+                    float x=circle[j].x,z=circle[j].y;
+                    Vector3 ray=cross*x+depth*z;
+                    float inside=Mathf.Max(0,Vector3.Dot(ray,inward));
+                    float wave=p*(x*x-z*z)+q*2*x*z;
+                    float fold=slack*(.83f*wave+rib+.34f*x*z)*(1+.32f*inside);
+                    float radius=width+(r<40?fold:0)-.008f*inside*bend*crease;
+                    points[r*Around+j]=mid+ray*radius+axis*(.0028f*x*z*cap);
+                }
+            }
+            var mesh=sleeves[side];
+            mesh.vertices=points;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+        }
+
+        // Rolled double loop around the nape. The rear dips into the hood,
+        // while the front meets the moving face covering.
+        static Mesh NeckWrap()
+        {
+            const int n=56,m=24;
+            var v=new Vector3[n*m];
+            var uv=new Vector2[v.Length];
+            var outer=new System.Collections.Generic.List<int>();
+            var inner=new System.Collections.Generic.List<int>();
+            for(int i=0;i<n;i++)
+            for(int r=0;r<m;r++)
+            {
+                float a=i*Mathf.PI*2/n,b=r*Mathf.PI*2/m+.15f+.2f*Mathf.Sin(a);
+                float x=Mathf.Sin(a),z=-Mathf.Cos(a);
+                float tuck=.006f*Mathf.Sin(2*a+.3f);
+                float roll=Mathf.Cos(b);
+                float groove=.011f*Bell(Mathf.Sin(b)-.15f-.2f*x,.18f);
+                float ridge=roll*.044f-groove+.0024f*Mathf.Cos(7*b+.5f*x+2*a);
+                int p=i*m+r,q=((i+1)%n)*m+r,h=i*m+(r+1)%m,k=((i+1)%n)*m+(r+1)%m;
+                v[p]=new Vector3((.118f+ridge)*x,.631f+.058f*Mathf.Sin(b)-.011f*x+tuck,
+                    (.12f+ridge)*z-.013f*(1-z));
+                uv[p]=new(.5f+.5f*x,.5f+.46f*Mathf.Sin(b));
+                var dst=r==0||r==m-1||roll<-.3f?inner:outer;
+                dst.AddRange(new[]{p,h,q,q,h,k});
+            }
+            var mesh=new Mesh {name="Folded wool",vertices=v,uv=uv,subMeshCount=2};
+            mesh.SetTriangles(outer,0);
+            mesh.SetTriangles(inner,1);
+            mesh.RecalculateNormals();
+            return mesh;
+        }
+
+        void FitWrap()
+        {
+            wrap=NeckWrap();
+            var collar=Node(body,"Scarf collar");
+            collar.gameObject.AddComponent<MeshFilter>().sharedMesh=wrap;
+            collar.gameObject.AddComponent<MeshRenderer>().sharedMaterials=new[]{cloth[Red],cloth[Wine]};
+        }
 
         // Cross sections from outsole to shin. Heel stays vertical while the toe rolls up.
         static Mesh Footwear(bool sole)
@@ -600,8 +764,9 @@ namespace Signa.Visual
                 float t=i/(float)rows,x=j*2f/cols-1;
                 float lip=Mathf.Sin(t*Mathf.PI);
                 float gather=.012f*Mathf.Sin(t*14+.85f*x)+.004f*Mathf.Sin(22*t+3*x);
-                float y=.409f+.181f*t+(.096f-.089f*t)*x*x+.005f*x;
-                float z=-.123f-.064f*lip+gather+.096f*x*x;
+                float y=.392f+.205f*t+(.108f-.099f*t)*x*x+.005f*x;
+                float ridge=.004f*Bell(x,.039f)-.002f*Bell(Mathf.Abs(x)-.062f,.028f);
+                float z=-.13f-.069f*lip+gather+.092f*x*x+ridge*lip;
                 int p=i*(cols+1)+j;
                 v[p]=new(x*(.153f+.022f*lip),y,z);
                 uv[p]=new(.5f+.5f*x,t);
@@ -636,7 +801,7 @@ namespace Signa.Visual
                 float welt=.004f*Mathf.Exp(-1500*(u-.67f)*(u-.67f));
                 int p=r*n+j,q=r*n+(j+1)%n;
                 v[p]=new(x*(w+fold+welt),y,z*(d+fold+welt));
-                uv[p]=new(.5f+.5f*x,u);
+                uv[p]=new((z>0?.75f:.25f)+.248f*x,u);
                 if(r==m) continue;
                 indices[k++]=p;indices[k++]=p+n;indices[k++]=q;
                 indices[k++]=q;indices[k++]=p+n;indices[k++]=q+n;
@@ -793,8 +958,8 @@ namespace Signa.Visual
                 {
                     float t=r==Rows?1:r*.082f;
                     Vector3 p=Vector3.Lerp(belt,end,t);
-                    float gather=.016f*Mathf.Sin(t*9+fold)*Mathf.Exp(-7*t);
-                    float ripple=(.018f*fold-.011f*rib)*t+gather;
+                    float gather=.012f*Mathf.Sin(t*9+fold)*Mathf.Exp(-7*t);
+                    float ripple=(.016f*fold-.009f*rib)*t+gather+.003f*Mathf.Sin(a*14+t*10)*t;
                     p.x+=x*(ripple-.014f*Mathf.Sin(Mathf.PI*t));
                     p.z+=z*ripple;
                     float gap=Mathf.Min(clearance.z,clearance.x+clearance.y*(p.y-hip.y))-x*(p.x-hip.x)-z*(p.z-hip.z);
@@ -824,22 +989,31 @@ namespace Signa.Visual
                     uv[i*8+j]=new((j%4)/3f,i/(float)N);
             }
             silk.uv=uv;
-            silk.subMeshCount=2;
+            silk.subMeshCount=3;
             var fabric=new System.Collections.Generic.List<int>();
             var stitch=new System.Collections.Generic.List<int>();
+            var lining=new System.Collections.Generic.List<int>();
+            // The back is the side most visible from the game camera.
             for(int i=0;i<N;i++)
             for(int lane=0;lane<3;lane++)
             {
                 if(lane==1 && i>=N/2) continue;
-                var dst=lane==0 ? stitch : fabric;
                 int k=i*8+lane;
-                dst.AddRange(new[]{k,k+8,k+1,k+1,k+8,k+9,k+4,k+5,k+12,k+5,k+13,k+12});
+                lining.AddRange(new[]{k,k+8,k+1,k+1,k+8,k+9});
+                (lane==0?stitch:fabric).AddRange(new[]{k+4,k+5,k+12,k+5,k+13,k+12});
+                if(lane==0 || (lane==2 && i>=N/2))
+                    stitch.AddRange(new[]{k,k+4,k+8,k+8,k+4,k+12});
+                if(lane==2 || (lane==0 && i>=N/2))
+                    stitch.AddRange(new[]{k+1,k+9,k+5,k+5,k+9,k+13});
+                if(i==N-1||lane==1 && i==N/2-1)
+                    stitch.AddRange(new[]{k+8,k+12,k+9,k+9,k+12,k+13});
             }
             silk.SetTriangles(fabric,0);
             silk.SetTriangles(stitch,1);
+            silk.SetTriangles(lining,2);
             ribbon.gameObject.AddComponent<MeshFilter>().sharedMesh=silk;
             var renderer=ribbon.gameObject.AddComponent<MeshRenderer>();
-            renderer.sharedMaterials=new[]{cloth[Red],cloth[Hem]};
+            renderer.sharedMaterials=new[]{cloth[Red],cloth[Hem],cloth[Wine]};
             renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
@@ -1233,6 +1407,7 @@ namespace Signa.Visual
                 Vector3 wrist=elbow+forearm*Vector3.down*.273f;
                 Span(upper[i],shoulder,elbow,.118f);
                 Span(lower[i],elbow,wrist,.102f);
+                DressArm(i,shoulder,elbow,wrist,arm,forearm);
                 hands[i].localPosition=wrist;
                 hands[i].localRotation=forearm*Quaternion.Euler(180,s*(57-26*hang),s*4);
             }
@@ -1267,13 +1442,17 @@ namespace Signa.Visual
             for(int i=0;i<=N;i++)
             {
                 float u=i/(float)N;
-                float delay=.185f*u*u+.04f*u;
+                float delay=.20f*u*u+.044f*u;
                 float pulse=clock-delay;
-                float gust=(.47f*scarfLift-.43f*scarfDrop)*(.27f+.73f*u);
+                // Air catches the long tail last. Keep the free ends streaming
+                // across the screen through the low point.
+                float gust=(.51f*scarfLift-.32f*scarfDrop)*(.42f+.58f*u);
+                float trailing=Mathf.Sin(6.6f*pulse-9.4f*u);
                 float wave=Mathf.Sin(5*pulse-6*u)+run*.24f*Mathf.Sin(phase*2-7*u);
                 Vector3 goal=root.TransformDirection(new Vector3(
                     -.67f+.19f*u+flutter*wave*scarfMotion+.28f*turn-.19f*hang,
-                    -.48f+.62f*wind+bounce+gust+.3f*u*Mathf.Sin(3*pulse-5*u)+.42f*impact-.48f*clothKick+
+                    -.48f+.62f*wind+bounce+gust+u*(.26f*Mathf.Sin(3*pulse-5*u)+.13f*trailing)
+                    +.42f*impact-.48f*clothKick-.059f*hang+
                     flutter*Mathf.Cos(7*pulse-8*u)*scarfMotion,
                     -.39f-.41f*wind))+.36f*flow;
                 // World-space direction lags the turn, with a faster response at the knot.
@@ -1292,14 +1471,32 @@ namespace Signa.Visual
                 Vector3 edge=Vector3.Cross(local,new Vector3(.43f,.19f*wave,-1)).normalized;
                 // The knot rolls onto its edge as the hooks pass. Keep the split tips broad.
                 float fold=catchFold*(1-Mathf.SmoothStep(0,1,(u-.16f)/.31f));
-                float width=(.062f-.019f*u+.005f*wave)*(1-.65f*fold)*Mathf.SmoothStep(.54f,1,7*u);
+                float width=(.066f-.014f*u+.004f*wave-.007f*Mathf.SmoothStep(0,1,(u-.89f)/.11f))*(1-.65f*fold)*Mathf.SmoothStep(.54f,1,7*u);
                 Vector3 centre=root.InverseTransformPoint(p);
-                Vector3 stream=split*new Vector3(.051f*wave,.084f+.058f*Mathf.Sin(7*pulse-5*u),.046f);
+                path[i]=centre;
+                // Sample the shorter fork along the same curved path. Shortening
+                // along the instantaneous tangent made the tip snap on tight turns.
+                float lag=split*(.155f+.022f*hang)*N;
+                float index=i-lag;
+                int start=Mathf.Max(0,Mathf.FloorToInt(index));
+                Vector3 shortEnd=Vector3.Lerp(path[start],path[Mathf.Min(i,start+1)],index-start);
+                float curl=(.038f+.029f*trailing+.022f*wave)*hang;
+                Vector3 stream=split*new Vector3(.04f*wave,
+                    .101f+.059f*Mathf.Sin(7*pulse-5*u)+curl-.049f*hang,.042f);
+                Vector3 normal=Vector3.Cross(local.normalized,edge);
+                Vector3 pleat=normal*(.013f+.004f*wave)*(1-split)*(1-fold);
+                Vector3 halfLayer=normal*(.0052f-.0028f*u)*(1-.44f*fold);
+                Vector3 tip=local.normalized*(.024f*Mathf.SmoothStep(0,1,(u-.94f)/.06f));
                 int k=i*8;
-                strip[k]=strip[k+4]=centre-edge*width+stream-directions[i].normalized*(.182f*split);
-                strip[k+1]=strip[k+5]=centre-edge*(width*.28f)+stream-directions[i].normalized*(.168f*split);
-                strip[k+2]=strip[k+6]=centre-edge*(width*.22f)-stream*.44f;
-                strip[k+3]=strip[k+7]=centre+edge*width-stream*.44f;
+                strip[k]=shortEnd-edge*width+stream+tip;
+                strip[k+1]=shortEnd-edge*(width*.25f)+stream+pleat;
+                strip[k+2]=centre-edge*(width*.2f)-stream*.44f+pleat;
+                strip[k+3]=centre+edge*width-stream*.44f+tip;
+                for(int lane=0;lane<4;lane++)
+                {
+                    strip[k+lane+4]=strip[k+lane]-halfLayer;
+                    strip[k+lane]+=halfLayer;
+                }
             }
             resetCloth=false;
             silk.vertices=strip;
@@ -1323,13 +1520,19 @@ namespace Signa.Visual
             if(portrait) Destroy(portrait);
             if(jacket) Destroy(jacket);
             if(hood) Destroy(hood);
+            if(wrap) Destroy(wrap);
             if(round) Destroy(round);
             if(roll) Destroy(roll);
             if(silk) Destroy(silk);
             if(pocket) Destroy(pocket);
             if(sleeve) Destroy(sleeve);
+            foreach(var m in sleeves) if(m) Destroy(m);
             if(coat) Destroy(coat);
             if(outer) Destroy(outer);
+            if(backCloth) Destroy(backCloth);
+            if(hoodCloth) Destroy(hoodCloth);
+            if(backMap) Destroy(backMap);
+            if(hoodMap) Destroy(hoodMap);
             if(panels) Destroy(panels);
             if(weathering) Destroy(weathering);
             foreach(var m in cloth) if(m) Destroy(m);

@@ -44,7 +44,8 @@ namespace Signa.Visual
             geo.Avenue(seam,north.lossyScale.x,north.lossyScale.z,closure.position.z,place);
             geo.SignalDistrict(ring,place);
             NorthLight(ring,seam);
-            district.AddComponent<AvenueReveal>().Bind(surface,haze,seam.z);
+            SoleShadows(geo.tracks,seam);
+            district.AddComponent<AvenueReveal>().Bind(surface,haze,contact,seam.z);
             // This replacement contains low tension wire and marked posts on the collision line.
             Cover(closure);
             Transform barrier=forest.Find("CC0 Closed road barrier");

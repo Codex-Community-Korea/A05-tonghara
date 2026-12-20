@@ -9,25 +9,66 @@ namespace Signa.Visual
         // preserve sightlines across the side lanes from both street level and the first flight.
         void StreetHouses(V seam,Action<string,VistaGeometry> emit)
         {
-            ShopLot(seam,-1,.12f,5.87f,5.1f,3.42f,0);
+            ShopLot(seam,-1,.784f,5.87f,5.1f,7.26f,0);
             ShopLot(seam,-1,9.85f,17.68f,5.34f,7.24f,1);
             ShopLot(seam,-1,19.14f,27.59f,4.15f,3.18f,2);
             ShopLot(seam,-1,31.49f,41.16f,5.8f,9.75f,3);
             ShopLot(seam,-1,43.36f,49.56f,5.68f,4.25f,4);
-            Flush("North | west tenement street",emit);
+            Flush("North | west tenement street",emit,Part.Arcade);
 
-            ShopLot(seam,1,10.96f,16.48f,3.83f,3.05f,5);
-            ShopLot(seam,1,31.6f,37.1f,3.95f,3.43f,2);
-            ShopLot(seam,1,42.37f,49.16f,4.09f,6.45f,1);
-            ShopLot(seam,1,53.85f,64.89f,3.84f,4.21f,0);
+            // Workshops are inset under the top kerb. Their rear walls tie into the
+            // retaining wall, while the service walkway passes in front of the doors.
+            ShopLot(seam,1,11.73f,16.16f,2.13f,3.06f,5);
+            ShopLot(seam,1,32.87f,37.11f,2.07f,3.15f,2);
+            ShopLot(seam,1,43.82f,48.97f,2.19f,3.01f,5);
+            ShopLot(seam,1,54.96f,61.13f,2.05f,3.23f,2);
             ShopLot(seam,-1,54.37f,64.18f,5.74f,6.32f,3);
-            Flush("North | workshops",emit);
+            Flush("North | workshops",emit,Part.Arcade);
+        }
+
+        // Open-sided shop arcade. Windows, supporting columns and the soffit sit on
+        // distinct planes so the shadow keeps real depth as the camera turns the corner.
+        void Gallery(V foot,float width,int form)
+        {
+            float depth=form==0?1.49f:1.14f;
+            V edge=foot+X*depth+Y*2.97f;
+            Box(edge-X*(depth*.48f),depth+.15f,.221f,width+.11f,Iron);
+            Box(edge-X*(depth*.5f)-Y*.148f,depth,.082f,width,Ink);
+            Box(edge+X*.08f,.179f,.34f,width+.12f,Shale);
+            Box(edge+X*.18f+Y*.14f,.075f,.071f,width+.19f,Zinc);
+            Box(edge+X*.058f+Y*.89f,.066f,.061f,width,Joint);
+            Box(edge+X*.058f+Y*.52f,.047f,.048f,width,Iron);
+            int count=(int)Math.Ceiling(width/.65f);
+            for(int j=0;j<=count;j++)
+                Box(edge+X*.06f+Z*(width*(j/(float)count-.5f))+Y*.517f,.047f,.781f,.048f,Joint);
+            for(int j=-1;j<=1;j++)
+            {
+                V post=edge+Z*(j*(width*.5f-.204f))-X*.096f;
+                Box(post-Y*1.49f,.222f,2.98f,.229f,Joint);
+                Box(post-Y*2.69f,.321f,.53f,.322f,Granite);
+                Box(post-Y*.267f,.34f,.196f,.446f,Iron);
+                Spar(post-Y*.76f,post-X*.74f-Y*.216f,.068f,.074f,Iron,5);
+            }
+            if(form!=0)return;
+            V back=foot-Z*(width*.5f);
+            Box(back+Y*3.2f-X*2.549f,5.22f,.211f,.47f,Iron);
+            Box(back+Y*3.38f-X*2.549f,5.12f,.073f,.32f,Granite);
+            for(int j=-1;j<=1;j++)
+            {
+                V sash=back-X*(2.55f+j*1.482f)+Y*5.291f;
+                Box(sash-Z*.207f,1.396f,2.216f,.175f,Recess);
+                Box(sash-Z*.317f,1.294f,2.098f,.071f,Glazing);
+                Box(sash-Z*.376f,.055f,2.14f,.06f,Joint);
+                Box(sash+Y*.403f-Z*.398f,1.36f,.063f,.083f,Iron);
+                Box(sash-Y*1.117f-Z*.31f,1.48f,.102f,.416f,Granite);
+            }
         }
 
         void ShopLot(V seam,int side,float a,float b,float depth,float h,int form)
         {
-            V u=Z, back=X*side;
-            V foot=seam+back*(side<0 ? 7.14f : 6.87f)+u*((a+b)*.5f);
+            V u=Z, back=-X;
+            V frontage=side<0 ? -X*7.14f : X*(EastBank+depth)-Y*4.83f;
+            V foot=seam+frontage+u*((a+b)*.5f);
             float width=b-a;
             V middle=foot+back*(depth*.5f);
             V roof=middle+Y*h;
@@ -120,14 +161,29 @@ namespace Signa.Visual
                 for(int k=0;k<3;k++)
                     Box(pipe+Y*(h*(.12f+k*.365f)),.311f,.037f,.159f,Ink);
             }
+            if(side>0)
+            {
+                Box(foot+X*.325f+Y*2.73f,.741f,.136f,width+.28f,Shale);
+                Box(foot+X*.643f+Y*2.651f,.049f,.051f,width*.294f,Occupied);
+                return;
+            }
+            if(form==0 || form==1 || form==3)
+                Gallery(foot,width,form);
             V near=middle-Z*(width*.5f);
             Box(near+Y*1.43f-Z*.043f,depth*.553f,2.13f,.12f,Recess);
             Box(near+Y*1.46f-Z*.12f,depth*.473f,1.97f,.061f,trim);
             Box(near+Y*1.93f-Z*.154f,depth*.391f,.688f,.039f,Glazing);
             Box(near+Y*2.64f-Z*.274f,depth*.681f,.122f,.635f,Iron);
+            for(int j=-1;j<=1;j++)
+            {
+                Box(near+X*(j*depth*.107f)+Y*1.93f-Z*.182f,.053f,.737f,.064f,Joint);
+                Box(near+X*(j*depth*.143f)+Y*.96f-Z*.162f,.067f,1.16f,.063f,Iron);
+            }
+            Box(near+Y*1.571f-Z*.198f,depth*.426f,.074f,.099f,Zinc);
+            Box(near+Y*2.53f-Z*.498f,depth*.326f,.045f,.061f,form==0?Occupied:Joint);
             V drain=near+back*(depth*.5f-.29f)-Z*.12f;
             Tube(drain,drain+Y*(h+.16f),X,-Z,.072f,Rust);
-            for(int floor=1;floor*3.02f+2.57f<h;floor++)
+            for(int floor=form==0?2:1;floor*3.02f+2.57f<h;floor++)
             {
                 int sideLights=form==3?3:2;
                 for(int k=0;k<sideLights;k++)

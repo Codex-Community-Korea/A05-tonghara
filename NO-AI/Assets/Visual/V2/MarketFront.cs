@@ -11,6 +11,11 @@ namespace Signa.Visual
         readonly List<MeshRenderer> marketProxies=new List<MeshRenderer>();
         readonly List<Mesh> marketMeshes=new List<Mesh>();
         GameObject marketRoot;
+        // CityLight can bake all 15 marks directly into its road. This fallback
+        // only shades the original renderers when they remain visible.
+        Material roadFinish,waterFinish;
+        readonly List<(MeshRenderer surface, Material original)> roadPaint =
+            new List<(MeshRenderer, Material)>();
         Transform alleyWord;
         V alleyOriginal,alleyMount;
 
@@ -20,6 +25,8 @@ namespace Signa.Visual
             if(!west || !east) return;
             marketRoot=new GameObject("Market | lower district");
             marketRoot.transform.SetParent(transform,false);
+            var ink=Resources.Load<Shader>("SignaRoadPaintV4");
+            if(ink && ink.isSupported) roadFinish=new Material(ink){ name="Market | old paint" };
             var g=new VistaGeometry();
             foreach(Transform item in street)
             {
@@ -28,10 +35,11 @@ namespace Signa.Visual
                 bool cover=false;
                 switch(id)
                 {
+                    // V7 R11 measures every original road marking before baking
+                    // it into the road shader. Do not hide or re-skin those renderers.
                     case "Cross-street light paint": case "Intersection crossing stripe":
-                        // Keep G2's crosswalk in place but reduce contrast at the closed road.
-                        g.WornCrossing(p,size,id=="Intersection crossing stripe");
-                        cover=true;
+                        if(roadFinish && item.TryGetComponent(out MeshRenderer inkSurface))
+                            roadPaint.Add((inkSurface,inkSurface.sharedMaterial));
                         break;
                     case "Market left block": case "Market right block":
                         g.MarketHouse(p,size,item==west,street.Find("East arcade")!=null);
@@ -47,7 +55,8 @@ namespace Signa.Visual
                         break;
                     case "Exterior stair turning landing": case "Exterior stair roof threshold":
                     case "Alley turning landing": case "Service roof threshold":
-                        g.IronLanding(p,size,id=="Alley turning landing");
+                        if(id=="Service roof threshold")g.StairMouth(p,size,CityLayout.Training,CityLayout.TrainingSize);
+                        else g.IronLanding(p,size,id=="Alley turning landing");
                         if(id=="Exterior stair turning landing" && !street.Find("Outer landing curb"))
                             g.TurningEdge(p,size);
                         cover=true;
@@ -93,9 +102,23 @@ namespace Signa.Visual
             UploadMarket(g);
             g.ServiceSpans(CityLayout.Training, CityLayout.FirstRoof, CityLayout.Records);
             UploadMarket(g);
+            g.RoofFixings(CityLayout.Training,CityLayout.TrainingSize);
+            g.RoofFixings(CityLayout.FirstRoof,CityLayout.FirstRoofSize);
+            UploadMarket(g);
+            var wet=Resources.Load<Shader>("SignaPanelWaterV4");
+            if(wet && wet.isSupported)
+            {
+                waterFinish=new Material(wet){name="Market | interrupted roof water"};
+                V from=CityLayout.Training, to=CityLayout.FirstRoof;
+                waterFinish.SetVector("_Takeoff",new Vector4(from.x,from.y,from.z,CityLayout.TrainingSize.x));
+                waterFinish.SetVector("_Touchdown",new Vector4(to.x,to.y,to.z,CityLayout.FirstRoofSize.x));
+                g.SurfaceWater(from,CityLayout.TrainingSize);
+                g.SurfaceWater(to,CityLayout.FirstRoofSize);
+                UploadMarket(g,waterFinish);
+            }
         }
 
-        void UploadMarket(VistaGeometry g)
+        void UploadMarket(VistaGeometry g,Material finish=null)
         {
             if(g.points.Count==0) return;
             var mesh=new Mesh { name="Market | steel and masonry" };
@@ -110,18 +133,25 @@ namespace Signa.Visual
             var part=new GameObject(mesh.name){layer=gameObject.layer};
             part.transform.SetParent(marketRoot.transform,false);
             part.AddComponent<MeshFilter>().sharedMesh=mesh;
-            part.AddComponent<MeshRenderer>().sharedMaterial=metal;
+            var surface=part.AddComponent<MeshRenderer>();
+            surface.sharedMaterial=finish?finish:metal;
+            if(finish)surface.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             g.points.Clear(); g.paint.Clear(); g.index.Clear();
         }
 
         void ShowMarket(bool show)
         {
+            foreach(var entry in roadPaint)
+                if(entry.surface && entry.surface.sharedMaterial==(show?entry.original:roadFinish))
+                    entry.surface.sharedMaterial=show?roadFinish:entry.original;
             if(alleyWord) alleyWord.position=show?alleyMount:alleyOriginal;
             if(marketRoot) marketRoot.SetActive(show);
             foreach(var r in marketProxies) if(r) r.forceRenderingOff=show;
         }
         void ReleaseMarket()
         {
+            if(roadFinish) Destroy(roadFinish);
+            if(waterFinish) Destroy(waterFinish);
             if(marketRoot) Destroy(marketRoot);
             foreach(var mesh in marketMeshes) if(mesh) Destroy(mesh);
         }
@@ -337,7 +367,7 @@ namespace Signa.Visual
         {
             V u=V.Cross(Y,n);
             bool side=n.x!=0;
-            int enamel=bay==1 || bay==4 ? Bottle:bay==2?0x764838:Iron;
+            int enamel=bay==1 || bay==4 ? 0x2f4846:bay==2?0x784737:0x374b4c;
             Panel(p+Y*1.34f+n*.04f,n,width,2.68f,.084f,ShopBlack);
             float bottom=bay==2?.55f:.051f;
             float span=width-.136f;
@@ -352,12 +382,12 @@ namespace Signa.Visual
                     Tube(q+Y*ht,q+Y*(ht+.083f),X,-Z,.024f,Patina);
                 }
             }
-            Panel(p+n*.099f+Y*(bottom+2.62f)*.5f,n,span,2.62f-bottom,.03f,enamel);
+            Panel(p+n*.099f+Y*(bottom+2.62f)*.5f,n,span,2.62f-bottom,.03f,ShopLacquer|enamel);
             for(int j=0;j<22;j++)
             {
                 float height=bottom+(2.62f-bottom)*j/22;
                 V a=p+Y*height+n*.122f;
-                Panel(a,n,span,.018f,.027f,j%6==0?Grout:Joint);
+                Panel(a,n,span,.018f,.027f,ShopLacquer|(j%6==0?Grout:0x253234));
                 if(j%5==1) Panel(a+Y*.016f+n*.009f+u*(j%3-.9f)*.48f,n,.16f,.008f,.012f,Putty);
             }
             Panel(p+n*.15f+Y*(bottom+.034f),n,span,.074f,.05f,Ink);
@@ -401,7 +431,7 @@ namespace Signa.Visual
             {
                 V sill=p+Y*.089f+n*.218f;
                 Panel(sill,n,width,.158f,.54f,Grout);
-                if(bay!=2) for(int i=0;i<2;i++)
+                if(bay!=2) for(int i=0;i<(bay==1?2:1);i++)
                 {
                     V crate=p+u*(.69f-i*.52f)+n*.43f+Y*.176f;
                     Panel(crate+Y*.147f,n,.47f,.288f,.37f,0x533d2e);
@@ -409,6 +439,19 @@ namespace Signa.Visual
                         Panel(crate+Y*(.048f+k*.103f)+n*.189f,n,.46f,.079f,.021f,0x887055);
                     for(int k=-1;k<=1;k+=2)
                         Panel(crate+u*(k*.195f)+Y*.15f+n*.203f,n,.044f,.31f,.023f,0x9e8566);
+                    if(bay==1)
+                    {
+                        Panel(crate+Y*.285f,n,.432f,.021f,.312f,0x332920);
+                        for(int k=0;k<9;k++)
+                        {
+                            V arc=Ray((k+3*i)*2.39f);
+                            V root=crate+Y*.285f+u*(arc.x*.157f)+n*(arc.y*.083f);
+                            V bend=root+Y*(.084f+.023f*(k%4))+u*(arc.x*.035f);
+                            V tipLeaf=bend+u*(arc.x*.068f)+n*(arc.y*.042f)+Y*(.081f-.043f*(k%3));
+                            MarketBeam(root,bend,u,.009f,.008f,0x715d35);
+                            MarketBeam(bend,tipLeaf,n,.013f,.038f,k%3==1?0x8f7342:0x5d633d);
+                        }
+                    }
                 }
             }
         }
@@ -421,7 +464,16 @@ namespace Signa.Visual
                 Box(foot-X*.408f+Y*(s*.618f),.897f,.055f,.061f,Joint);
             Box(c,.804f,1.93f,.169f,Ink);
             Box(c-Z*.089f,.753f,1.872f,.021f,0x743d2f);
-            Box(c-Z*.105f,.673f,1.761f,.014f,0x2c4945);
+            Box(c-Z*.105f,.673f,1.761f,.014f,ShopLacquer|0x213532);
+            Box(c+Y*.956f-Z*.042f,.846f,.074f,.284f,ShopBlack);
+            Box(c+Y*.909f-Z*.114f,.617f,.024f,.124f,WarmGlass);
+            Box(c+Y*.895f-Z*.156f,.541f,.018f,.042f,LastLight);
+            for(int s=-1;s<=1;s+=2)
+            {
+                Box(c+new V(s*.397f,0,-.038f),.032f,1.861f,.156f,Grout);
+                for(int j=-2;j<=2;j++)
+                    Box(c+new V(s*.315f,j*.408f,-.118f),.027f,.032f,.018f,j==0?Oxide:Iron);
+            }
             for(int s=-1;s<=1;s+=2)
                 Box(c+X*(s*.347f)-Z*.121f,.014f,1.779f,.016f,Bone);
             V panel=c-Z*.127f;
@@ -509,6 +561,11 @@ namespace Signa.Visual
                 MarketBeam(low+rim-Y*.305f,high+rim-Y*.305f,u,.132f,.027f,Iron);
                 // The turning path and the ground-level cut-through share the east end.
                 if(lower && side<0) continue;
+                // The service return runs along the north wall. A south rail would
+                // emerge through the take-off deck next to the first link outline.
+                if(!principal && side<0 && n.x<-.99f &&
+                   low.z-width*.5f < CityLayout.Training.z+CityLayout.TrainingSize.z*.5f)
+                    continue;
                 if(principal && !lower && width>3)
                 {
                     WallGrip(low,pitch,steps,u,side,width);

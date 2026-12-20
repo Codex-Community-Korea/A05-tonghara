@@ -5,6 +5,52 @@ namespace Signa.Visual
 {
     internal sealed partial class VistaGeometry
     {
+        internal void StairMouth(V centre,V size,V roof,V extent)
+        {
+            // Only the exposed part of the upper landing needs new grooves. Drawing
+            // the whole slab would put two sets of grates through the existing roof.
+            float end=centre.z+.5f*size.z, edge=roof.z+.5f*extent.z;
+            float start=System.Math.Max(centre.z-.5f*size.z,edge+.009f);
+            if(end-start<.09f)return;
+            centre.z=(start+end)*.5f;
+            size.z=end-start;
+            IronLanding(centre,size);
+        }
+
+        internal void RoofFixings(V centre,V size)
+        {
+            // Four panels across both existing V7 decks. Narrow bevels and recessed
+            // washers sit just proud of the surface, below the live interaction cues.
+            float dx=size.x*.25f,dz=size.z*.25f;
+            for(int i=0;i<4;i++) for(int j=0;j<4;j++)
+            {
+                V q=centre+new V((i-1.5f)*dx,0,(j-1.5f)*dz);
+                float rise=.0018f+.0004f*((i+2*j)%3);
+                if(i!=3)Box(q+new V(dx*.5f-.012f,rise,0),.011f,.0016f,dz-.096f,WetSteel|0x69716f);
+                if(j!=3)Box(q+new V(0,rise,dz*.5f-.012f),dx-.096f,.0016f,.012f,WetSteel|0x5f6b6c);
+                for(int x=-1;x<=1;x+=2)for(int z=-1;z<=1;z+=2)
+                {
+                    if(i==0&&x<0 || i==3&&x>0 || j==0&&z<0 || j==3&&z>0)continue;
+                    V lug=q+new V(x*(.5f*dx-.054f),.0031f,z*(.5f*dz-.054f));
+                    Box(lug,.033f,.004f,.033f,0x313d40);
+                    Box(lug+Y*.0024f,.021f,.003f,.021f,WetSteel|0x827f74);
+                }
+            }
+        }
+
+        internal void SurfaceWater(V p,V size)
+        {
+            // One horizontal steel panel per patch, inset on all sides. V7 retains
+            // the dry deck, seams, contact shading and the curb under these patches.
+            V pitch=new V(size.x/4,0,size.z/4);
+            for(int i=0;i<4;i++)for(int j=0;j<4;j++)
+            {
+                V c=p+new V((i-1.5f)*pitch.x,.0014f,(j-1.5f)*pitch.z);
+                V a=X*(pitch.x*.5f-.023f), b=Z*(pitch.z*.5f-.023f);
+                Face(c-a-b,c-a+b,c+a+b,c+a-b,0xffffff);
+            }
+        }
+
         // Roof coordinates, before the Forest X/Z exchange.
         void RailFooting(V start,int sx,int sz,float length,float height,int accent)
         {
@@ -53,14 +99,19 @@ namespace Signa.Visual
             Tube(q+Y*1.75f,q+Y*1.824f,X,-Z,.059f,Joint);
             Tube(q+Y*1.824f,q+Y*1.878f,X,-Z,.049f,0xb96929);
             Tube(q+Y*1.842f,q+Y*1.86f,X,-Z,.051f,WarmGlass);
-            Tube(q+Y*1.878f,q+Y*1.901f,X,-Z,.064f,Iron);
+            Tube(q+Y*1.878f,q+Y*1.901f,X,-Z,.064f,WetSteel|0x4c5759);
+            for(int j=0;j<6;j++)
+            {
+                V axis=Ray(Turn*j/6);
+                Box(q+new V(.051f*axis.x,1.851f,.051f*axis.y),.006f,.057f,.006f,Joint);
+            }
         }
 
         // V4 skins the passive, fixed 0.95 grey strip only. The timed link lines stay live.
         // Local zero is 18 mm above the roof. Keep every coat below the link indicator.
         void ThresholdPaint(float width,bool records)
         {
-            const int amber=0xc58942, chalk=0xc7b996;
+            const int amber=Scuffed|0xb78140, chalk=Scuffed|0xc2b28f;
             float half=.5f*width;
             Box(-Y*.004f,width,.004f,.169f,0x374244);
             for(int s=-1;s<=1;s+=2)
@@ -91,7 +142,13 @@ namespace Signa.Visual
                     Box(tray,.171f,.004f,1.177f,Joint);
                     for(int k=-6;k<=6;k++)
                         Box(tray+Y*.003f+Z*(k*.088f),.149f,.003f,.022f,k==3?Rust:Slate);
-                    Box(tray+X*(s*.099f),.021f,.006f,1.16f,Iron);
+                    for(int k=-1;k<=1;k+=2)
+                    {
+                        Box(tray+X*(k*.094f),.017f,.006f,1.175f,Iron);
+                        Box(tray+X*(k*.094f)+Y*.003f,.008f,.002f,1.153f,WetSteel|0x7b807b);
+                        for(int m=-1;m<=1;m+=2)
+                            Box(tray+new V(k*.095f,.006f,m*.561f),.017f,.005f,.021f,Joint);
+                    }
                 }
             }
             // Split stencil numerals 01 and 02, read from the approach.
@@ -205,12 +262,12 @@ namespace Signa.Visual
                 V a=edge-X*(side*.211f)+Z*(-2.55f+.18f*j);
                 MarketBeam(a,a-X*(side*.172f)+Z*.078f,Y,.004f,.071f,Ochre);
             }
-            for(int k=0;k<6;k++)
-                Box(deck-X*(side*.804f)+Z*(k*.817f-2.07f),.052f,.004f,k==2?.173f:.526f,0xb8aa86);
+            // Keep only the two corner returns; no through line past the tools.
+            for(int k=-1;k<=1;k+=2)
+                Box(deck-X*(side*.804f)+Z*(k*2.326f),.047f,.004f,.362f,Scuffed|0xad976d);
         }
 
-        // Narrow reveals along the upper steel flight. The east return has only
-        // 255 mm between the existing wall and the original edge of the stair slab.
+        // Narrow reveals sit behind the offset grips on the widened upper flight.
         void MarketReturn(V p,float w,float d,float h,bool west)
         {
             V n=west?X:-X, wall=p+n*w;

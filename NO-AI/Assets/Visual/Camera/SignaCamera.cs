@@ -243,12 +243,12 @@ namespace Signa.Visual
             }
             previousIdeal = ideal;
             bool walk = !flying && returnTime <= 0f && game.State == Link.Ready;
-            var position = clearance.Resolve(pivot,ideal,game.Hand.parent,dt,trail,walk);
+            Vector3 back = Vector3.ProjectOnPlane(rotation*Vector3.back,Vector3.up).normalized;
+            var position = clearance.Resolve(pivot,ideal,game.Hand.parent,dt,trail,walk,back);
             wallPitch = 0f;
             if (walk)
             {
                 fov = clearance.FitFov(fov,dt);
-                Vector3 back = Vector3.ProjectOnPlane(rotation*Vector3.back,Vector3.up).normalized;
                 wallPitch = clearance.FitPitch(position-pivot,back,Mathf.DeltaAngle(0f,rotation.eulerAngles.x),fov);
                 rotation *= Quaternion.Euler(wallPitch,0f,0f);
                 float clip = CameraClearance.Foreground(position-pivot,rotation*Vector3.forward,fov);
@@ -293,9 +293,12 @@ namespace Signa.Visual
             float narrow = 1f - Ease(1.27f,1.66f,aspect);
             // The avenue is framed only on its approach. A turn into the market
             // or a step onto the side road opens the view back to the normal rig.
-            float avenue = Ease(11.8f,18.4f,z)*(1f-Ease(20f,25.2f,z))
+            float lane = (1f-Ease(20f,25.2f,z))
                 * (1f-Ease(.45f,4.8f,Mathf.Abs(path.x+3f)))*face;
-            float weight = Mathf.Lerp(1f-street,1f,avenue);
+            // Blend between the two authored shots once. The default orbit
+            // should only enter when leaving the lane or looking away.
+            float avenue = Ease(11.8f,18.4f,z)*lane;
+            float weight = Mathf.Lerp(1f-street,1f,lane);
             float mix = weight > .0001f ? avenue/weight : 0f;
             // Keep the boom in the slit between the retaining walls at z=16.
             float streetSide = .610f - .20f*Ease(17.85f,20.55f,z);

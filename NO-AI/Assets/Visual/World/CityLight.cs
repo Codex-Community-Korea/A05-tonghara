@@ -98,10 +98,72 @@ namespace Signa.Visual
                 // The existing tint and tiled UV property blocks remain intact.
                 surface.sharedMaterial = asphalt;
             }
+            PaintJunction(forest);
+            // The forest vista installs the actual light before the first LateUpdate.
+            // Read its material once, without changing the V2 mesh or material.
+            asphalt.SetVector("_Beacon",Vector4.zero);
         }
+
+        // Keep all 15 source objects in the route. Only replace their rendering
+        // after verifying both rows are complete and sit on the expected road.
+        readonly MeshRenderer[] paintSources = new MeshRenderer[15];
+        bool paintBound;
+
+        bool MeasureRow(Transform forest,string label,int start,int count,out Vector4 row,out float stride)
+        {
+            row = Vector4.zero;
+            stride = 0;
+            int seen = 0;
+            float left = float.PositiveInfinity, right = float.NegativeInfinity;
+            for (int i=0;i<forest.childCount;i++)
+            {
+                var t = forest.GetChild(i);
+                if (t.name != label) continue;
+                if (seen>=count || !t.TryGetComponent(out MeshRenderer r) ||
+                    !r.enabled || r.forceRenderingOff || !t.gameObject.activeInHierarchy) return false;
+                var b = r.bounds;
+                if (seen==0) row = new Vector4(0,b.center.z-junction.z,b.extents.x,b.extents.z);
+                if (Mathf.Abs(b.center.z-junction.z-row.y)>.005f ||
+                    Mathf.Abs(b.extents.x-row.z)>.005f || Mathf.Abs(b.extents.z-row.w)>.005f)
+                    return false;
+                left = Mathf.Min(left,b.center.x);
+                right = Mathf.Max(right,b.center.x);
+                paintSources[start+seen++] = r;
+            }
+            if (seen!=count || right<=left) return false;
+            stride = (right-left)/(count-1);
+            int slots = 0;
+            for (int i=0;i<count;i++)
+            {
+                float at = (paintSources[start+i].bounds.center.x-left)/stride;
+                int index = Mathf.RoundToInt(at);
+                if (Mathf.Abs(at-index)>.005f || (slots & (1<<index))!=0) return false;
+                slots |= 1<<index;
+            }
+            row.x = left-junction.x;
+            return true;
+        }
+
+        void PaintJunction(Transform forest)
+        {
+            asphalt.SetVector("_Spacing",Vector4.zero);
+            if (!streets[0] || !streets[0].enabled || streets[0].forceRenderingOff ||
+                !MeasureRow(forest,"Intersection crossing stripe",0,5,out var zebra,out var crossStep) ||
+                !MeasureRow(forest,"Cross-street light paint",5,10,out var lane,out var laneStep)) return;
+            asphalt.SetVector("_Zebra",zebra);
+            asphalt.SetVector("_Lane",lane);
+            asphalt.SetVector("_Spacing",new Vector4(crossStep,laneStep,1,0));
+            foreach (var paint in paintSources) paint.forceRenderingOff = true;
+            paintBound = true;
+        }
+
 
         void RestoreRoads()
         {
+            if (paintBound)
+                foreach (var paint in paintSources) if (paint) paint.forceRenderingOff = false;
+            paintBound = false;
+            System.Array.Clear(paintSources,0,paintSources.Length);
             for (int n = 0; n < streets.Length; n++)
             {
                 if (streets[n] && streets[n].sharedMaterial == asphalt)
@@ -235,6 +297,21 @@ namespace Signa.Visual
             if (capturePending)
             {
                 capturePending = false;
+                var vista = transform.Find("Forest | Vista");
+                for (int n=0;vista && n<vista.childCount;n++)
+                {
+                if (!vista.GetChild(n).TryGetComponent(out MeshRenderer part)) continue;
+                if (part && part.sharedMaterial && part.sharedMaterial.shader.name == "Signa/VistaV2")
+                {
+                    Vector4 hub = part.sharedMaterial.GetVector("_RingOrigin");
+                    if (hub.y > junction.y && hub.z > junction.z)
+                    {
+                        hub.w = 1;
+                        asphalt.SetVector("_Beacon",hub);
+                        break;
+                    }
+                }
+                }
                 CaptureStreet(junction);
             }
             asphalt.SetVector(FootId,contact);

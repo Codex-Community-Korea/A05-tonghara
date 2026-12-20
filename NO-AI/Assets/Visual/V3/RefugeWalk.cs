@@ -17,7 +17,7 @@ namespace Signa.Visual
             // Keep the same plant and timber sampling order as the window sequence.
             for(int i=0;i<16;i++){
                 float x=(i-7.5f)*.25f;
-                Box(x,1.998f,-20.77f,.242f,.026f,3.52f,Shade(0x655343,R(.7f,1.13f)));
+                Box(x,1.998f,-20.77f,.242f,.026f,3.52f,Shade(0x655343,R(.7f,1.13f))|FloorOak);
                 Box(x,3.5f,-22.28f,.239f,3,.045f,Shade(0x423831,R(.68f,1.1f)));
             }
             Box(0,1.998f,-20.77f,4,.008f,3.53f,0x1a1e1b);
@@ -236,10 +236,14 @@ namespace Signa.Visual
                 new(1.54f,.78f,.218f),new(-1.54f,.78f,.218f),0xffffff);
             foreach(int s in sides){
                 Anchored(s<0?"West":"East",key);
-                Box(s*.041f,0,-.14f,.074f,1.51f,.08f,Ink);
-                Box(s*.407f,.325f,-.14f,.807f,.038f,.062f,Iron);
-                Box(s*.798f,0,-.14f,.051f,1.51f,.08f,Frame);
-                Box(s*.09f,.018f,-.202f,.039f,.2f,.058f,Gold);
+                Box(s*.041f,0,-.14f,.074f,1.51f,.08f,0x312e28|Steel);
+                Box(s*.006f,0,-.181f,.0021f,1.51f,.003f,0x574c39|Brass);
+                Box(s*.078f,0,-.179f,.003f,1.51f,.004f,0x5f5846|Brass);
+                Box(s*.407f,.325f,-.14f,.807f,.038f,.062f,0x353931|Steel);
+                Box(s*.444f,.344f,-.17f,.727f,.002f,.003f,0x9f8966|Brass);
+                Box(s*.444f,.305f,-.17f,.727f,.002f,.003f,0x151817|Steel);
+                Box(s*.798f,0,-.14f,.051f,1.51f,.08f,0x343a32|Steel);
+                Box(s*.09f,.018f,-.202f,.039f,.2f,.058f,0x916f43|Brass);
             }
             Lock();
             foreach(string name in new[]{"Clamp","Identity"}){
