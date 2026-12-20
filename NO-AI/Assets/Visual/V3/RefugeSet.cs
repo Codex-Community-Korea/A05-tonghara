@@ -21,6 +21,27 @@ namespace Signa.Visual
         bool explicitSelection;
         static readonly string[] anchors={"WindowAnchor","WestPlanterAnchor","EastPlanterAnchor","GateAnchor"};
 
+        // Only the temporary graybox renderers are masked. Their physics remain owned by G2.
+        static readonly string[] proxies={"West Exit Wall","East Exit Wall","Exit Header",
+            "Approach West Rail","Approach East Rail","Practice Exit Sign"};
+        readonly List<Renderer> masked=new();
+        Transform courtyardRoot;
+        void MaskProxies(bool active)
+        {
+            if(!active){
+                foreach(var renderer in masked) if(renderer) renderer.forceRenderingOff=false;
+                masked.Clear();
+                return;
+            }
+            if(!courtyardRoot || masked.Count!=0)return;
+            foreach(var key in proxies){
+                var proxy=courtyardRoot.Find(key);
+                if(!proxy || !proxy.TryGetComponent<Renderer>(out var renderer) || renderer.forceRenderingOff)continue;
+                renderer.forceRenderingOff=true;
+                masked.Add(renderer);
+            }
+        }
+
         // The route owns every decision. Explicit calls let V1 choose visual timing instead.
         public void ShowOpening()=>Select(Shot.Opening);
         public void ShowLaptop()=>Select(Shot.Laptop);
@@ -34,6 +55,7 @@ namespace Signa.Visual
             route=crossing.GetComponent<GrayboxRoute>();
             var courtyard=crossing.transform.Find("Graybox Courtyard");
             if(!courtyard) return;
+            courtyardRoot=courtyard;
             foreach(string key in anchors){
                 var origin=courtyard.Find(key);
                 if(!origin) return;
@@ -73,7 +95,8 @@ namespace Signa.Visual
         static Vector3 Position(System.Numerics.Vector3 v)=>new(v.X,v.Y,v.Z);
         void Present()
         {
-            if(shot==Shot.Hidden){
+            MaskProxies(shot!=Shot.Hidden && isActiveAndEnabled);
+            if(shot==Shot.Hidden || !isActiveAndEnabled){
                 stage.gameObject.SetActive(false);
                 return;
             }
@@ -97,6 +120,10 @@ namespace Signa.Visual
                 } else node.SetPositionAndRotation(p,q);
             }
             paint.SetFloat("_Clock",Time.time);
+            // The warm change is visual only. G2 continues to own broadcast and dismissal.
+            float receive=shot==Shot.Opening && (!route || route.RadioVisible)
+                ? Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(1.64f,1.78f,elapsed)) : 0;
+            paint.SetFloat("_Receive",receive);
             paint.SetFloat("_Wave",wave);
             paint.SetFloat("_Locked",shot==Shot.Locked && final?1:0);
             if(!stage.gameObject.activeSelf) stage.gameObject.SetActive(true);
@@ -147,8 +174,8 @@ namespace Signa.Visual
             }
             return true;
         }
-        void OnDisable(){ if(stage) stage.gameObject.SetActive(false); }
-        void OnDestroy()=>Release();
+        void OnDisable(){ MaskProxies(false); if(stage) stage.gameObject.SetActive(false); }
+        void OnDestroy(){ MaskProxies(false); Release(); }
         void Release()
         {
             if(stage) Destroy(stage.gameObject);
