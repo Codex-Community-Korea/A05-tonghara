@@ -257,6 +257,34 @@ public static class G2Smoke
         Crossroads();
         Require(route.CurrentStage == GrayboxRoute.Stage.Intersection && crossing.IsGrounded && !route.CanLink,
             "bent forest trail leads into the new cross street");
+        // Exercise the optional paths from the same public entry. Check actual
+        // contact and stage state at each stop, including both return directions.
+        void Visit(float x, float z)
+        {
+            Walk(x, z);
+            Step();
+            Require(crossing.IsGrounded && Mathf.Abs(crossing.FeetPosition.y) < .25f &&
+                !route.CanLink && route.RelaysActivated == 0, $"walkable detour at {x},{z}");
+        }
+        Visit(-3, 13);
+        Visit(-7.5f, 13);
+        Visit(-7.5f, 8);
+        Visit(-3, 8);
+        Visit(-3, 19);
+        foreach (float x in new[] {-8f, 2f})
+        {
+            Visit(x, 19);
+            Visit(x, 27);
+            for (int i = 0; i < 70; i++) Step(move: Vector2.up);
+            Require(crossing.FeetPosition.z < 29.1f && crossing.IsGrounded, $"overlook at {x} blocks the edge");
+            Visit(x, 19);
+        }
+        Visit(20, 19);
+        Visit(20, 27);
+        Visit(16, 27);
+        Visit(20, 27);
+        Visit(20, 19);
+        Visit(-3, 19);
         Walk(-3, 28.25f);
         for (int i = 0; i < 30; i++) Step(move: Vector2.up);
         Require(crossing.FeetPosition.z < 29.1f && crossing.IsGrounded, "north branch has a readable physical dead end");
@@ -290,7 +318,11 @@ public static class G2Smoke
             Step(retry: true);
             Crossroads();
             ExteriorStairs();
-            Hold(count);
+            Hold(76);
+            Require(crossing.FeetPosition.y < CityLayout.Training.y - 1f &&
+                Vector3.ProjectOnPlane(crossing.Velocity, Vector3.up).magnitude > CityLayout.FirstVelocity.magnitude + 3f &&
+                !crossing.IsGrounded, "first swing dips and accelerates below the launch roof");
+            Hold(count - 76);
             Vector3 releaseFrom = crossing.FeetPosition;
             Release(105);
             Vector3 land = crossing.FeetPosition;

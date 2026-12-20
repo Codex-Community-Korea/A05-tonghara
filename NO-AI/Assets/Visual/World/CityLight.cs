@@ -12,7 +12,8 @@ namespace Signa.Visual
         Material sky, deck, basin, asphalt;
         static readonly string[] Roads = {
             "East-west cross street", "North street arm", "South street arm",
-            "Market apron", "Service alley floor"
+            "Market apron", "Service alley floor", "West overlook", "East arcade",
+            "Arcade threshold", "Market square", "Loading apron", "Loading yard"
         };
         readonly MeshRenderer[] streets = new MeshRenderer[Roads.Length];
         readonly Material[] original = new Material[Roads.Length];

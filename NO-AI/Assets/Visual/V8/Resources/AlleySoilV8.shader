@@ -1,4 +1,5 @@
 Shader "Signa/V8/AlleySoil" {
+ Properties { [HideInInspector] _WestGlade ("West glade", Float) = 0 }
  SubShader {
   Tags { "RenderType"="Opaque" }
   Pass {
@@ -9,13 +10,14 @@ Shader "Signa/V8/AlleySoil" {
    #pragma target 3.0
    #pragma multi_compile_fog
    #include "UnityCG.cginc"
+   float _WestGlade;
    struct data { float4 pos:SV_POSITION; float3 tint:COLOR; UNITY_FOG_COORDS(0) float3 world:TEXCOORD1; float3 normal:TEXCOORD2; float3 eye:TEXCOORD3; float3 actual:TEXCOORD4; };
    data vert(appdata_full i) {
      data o;
      o.pos=UnityObjectToClipPos(i.vertex);
      float3 p=mul(unity_ObjectToWorld,i.vertex).xyz;
      // Remapped forest mesh keeps the authored mud/asphalt coordinates in UV1.
-     o.world=i.texcoord1.z < -4 ? i.texcoord1.xyz : p;
+     o.world=(i.texcoord1.z < -4 || i.texcoord1.y < -11) ? i.texcoord1.xyz : p;
      o.eye=_WorldSpaceCameraPos.xyz-p;
      o.actual=p;
      o.normal=UnityObjectToWorldNormal(i.normal);
@@ -37,7 +39,21 @@ Shader "Signa/V8/AlleySoil" {
    fixed4 frag(data i):SV_Target {
      float3 p=i.world, n=i.normal;
      float3 c=i.tint*(float3(.55,.63,.68)+.44*saturate(dot(n,float3(.4,.75,-.55)))+.08*n.y);
-     if(abs(p.y-2.027)<.002 && n.y>.9) {
+     if(p.y < -11) {
+       float2 uv=i.actual.xz;
+       float canopy=noise2(uv*1.23+float2(.026*_Time.y,0));
+       float grain=noise2(uv*62);
+       float lichen=noise2(uv*4.1)+.36*noise2(uv*12.3);
+       float wear=1-smoothstep(.18,.98,p.x+.3*(lichen-.67));
+       float3 loam=lerp(float3(.244,.289,.182),float3(.548,.452,.331),wear);
+       float3 dirt=lerp(loam,i.tint,.31);
+       float shade=.62+.48*smoothstep(.25,.75,canopy+.07*sin(uv.y*3+_Time.y*.85));
+       float roots=1-smoothstep(.34,.85,abs(uv.x+5.43-.21*(uv.y-10.5)));
+       shade*=1-.43*roots*(1-smoothstep(.9,1.48,abs(uv.y-10.5)));
+       c=dirt*shade*(.78+.25*grain+.16*lichen);
+       c+=float3(.08,.085,.053)*smoothstep(.86,1.13,lichen)*wear;
+     }
+     else if(abs(p.y-2.027)<.002 && n.y>.9) {
        float2 q=i.actual.xz;
        float warp=noise2(q*1.65)+.38*noise2(q*7.6)-.69;
        float grit=noise2(q*42);
@@ -58,6 +74,11 @@ Shader "Signa/V8/AlleySoil" {
        float soil=edge*smoothstep(7.95,8.6,i.actual.z)*(1-smoothstep(14.1,15.8,i.actual.z));
        c=lerp(c,float3(.224,.201,.149)*(.72+grit*.44),soil);
        c*=.8+.21*smoothstep(8,16,i.actual.z);
+       // Wear continues across the join onto the main track.
+       float turn=min(abs(q.y-8),abs(q.y-13));
+       float branch=(1-smoothstep(.21,.97,turn+warp*.22))*(1-smoothstep(-4.55,-3.07,q.x));
+       c=lerp(c,float3(.49,.403,.303)*(.8+grit*.21+warp*.15),_WestGlade*branch);
+
      }
      #ifndef UNITY_COLORSPACE_GAMMA
      c=GammaToLinearSpace(c);

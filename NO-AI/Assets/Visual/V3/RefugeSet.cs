@@ -10,6 +10,7 @@ namespace Signa.Visual
     {
         readonly Dictionary<string,Transform> nodes = new();
         readonly List<Mesh> meshes = new();
+        readonly RouteSignDepth signs = new();
         RefugeArt art;
         Material paint;
         Transform stage;
@@ -64,6 +65,7 @@ namespace Signa.Visual
             crossing=GetComponentInParent<DroneCrossing>();
             if(!crossing) return;
             route=crossing.GetComponent<GrayboxRoute>();
+            if(route) signs.Attach(route.transform);
             var courtyard=crossing.transform.Find("Graybox Courtyard");
             if(!courtyard) return;
             courtyardRoot=courtyard;
@@ -226,8 +228,9 @@ namespace Signa.Visual
             }
             return true;
         }
-        void OnDisable(){ MaskProxies(false); if(stage) stage.gameObject.SetActive(false); }
-        void OnDestroy(){ MaskProxies(false); Release(); }
+        void OnEnable(){ if(route) signs.Attach(route.transform); }
+        void OnDisable(){ signs.Detach(); MaskProxies(false); if(stage) stage.gameObject.SetActive(false); }
+        void OnDestroy(){ signs.Detach(); MaskProxies(false); Release(); }
         void Release()
         {
             if(stage) Destroy(stage.gameObject);

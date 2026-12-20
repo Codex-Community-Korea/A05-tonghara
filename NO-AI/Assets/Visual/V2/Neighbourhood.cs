@@ -110,7 +110,7 @@ namespace Signa.Visual
             }
         }
 
-        void DistantBlocks()
+        void DistantBlocks(bool forest)
         {
             for(int layer=0;layer<3;layer++)
             {
@@ -125,6 +125,37 @@ namespace Signa.Visual
                     Box(p-Y*63,w,126,11,layer==0?Iron:Joint);
                     Box(p+new V(-w*.21f,1.24f,0),w*.42f,2.48f,5,Zinc);
                     if(j%3==0) Box(p+Y*4,.21f,12,.21f,Ink);
+                    // Distinct service cores, cooling hoods and staggered night-shift windows.
+                    if(forest && layer<2)
+                    {
+                        int form=Math.Abs(j+layer*7)%4;
+                        float side=(j%2==0?-1:1);
+                        V lift=p+new V(w*.32f*side,-20,-5.78f);
+                        Box(lift,w*(form==2?.24f:.13f),42,1.24f,form==1?Zinc:Joint);
+                        Box(lift-Z*.66f,.21f,41.6f,.12f,Iron);
+                        Box(p+Y*.126f,w+.36f,.31f,11.32f,Slate);
+                        if(form==0 || form==3)
+                        {
+                            V room=p+new V(w*.21f*side,1.52f,-1.14f);
+                            Box(room,w*.39f,3.1f,5.1f,Plaster);
+                            Box(room+Y*1.56f,w*.39f+.28f,.21f,5.55f,Joint);
+                            for(int k=-1;k<=1;k++)
+                                Box(room+new V(.68f*k,2.06f,-1.15f),.39f,1.26f,.52f,Iron);
+                        }
+                        if(form==1)
+                        {
+                            Box(p+Y*2.74f,2.9f,.25f,3.14f,Joint);
+                            Tube(p+Y*2.79f,p+Y*5.22f,X,-Z,1.31f,Petrol);
+                            Box(p+Y*5.26f,2.64f,.14f,2.67f,Iron);
+                        }
+                        for(int k=0;k<7;k++)
+                        {
+                            V row=p-Y*(2.48f+k*6)-Z*5.72f;
+                            Box(row,w-.1f,.108f,.54f,Slate);
+                            if((j+k)%3==0)
+                                Box(row+new V(-w*.16f*side,.91f,-.01f),w*.19f,.69f,.114f,Occupied);
+                        }
+                    }
                     for(int k=0;k<14;k++)
                         Box(p-Y*(1.55f+3*k)-Z*5.54f,w*.87f,.9f,.17f,k%7==0?Zinc:Ink);
                 }
@@ -150,14 +181,14 @@ namespace Signa.Visual
                 }
         }
 
-        internal void Neighbourhood(Action<string,VistaGeometry> emit)
+        internal void Neighbourhood(Action<string,VistaGeometry> emit,bool forest)
         {
-            DistantBlocks();
+            DistantBlocks(forest);
             Flush("Skyline",emit);
-            Flats(new V(-28,24,9),11,12,Plaster,0,true);
+            Flats(new V(forest?-33.5f:-28,24,9),11,12,Plaster,0,true);
             Flats(new V(36,-2,8),11,12,Brick,1,false);
             Flush("Courtyard apartments",emit);
-            Flats(new V(-32,3.7f,25),11,10,Brick,2,true);
+            Flats(new V(forest?-34.75f:-32,3.7f,25),11,10,Brick,2,true);
             Flats(new V(40,7,31),10,9,Plaster,3,true);
             Flush("Tenements",emit);
             Flats(new V(-34,31,42),16,13,Slate,5,false);
@@ -166,7 +197,7 @@ namespace Signa.Visual
             Flats(new V(-37,13,64),12,14,Plaster,6,false);
             Flats(new V(37,-3,50),12,13,Brick,7,true);
             Flush("Market row",emit);
-            Flats(new V(54,38,59),13,14,Zinc,8,false);
+            Flats(new V(forest?57.4f:54,38,59),13,14,Zinc,8,false);
             Flats(new V(-55,29,60),12,16,Brick,9,false);
             Flush("North ridge",emit);
             Flanks();
@@ -179,10 +210,13 @@ namespace Signa.Visual
             Core(new V(44,46,72),12,17,1);
             Core(new V(30,6,63),10,12,3);
             Flush("Elevator banks",emit);
-            Bundle(new V(-17.2f,5,16),new V(-24,11,27));
-            Bundle(new V(-29,9,38),new V(-19,-15,45));
-            Bundle(new V(35,4,32),new V(23,-7.6f,18));
-            Bundle(new V(42,11,38),new V(33,1,63));
+            if(!forest)
+            {
+                Bundle(new V(-17.2f,5,16),new V(-24,11,27));
+                Bundle(new V(-29,9,38),new V(-19,-15,45));
+                Bundle(new V(35,4,32),new V(23,-7.6f,18));
+                Bundle(new V(42,11,38),new V(33,1,63));
+            }
             Boulevard();
             Flush("Lower avenue",emit);
         }

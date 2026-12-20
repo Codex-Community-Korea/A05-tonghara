@@ -158,13 +158,13 @@ namespace Signa.Visual
             Slab(a,a+X*w,a+X*w+Y*h,a+Y*h,Z*d,color);
         }
 
-        internal void Build(Action<string,VistaGeometry> emit)
+        internal void Build(Action<string,VistaGeometry> emit, bool forest=false)
         {
             Gate();
             Flush("01 | Far ring",emit);
-            Valley();
+            Valley(forest);
             Flush("Viaducts",emit);
-            Neighbourhood(emit);
+            Neighbourhood(emit,forest);
         }
 
         void Flush(string name,Action<string,VistaGeometry> emit)

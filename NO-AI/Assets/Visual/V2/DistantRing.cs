@@ -88,7 +88,7 @@ namespace Signa.Visual
             }
         }
 
-        void Valley()
+        void Valley(bool forest)
         {
             // Keep all tiers away from the landing and do not terminate a deck mid-air.
             Viaduct(0,-3.85f,39,100,3.45f);
@@ -106,8 +106,12 @@ namespace Signa.Visual
                 Box(center-Y*.6f,2.8f,.49f,44,Joint);
                 for(int k=-2;k<=2;k++)
                     Box(center+new V(0,-24,10*k),1.35f,47,1.15f,Slate);
-                Bundle(new V(s<0?-23:42,8,72),focus+new V(s*22,1,0));
-                Bundle(new V(s<0?-21:37,2,s<0?28:31),new V(s*15,-3.18f,39));
+                // Forest has its own poles at the road edge. The old stays would end in mid-air.
+                if (!forest)
+                {
+                    Bundle(new V(s<0?-23:42,8,72),focus+new V(s*22,1,0));
+                    Bundle(new V(s<0?-21:37,2,s<0?28:31),new V(s*15,-3.18f,39));
+                }
                 // Broken piers descend into the lower street fog.
                 for(int i=0;i<7;i++)
                 {

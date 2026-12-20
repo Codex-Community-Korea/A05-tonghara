@@ -27,18 +27,21 @@ namespace Signa.Visual
             Transform passage = world.Find("Refuge | set/Passage");
             Shader shader = Resources.Load<Shader>("SignaSunbank");
             if (!anchor || (!passage && !shelter)) return;
-            if (shelter) InstallForestPath(world,shelter,anchor);
+            Transform glade=shelter ? shelter.parent.Find("Forest glade west") : null;
+            if (shelter) InstallForestPath(world,shelter,anchor,glade);
             if (!shader || !shader.isSupported) return;
             var garden=new Garden();
             var replaced=new List<Transform>();
             Transform street=shelter ? shelter.parent : null;
             if (street){
+                if(glade)garden.SetGlade(glade.localPosition,glade.localScale);
                 foreach(Transform item in street){
                     if(garden.Dress(item.name,item.localPosition,item.localScale)) replaced.Add(item);
                 }
                 var corner=street.Find("CrossroadsArtAnchor");
                 if(corner) garden.Crossing(corner.localPosition);
                 garden.Understory();
+                if(glade)garden.GladeDetail();
                 mesh=garden.Finish();
             } else mesh=garden.Build();
             paint = new Material(shader);
@@ -55,12 +58,15 @@ namespace Signa.Visual
             foreach (string name in Proxies) Mask(court.Find(name));
         }
 
-        void InstallForestPath(Transform world,Transform shelter,Transform gate)
+        void InstallForestPath(Transform world,Transform shelter,Transform gate,Transform glade)
         {
             Shader shader=Resources.Load<Shader>("AlleySoilV8");
             if(!shader || !shader.isSupported) return;
-            pathMesh=new AlleyGeometry().ForestMesh(shelter.InverseTransformPoint(gate.position));
+            pathMesh=new AlleyGeometry().ForestMesh(shelter.InverseTransformPoint(gate.position),
+                glade ? shelter.InverseTransformPoint(glade.position) : V.zero,
+                glade ? glade.localScale : V.zero);
             soil=new Material(shader);
+            soil.SetFloat("_WestGlade",glade ? 1f : 0f);
             path=new GameObject("V8 | forest footpath");
             path.transform.SetParent(world,false);
             path.transform.SetPositionAndRotation(shelter.position,shelter.rotation);
@@ -349,17 +355,17 @@ namespace Signa.Visual
                     p=next;
                 }
             }
-            void Bank(V centre,V size,V front,bool rich)
+            void Bank(V centre,V size,V front,bool rich,bool doubleSided=false)
             {
                 V along=V.Cross(Up,front);
                 float depth=Mathf.Abs(V.Dot(size,front)),length=Mathf.Abs(V.Dot(size,along));
                 V start=centre-along*length*.5f;
                 V baseEdge=start+front*(depth*.5f-.048f)-Up*size.y*.5f;
-                if(front.z>=0 || length<6)Bar(start,start+along*length,depth*.84f,size.y,0x3a392e);
+                if(front.z>=0 || !doubleSided)Bar(start,start+along*length,depth*.84f,size.y,0x3a392e);
                 int rows=Mathf.Max(3,Mathf.RoundToInt(size.y/.36f));
                 float course=size.y/rows;
                 // Break up the square returns at each exposed end.
-                if(front.z>=0 || length<6){
+                if(front.z>=0 || !doubleSided){
                     for(int k=0;k<rows;k++){
                         V off=Up*((k+.5f)*course-size.y*.5f);
                         Slab(start+off+along*.027f,front,-along,depth*.94f,course-.017f,.041f,k%3==0);
@@ -450,6 +456,128 @@ namespace Signa.Visual
             {
                 StreetVerge(-1,p); StreetVerge(1,p);
             }
+            // In the expanded layout the old tree proxies are inside the new walk.
+            // Work in Forest and Market Street coordinates, with the floor top as the datum.
+            internal bool expanded;
+            float gladeY;
+
+            internal void SetGlade(V floor,V size)
+            {
+                expanded=true;
+                gladeY=floor.y+size.y*.5f;
+            }
+
+            void CutFace(V at,V axis,float radius)
+            {
+                V u=V.Cross(axis,Up).normalized, v=V.Cross(axis,u).normalized;
+                for(int k=0;k<12;k++){
+                    float a=k*6.2831853f/12,b=(k+1)*6.2831853f/12;
+                    V s=(u*Mathf.Cos(a)+v*Mathf.Sin(a))*radius;
+                    V t=(u*Mathf.Cos(b)+v*Mathf.Sin(b))*radius;
+                    Quad(at+s,at+t,at+t*.84f,at+s*.84f,0x44372b);
+                    Quad(at+s*.84f,at+t*.84f,at+t*.69f,at+s*.69f,0xc69b60);
+                    Quad(at+s*.69f,at+t*.69f,at+t*.62f,at+s*.62f,0x87603e);
+                    Facet(at+s*.62f,at+t*.62f,at,k%4==0?0x926b42:0xab8050);
+                }
+            }
+            void Windfall()
+            {
+                V a=new V(-5.75f,gladeY+.305f,9.32f);
+                V b=new V(-5.19f,gladeY+.235f,11.63f);
+                V axis=(b-a).normalized;
+                Limb(a,b,.276f,.195f,0x493e31);
+                CutFace(a-axis*.002f,-axis,.277f);
+                CutFace(b+axis*.002f,axis,.197f);
+                for(int k=0;k<18;k++){
+                    float t=k*6.2831853f/18;
+                    V radial=V.right*Mathf.Cos(t)+Up*Mathf.Sin(t);
+                    radial=(radial-axis*V.Dot(axis,radial)).normalized;
+                    float u=R(.02f,.34f),v=R(.52f,.98f);
+                    V p=V.Lerp(a,b,u)+radial*Mathf.Lerp(.262f,.184f,u);
+                    V q=V.Lerp(a,b,v)+radial*Mathf.Lerp(.262f,.184f,v);
+                    Limb(p,q,R(.017f,.036f),.012f,radial.y>.58f?0x65753a:0x352d23);
+                }
+                for(int j=0;j<7;j++){
+                    V p=V.Lerp(a,b,R(.08f,.93f));
+                    V q=p+new V(R(-.41f,.34f),R(.27f,.56f),R(-.16f,.15f));
+                    Limb(p,q,.056f,.026f,0x534636);
+                    CutFace(q,(q-p).normalized,.026f);
+                }
+                // Bracket fungi on the shaded, trail-facing flank.
+                for(int j=0;j<11;j++){
+                    float t=R(.26f,.79f);
+                    V q=V.Lerp(a,b,t)-V.right*Mathf.Lerp(.224f,.154f,t)+Up*R(-.039f,.113f);
+                    float radius=R(.045f,.116f);
+                    for(int k=0;k<6;k++){
+                        float x=k*.5235988f;
+                        V edge=q+radius*(V.left*Mathf.Sin(x)+V.forward*Mathf.Cos(x));
+                        V next=q+radius*(V.left*Mathf.Sin(x+.5235988f)+V.forward*Mathf.Cos(x+.5235988f));
+                        Facet(q+Up*.027f,edge,next,0xae7041);
+                        Quad(edge,next,next-Up*.012f,edge-Up*.012f,0xe0bf86);
+                    }
+                }
+            }
+
+            internal void GladeDetail()
+            {
+                Windfall();
+                // A small island between the two crossings: leave the return sightline open.
+                for(int k=0;k<47;k++){
+                    float z=R(9.32f,11.64f);
+                    V p=new V(-5.45f+.21f*(z-10.5f)+R(-.45f,.46f),gladeY+.026f,z);
+                    if(k%6==0) Slab(p+Up*.098f,V.forward,V.left,.32f,.196f,.17f,true);
+                    if(k%4==0) Fern(p,V.left,R(.23f,.39f));
+                    else Grass(p,R(.19f,.44f),8);
+                }
+                // An uneven fringe at the base of the outer tree line.
+                for(int j=0;j<40;j++){
+                    V p=new V(R(-9.48f,-8.99f),gladeY+.023f,R(7.11f,14.06f));
+                    Grass(p,R(.27f,.68f),9);
+                    if(j%5==0)Fern(p,V.right,R(.32f,.46f));
+                }
+                // Roots and outcrops follow the west wall, away from both turns.
+                for(int i=3;i<9;i++){
+                    float z=2.3f+i*1.43f;
+                    V root=new V(-9.28f+.14f*Mathf.Cos(z*1.7f),gladeY,z);
+                    for(int k=0;k<5;k++){
+                        float theta=k*.68f-1.36f;
+                        V outward=new V(Mathf.Cos(theta),0,Mathf.Sin(theta));
+                        V knee=root+outward*.36f+Up*.11f;
+                        Limb(root+Up*.54f,knee,.095f,.055f,0x423b2b);
+                        Limb(knee,root+outward*R(.44f,.65f)+Up*.024f,.055f,.018f,0x4b4930);
+                    }
+                }
+                for(int j=0;j<20;j++){
+                    float z=R(7.19f,13.91f);
+                    V p=new V(-9.07f+R(-.13f,.17f),gladeY+.071f,z);
+                    Slab(p,V.forward,V.right,R(.25f,.71f),R(.16f,.48f),R(.12f,.31f),true);
+                }
+                // Wind-blown leaves carry their own per-leaf phase in alpha.
+                // Markers 222..243 are distinct from rooted frond and blade weights.
+                for(int j=0;j<22;j++){
+                    V p=new V(R(-9f,-5.06f),gladeY+.07f,R(7.15f,13.87f));
+                    V span=new V(R(.052f,.126f),.017f,.034f);
+                    V mid=p+span*.53f;
+                    V side=new V(-.009f,.012f,.028f);
+                    byte marker=(byte)(222+j);
+                    Facet(p,mid+side,p+span,0xa48b45,marker,marker,marker);
+                    Facet(p+span,mid-side,p,0x907746,marker,marker,marker);
+                }
+                // Wind-swept leaf litter lies flush against the path.
+                for(int j=0;j<175;j++){
+                    float z=R(6.93f,14.21f);
+                    float x=R(-9.45f,-4.68f);
+                    V p=new V(x,gladeY+R(.033f,.037f),z);
+                    float a=R(-.73f,.74f)+.28f*Mathf.Sin(z*2.8f);
+                    V d=new V(Mathf.Cos(a),0,Mathf.Sin(a));
+                    V r=V.Cross(Up,d)*R(.014f,.037f);
+                    V q=p+d*R(.06f,.155f);
+                    V half=V.Lerp(p,q,.46f);
+                    int c=j%4==0?0xa98044:j%3==0?0x8b7f43:0x635234;
+                    Facet(p,half+r,q,c);
+                    Facet(q,half-r,p,c);
+                }
+            }
             internal bool Dress(string id,V position,V size)
             {
                 V front;
@@ -460,11 +588,16 @@ namespace Signa.Visual
                     case "Forest retaining wall east":
                     case "Forest bend boundary":
                     case "Clearing east brush edge": front=V.left;break;
+                    case "Glade south":front=V.forward;break;
+                    case "Glade north":front=V.back;break;
                     case "Trail face at bend":
                     case "Clearing north brush edge":front=V.back;break;
                     case "South street retaining wall":
                     case "South west curb wall":front=V.forward;break;
-                    case "Forest trunk": Woodland(new V(position.x,-.04f,position.z),size.y/.9f);return true;
+                    case "Forest trunk":
+                        if(expanded && position.x< -4.5f && position.x> -9.8f && position.z>5.9f && position.z<15.1f)
+                            position.x=-9.28f+.14f*Mathf.Cos(position.z*1.7f);
+                        Woodland(new V(position.x,-.04f,position.z),expanded && position.x< -8.9f ? Mathf.Max(4.58f,size.y/.9f) : size.y/.9f);return true;
                     case "Forest canopy": return true;
                     default:return false;
                 }
@@ -472,7 +605,7 @@ namespace Signa.Visual
                 Bank(position,size,front,rich);
                 if(id.StartsWith("South ")){
                     // Both faces of the cross-street curb can be seen from the bend.
-                    Bank(position,size,-front,false);
+                    Bank(position,size,-front,false,true);
                 }
                 return true;
             }
@@ -485,6 +618,7 @@ namespace Signa.Visual
                 for(int j=0;j<82;j++){
                     float z=R(8.64f,15.33f);
                     float x=j%2==0?R(-6.82f,-4.98f):R(-.98f,3.81f);
+                    if(expanded && x<0 && z<14.63f)continue;
                     Grass(new V(x,-.048f,z),R(.23f,.73f),8);
                 }
             }

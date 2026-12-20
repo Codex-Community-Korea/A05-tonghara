@@ -43,7 +43,8 @@ Shader "Signa/VistaV2"
                     float bone = v.gait.z;
                     float height = (o.ws.y-v.gait.w)/v.gait.y;
                     float phase = t*4.8 + v.gait.x*2.17 + v.gait.y*9;
-                    float stepZ = sin(phase)*sign(bone);
+                    float swing = sin(phase);
+                    float stepZ = swing*sign(bone);
                     float lift = max(0,cos(phase)*sign(bone));
                     o.ws.z += z-v.gait.x;
                     if (abs(bone)<2.5)
@@ -51,10 +52,12 @@ Shader "Signa/VistaV2"
                         float leg = saturate((.87-height)*1.36);
                         float arm = saturate((1.37-height)*1.93);
                         o.ws.z += v.gait.y*stepZ*(abs(bone)<1.5 ? .202*leg : -.144*arm);
-                        o.ws.y += v.gait.y*(.028*abs(sin(phase))*(1-leg)+.082*lift*leg);
+                        float knee = max(0,1-abs(height-.44)*2.53);
+                        if (abs(bone)==1) o.ws.z += .093*lift*knee;
+                        o.ws.y += v.gait.y*(.024*abs(swing)*(1-leg)+.081*lift*leg);
                         o.ws.x += .022*cos(phase)*saturate(height*1.3);
                     }
-                    o.visibility = smoothstep(0,3,z)*(1-smoothstep(48,60,z));
+                    o.visibility = smoothstep(0,1.55,z)*(1-smoothstep(48,60,z));
                 }
                 o.pos = UnityWorldToClipPos(o.ws);
                 o.normal = UnityObjectToWorldNormal(v.normal);
@@ -129,7 +132,8 @@ Shader "Signa/VistaV2"
                     float west = smoothstep(12,23,-delta.x);
                     float edge = exp2(-abs(radius-23.95)*6);
                     float rail = exp2(-abs(radius-16.64)*2.6);
-                    rgb += west*ringMask*(edge*.61+rail*.35)*float3(1,.90,.67);
+                    float arcLight = exp2(-abs(radius-23.95)*.78-abs(delta.y+5)*.26);
+                    rgb += west*ringMask*(edge*.61+rail*.35+arcLight*.22)*float3(1,.90,.67);
                 }
                 return half4(rgb,1);
             }

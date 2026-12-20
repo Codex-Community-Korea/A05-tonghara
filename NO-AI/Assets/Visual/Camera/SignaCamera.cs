@@ -62,7 +62,7 @@ namespace Signa.Visual
             bool framedWalk = lastPanFrame < 0 && havePose && route && route.isActiveAndEnabled &&
                 route.CurrentStage <= GrayboxRoute.Stage.Intersection;
             bool moved = look.Read(takeover ? angles.y : look.Yaw,
-                takeover || framedWalk ? Mathf.DeltaAngle(0f, angles.x) : look.Pitch);
+                takeover || framedWalk ? Mathf.DeltaAngle(0f, angles.x) - clearance.LiftPitch : look.Pitch);
             if (moved) lastPanFrame = Time.frameCount;
             if (moved && takeover)
             {
@@ -238,7 +238,13 @@ namespace Signa.Visual
                 returnTime = Mathf.Max(0f, returnTime - dt);
             }
             previousIdeal = ideal;
-            transform.SetPositionAndRotation(clearance.Resolve(pivot, ideal, game.Hand.parent, dt, trail), rotation);
+            var position = clearance.Resolve(pivot, ideal, game.Hand.parent, dt, trail,
+                !flying && returnTime <= 0f && game.State == Link.Ready);
+            // The wall offset is display-only. Never feed it into movement or mouse input.
+            if (clearance.LiftPitch > 0f)
+                rotation *= Quaternion.Euler(Mathf.Min(clearance.LiftPitch,
+                    82f - Mathf.DeltaAngle(0f,rotation.eulerAngles.x)),0f,0f);
+            transform.SetPositionAndRotation(position, rotation);
             lens.fieldOfView = fov;
             havePose = true;
             previousFeet = feet;

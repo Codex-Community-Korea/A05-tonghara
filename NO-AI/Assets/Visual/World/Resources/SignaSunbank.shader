@@ -23,7 +23,18 @@ Shader "Signa/Sunbank"
     Vary o;
     float3 p=mul(unity_ObjectToWorld,vertex).xyz;
     float breeze=sin(dot(p.xz,float2(.92,.56))+_Time.y*1.56)+.37*sin(3.8*p.z+_Time.y*3.1);
-    p.xz+=float2(.043,.019)*breeze*color.a;
+    float seed=floor(color.a*255+.5);
+    if(seed>=222 && seed<=243){
+      float phase=seed-222;
+      float fall=frac(.067*_Time.y+phase*.618034);
+      float theta=phase*5.73+fall*13.2;
+      p.y+=(1-fall)*(2.7+.48*cos(phase))+.044*sin(theta*3);
+      p.xz+=float2(.43*sin(theta),.38*cos(theta*.77));
+      color.a=0;
+    }else{
+      float gust=1+.31*sin(1.12*_Time.y+.65*p.z-.2*p.x);
+      p.xz+=float2(.043,.019)*breeze*color.a*gust;
+    }
     o.worldPos=p;
     o.pos=mul(UNITY_MATRIX_VP,float4(p,1));
     o.color=color;

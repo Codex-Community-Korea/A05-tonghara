@@ -35,22 +35,10 @@ namespace Signa.Visual
             district = new GameObject("Forest | Vista");
             district.transform.SetParent(transform,false);
             var geo = new VistaGeometry();
-            geo.Build((label, mesh) =>
+            geo.ForestCity(ground,ring,(label,mesh) =>
             {
-                // Fit the R6 street under the new route and move each lift bank as a unit
-                // outside the market and the eastbound filming path. Keep all original faces.
-                V shift = label=="01 | Far ring" ? ring-VistaGeometry.focus : ground;
-                // Point the low notch in the skyline down the new avenue, behind the trees.
-                if (label=="Skyline") shift+=new V(-16,0,20);
-                if (label=="Lower avenue") shift.y-=15f;
-                bool banks = label=="Elevator banks";
                 for (int j=0;j<mesh.points.Count;j++)
-                {
-                    V v = mesh.points[j];
-                    if (banks) v.x += v.x<0 ? -12f : 42f;
-                    if (label=="01 | Far ring") v=VistaGeometry.ForestArc(v);
-                    mesh.points[j]=transform.InverseTransformPoint(v+shift);
-                }
+                    mesh.points[j]=transform.InverseTransformPoint(mesh.points[j]);
                 Install(label,mesh);
             });
             Transform north = forest.Find("North street arm");
@@ -67,6 +55,7 @@ namespace Signa.Visual
                 // Retain the solid boundary and the authored road barricade on its near side.
                 Cover(closure);
             }
+            DressPromenade(forest,geo);
             foreach (Transform piece in forest)
                 if (piece.name=="Ring landmark segment" || piece.name=="District skyline mass" ||
                     piece.name=="West ring support" || piece.name=="East ring support") Cover(piece);
@@ -91,6 +80,25 @@ namespace Signa.Visual
 
     internal sealed partial class VistaGeometry
     {
+        internal void ForestCity(V ground,V ring,System.Action<string,VistaGeometry> emit)
+        {
+            Build((label,mesh) =>
+            {
+                bool gate=label=="01 | Far ring";
+                bool banks=label=="Elevator banks";
+                V shift=gate ? ring-focus : ground;
+                if (label=="Skyline") shift+=new V(-16,0,20);
+                if (label=="Lower avenue") shift.y-=15f;
+                for (int j=0;j<points.Count;j++)
+                {
+                    V v=points[j];
+                    if (banks) v.x+=v.x<0 ? -12f : 42f;
+                    points[j]=(gate ? ForestArc(v) : v)+shift;
+                }
+                emit(label,mesh);
+            },true);
+        }
+
         // The Forest district swaps X and Z. Restoring winding prevents back-face culling.
         internal void SwapDistrictAxes()
         {

@@ -63,13 +63,13 @@ namespace Signa.Visual
             float t=(z-StartZ)/(EndZ-StartZ);
             return .52f*(float)Math.Sin(t*6.283)*(1-t*.5f);
         }
-        void Soil()
+        void Soil(bool forest)
         {
             V[] prev=null;
             int[] tint={0x414c39,0x4e563a,0x54513d,0x605644,0x6e604f,0x756859,0x7d7060,0x796b5d,0x685e52,0x615c4c,0x535340,0x4c523c,0x414936};
             for(int j=0;j<=64;j++){
                 float z=StartZ+(EndZ-StartZ)*j/64f;
-                float edge=1.59f+Math.Min(1,Math.Max(0,(-z-9.24f)*2))*4.22f;
+                float edge=forest ? 5.81f : 1.59f+Math.Min(1,Math.Max(0,(-z-9.24f)*2))*4.22f;
                 float x=Bend(z),w=.89f+Rand(-.052f,.052f);
                 var row=new V[14];
                 for(int k=0;k<14;k++){
@@ -160,7 +160,7 @@ namespace Signa.Visual
         int roadEnd;
         internal void Build(bool forest=false)
         {
-            Soil();
+            Soil(forest);
             for(int i=0;i<240;i++){
                 float z=Rand(StartZ+.1f,EndZ-.1f),x=Bend(z)+Rand(-1.07f,1.07f);
                 float r=Rand(.009f,.052f);
@@ -186,11 +186,47 @@ namespace Signa.Visual
         }
 
         // This is consumed by Sunbank only. The legacy AlleyWalk component stays off.
-        internal Mesh ForestMesh(V gate)
+        // Metric distance to a single looping track. Corners soften where the paths meet.
+        internal static float GladeDistance(float x,float z)
+        {
+            float trail=-7.5f+.145f*Mathf.Sin((z-8f)*1.256637f);
+            float u=Mathf.Clamp01((-x-4.5f)/3f);
+            float cross=Mathf.Min(Mathf.Abs(z-8f-.082f*Mathf.Sin(3.141593f*u)),
+                                  Mathf.Abs(z-13f+.093f*Mathf.Sin(3.141593f*u)));
+            float dz=Mathf.Max(0,Mathf.Abs(z-10.5f)-2.5f);
+            float dx=Mathf.Max(0,trail-x);
+            return Mathf.Min(Mathf.Sqrt((x-trail)*(x-trail)+dz*dz),Mathf.Sqrt(cross*cross+dx*dx));
+        }
+
+        internal void AddGlade(List<V> fitted,V floor,V size)
+        {
+            // UV1.y=-12 identifies only the new glade. Existing trail UVs stay unchanged.
+            const int nx=42,nz=56;
+            int first=fitted.Count;
+            for(int j=0;j<=nz;j++)for(int i=0;i<=nx;i++){
+                float x=floor.x+size.x*(i/(float)nx-.5f);
+                float z=floor.z+size.z*(j/(float)nz-.5f);
+                if(i>0 && i<nx)x+=Rand(-.032f,.032f);
+                if(j>0 && j<nz)z+=Rand(-.035f,.035f);
+                float d=GladeDistance(x,z)+Rand(-.093f,.093f);
+                float worn=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.24f,1.06f,d));
+                int tint=d<.43f?0x927858:d<.72f?0x77654a:d<.96f?0x655e40:0x485236;
+                float y=floor.y+size.y*.5f+.029f+Rand(-.0007f,.0007f);
+                fitted.Add(new V(x,y,z));
+                points.Add(new V(d,-12,worn));
+                colors.Add(C(tint,Rand(.93f,1.06f)));
+                if(i==0||j==0)continue;
+                int q=first+j*(nx+1)+i;
+                indices.Add(q-nx-2);indices.Add(q-1);indices.Add(q);
+                indices.Add(q-nx-2);indices.Add(q);indices.Add(q-nx-1);
+            }
+        }
+        internal Mesh ForestMesh(V gate,V floor,V size)
         {
             Build(true);
             var fitted=new List<V>(points.Count);
             for(int i=0;i<points.Count;++i) fitted.Add(ForestPoint(points[i],gate,i<roadEnd));
+            if(size.x>0 && size.z>0)AddGlade(fitted,floor,size);
             var result=new Mesh { name="V8 | forest footpath" };
             result.SetVertices(fitted);
             result.SetUVs(1,points);

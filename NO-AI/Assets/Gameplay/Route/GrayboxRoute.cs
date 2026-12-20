@@ -26,8 +26,7 @@ namespace Signa
         MaintenanceDistrict district;
         RouteRadio radio;
         MaterialPropertyBlock grayboxColor;
-        GUIStyle routeLabel;
-        Font routeFont;
+        readonly Signa.Visual.RouteHud hud = new Signa.Visual.RouteHud();
         float practiceHold;
         string practiceResult;
         string temporaryMessage;
@@ -41,7 +40,7 @@ namespace Signa
         public bool ServiceLatchOpen => district.Unlocked;
         public bool ServiceToolsReady => district.ToolsReady;
         public bool ServicePowerReady => district.PowerReady;
-        public const string DemoVersion = "FOREST R2/R5 0.8";
+        public const string DemoVersion = "FOREST R8";
 
         public Stage CurrentStage { get; private set; }
         public bool CanLink => CurrentStage is Stage.FirstCrossing or Stage.SecondCrossing or Stage.FinalCrossing;
@@ -87,7 +86,7 @@ namespace Signa
         void Start() => ReplayRadio();
         void OnDestroy()
         {
-            if (routeFont) Destroy(routeFont);
+            hud.Dispose();
         }
 
         // Advance after movement so relay and notebook checks use the current grounding result.
@@ -217,7 +216,7 @@ namespace Signa
         void Signal(string message)
         {
             temporaryMessage = message;
-            messageUntil = Time.unscaledTime + 8f;
+            messageUntil = Time.unscaledTime + 3.5f;
         }
 
         void Caption(string message, float duration)
@@ -271,6 +270,7 @@ namespace Signa
 
         void RestartAtRelay()
         {
+            messageUntil = 0;
             district.ResetInput();
             radio.SilenceNotebook();
             secondFlightReleased = false;
@@ -433,80 +433,123 @@ namespace Signa
             renderer.SetPropertyBlock(tiling);
         }
 
+        // One objective, one input and one radio caption. Gameplay owns all timing.
         void OnGUI()
         {
-            string message = CurrentStage switch
+            if (Event.current.type != EventType.Repaint || !crossing) return;
+            string area = "", goal = "", key = "", action = "";
+            float progress = -1f;
+            bool danger = false, latch = false;
+            string caption = captionUntil > Time.unscaledTime ? spokenCaption : null;
+            string notice = messageUntil > Time.unscaledTime ? temporaryMessage : null;
+            void Hint(string title, string input = "", string verb = "")
             {
-                Stage.StartRoom => RadioVisible
-                    ? "숲 구조 쉼터 · 무전을 들으며 이동하세요.   화면 [F10 / F11]"
-                    : "숲 구조 쉼터 · 옹벽을 따라 나갈 길을 살펴보세요.",
-                Stage.Courtyard => "숲길 · 통나무와 장작 살피기 [F]  /  시점 [클릭 후 마우스 이동]  /  해제 [Esc]",
-                Stage.Intersection => "시장 교차로 · 짐 싣는 골목과 외벽 계단이 같은 지붕으로 이어집니다.",
-                Stage.Approach => practiceResult ?? "안전 통로 · [E]를 누르고 놓아 경고 시점을 연습할 수 있습니다.",
-                Stage.FirstCrossing when crossing.HasTransferred => "갈아타기 성공. 중계기 옥상 위에서 [E]를 놓으세요.",
-                Stage.FirstCrossing when crossing.State == DroneCrossing.LinkState.Released =>
-                    "관성으로 이동 중. 두 번째 드론이 범위에 들어오면 [E]를 새로 누르세요.",
-                Stage.FirstCrossing => "정지선에서 [E]로 연결하고 놓은 뒤, 옆에서 오는 드론으로 갈아타세요.",
-                Stage.Relay when !crossing.HasTransferred => "연습 착지 완료. [R]로 돌아가 두 번째 드론으로 갈아타세요.",
-                Stage.Relay when district.Unlocked => "잠금 해제. 차폐벽 뒤 중계기에서 [F]로 송신하세요.",
-                Stage.Relay when district.NearLatch && !district.Prepared =>
-                    "레버에 공구와 전력이 필요합니다. 공구함과 전력함을 찾아 [F]로 준비하세요.",
-                Stage.Relay when district.NearLatch => district.MissedLatch
-                    ? "놓는 시점을 놓쳤습니다. [E]로 곧바로 다시 시도하세요."
-                    : "점검 레버 · [E]를 누르고 초록 구간에서 놓으세요.",
-                Stage.Relay => "오래된 정비 구역 · 멈춘 환풍기를 찾으세요.",
-                Stage.SecondCrossing => RadioLine(),
-                Stage.DistrictRelays => $"촬영 · 중계기 {RelaysActivated}/4   {RadioLine()}  [F]",
-                Stage.Notebook => "네 신호가 모였다. 기록실 노트북을 확인하세요.  [F]",
-                Stage.FinalCrossing => "H-0841 확인. 정지 드론에 가까이 가서 [E]를 끝까지 누르세요.",
-                Stage.Ending => "신호 역류  |  H-0842  |  녹지 창문 잠김",
-                Stage.PublicComplete => "첫 전송 확인  |  공개 데모 완료",
-                _ => ""
-            };
-            routeLabel ??= new GUIStyle(GUI.skin.box)
-            {
-                fontSize = 14,
-                wordWrap = true,
-                alignment = TextAnchor.MiddleCenter
-            };
-            if (!routeFont)
-                routeFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR" }, 16);
-            if (routeFont) routeLabel.font = routeFont;
-            float width = Mathf.Min(640, Screen.width - 36);
-            if (CurrentStage == Stage.StartRoom)
-            {
-                string mode = IsPublicDemo ? "공개 도시 데모" : "촬영 모드";
-                GUI.Box(new Rect(18, 18, width, 54), $"SIG:NA  |  {mode}  |  {DemoVersion}\n숲 구조 쉼터", routeLabel);
+                goal = title;
+                key = input;
+                action = verb;
             }
-            GUI.Box(new Rect(18, 80, width, 46), message, routeLabel);
-            bool captionVisible = captionUntil > Time.unscaledTime;
-            if (captionVisible)
-                GUI.Box(new Rect(18, 130, width, 46), spokenCaption, routeLabel);
-            else if (messageUntil > Time.unscaledTime)
-                GUI.Box(new Rect(18, 130, width, 46), temporaryMessage, routeLabel);
-            if (CurrentStage != Stage.Ending)
-                GUI.Box(new Rect(18, captionVisible || messageUntil > Time.unscaledTime ? 204 : 130, 170, 28),
-                    "무전 다시 듣기 [T]", routeLabel);
-            if (captionVisible && messageUntil > Time.unscaledTime)
-                GUI.Box(new Rect(18, 238, width, 46), temporaryMessage, routeLabel);
-
-            if (CurrentStage == Stage.Relay && district.NearLatch && !district.Unlocked)
-                DrawTimingBar(district.LatchProgress, .65f / 1.25f, 1.05f / 1.25f);
-            else if (CurrentStage == Stage.Approach && practiceHold > 0)
-                DrawTimingBar(Mathf.Clamp01(practiceHold / crossing.HoldSeconds), DroneCrossing.WarningProgress, 1);
-        }
-
-        static void DrawTimingBar(float progress, float greenStart, float greenEnd)
-        {
-            const float width = 220;
-            Color previous = GUI.color;
-            GUI.color = Color.black;
-            GUI.DrawTexture(new Rect(18, 184, width, 14), Texture2D.whiteTexture);
-            GUI.color = new Color(.25f, .8f, .55f);
-            GUI.DrawTexture(new Rect(18 + width * greenStart, 184, width * (greenEnd - greenStart), 14), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            GUI.DrawTexture(new Rect(18 + width * progress, 182, 3, 18), Texture2D.whiteTexture);
-            GUI.color = previous;
+            switch (CurrentStage)
+            {
+                case Stage.StartRoom:
+                    area = IsPublicDemo ? "SIG:NA   /   숲속 쉼터" : "SIG:NA   /   촬영 모드";
+                    Hint("오두막 밖으로 나가기", "WASD", "이동");
+                    break;
+                case Stage.Courtyard:
+                    area = "숲길";
+                    if (Vector3.Distance(crossing.FeetPosition, new Vector3(1.7f, 0, 4.5f)) < 1.6f ||
+                        Vector3.Distance(crossing.FeetPosition, new Vector3(-2.3f, 0, 5.7f)) < 1.7f)
+                        Hint("시장으로 이어지는 길 찾기", "F", "주변 살펴보기");
+                    else Hint("돌담을 따라 시장으로 가기", "마우스", "시점 회전");
+                    break;
+                case Stage.Intersection:
+                    area = "시장 교차로";
+                    Hint("상가 옥상으로 올라가기", "T", "길 안내 다시 듣기");
+                    break;
+                case Stage.Approach:
+                    area = "시장 상가";
+                    Hint("계단을 따라 옥상으로 가기", "E", "길게 눌러 연결 연습");
+                    if (practiceHold>0)
+                    {
+                        progress = Mathf.Clamp01(practiceHold / crossing.HoldSeconds);
+                        danger = progress >= DroneCrossing.WarningProgress;
+                        Hint("연결 연습", "E", danger ? "지금 놓기" : "경고가 뜰 때까지 누르기");
+                    }
+                    else if (!string.IsNullOrEmpty(practiceResult)) notice = practiceResult;
+                    break;
+                case Stage.FirstCrossing:
+                case Stage.SecondCrossing:
+                case Stage.FinalCrossing:
+                    bool first = CurrentStage == Stage.FirstCrossing;
+                    area = first ? "시장 옥상" : IsFinalAttempt ? "기록실   /   H-0841" : "중계동";
+                    notice = null;
+                    string target = first ? "첫 드론에 연결하기" : IsFinalAttempt ? "마지막 신호 보내기" : "기록동으로 건너가기";
+                    switch (crossing.State)
+                    {
+                        case DroneCrossing.LinkState.Recalled:
+                            danger = true;
+                            Hint("드론에 회수됐어요", "R", "다시 시도");
+                            break;
+                        case DroneCrossing.LinkState.Linked:
+                            progress = crossing.Progress;
+                            danger = !IsFinalAttempt && progress >= DroneCrossing.WarningProgress;
+                            if (IsFinalAttempt) Hint(target, "E", "끝까지 누르기");
+                            else if (first && crossing.HasTransferred) Hint("환승 성공", "E", "중계동 위에서 놓기");
+                            else if (first) Hint("두 번째 드론으로 갈아타기", "E", danger ? "지금 놓기" : "경고가 뜨면 놓기");
+                            else Hint(target, "E", danger ? "지금 놓기" : "낮은 지붕 위에서 놓기");
+                            break;
+                        case DroneCrossing.LinkState.Released:
+                            if (first && !crossing.HasTransferred)
+                            {
+                                if (crossing.HandoffInRange)
+                                    Hint("두 번째 드론이 닿는 거리예요", "E", crossing.MustReleaseLinkKey ? "놓고 즉시 다시 누르기" : "지금 다시 누르기");
+                                else Hint("두 번째 드론을 기다리기", "E", "범위에 들어오면 다시 누르기");
+                            }
+                            else Hint(IsFinalAttempt ? "다시 연결하기" : "착지 중");
+                            break;
+                        default:
+                            if (!crossing.IsInLinkRange) Hint(target, "WASD", "드론 아래 원 안으로 이동");
+                            else Hint(target, "E", crossing.MustReleaseLinkKey ? "놓고 다시 누르기" : "길게 누르기");
+                            break;
+                    }
+                    break;
+                case Stage.Relay:
+                    area = "중계동   /   정비 구역";
+                    if (!crossing.HasTransferred) Hint("두 번째 드론으로 갈아타야 해요", "R", "다시 시도");
+                    else if (district.Unlocked) Hint("차폐벽 뒤 중계기 찾기", "F", "신호 보내기");
+                    else if (district.Prepared && district.NearLatch)
+                    {
+                        progress = district.LatchProgress;
+                        latch = true;
+                        danger = progress > .84f;
+                        Hint("점검 레버 풀기", "E", district.LatchWindow ? "지금 놓기" : danger ? "놓고 다시 시도" : "누르다가 초록 구간에서 놓기");
+                        notice = district.MissedLatch ? "타이밍을 놓쳤어요. 다시 시도할 수 있어요." : null;
+                    }
+                    else if (district.Prepared) Hint("멈춘 환풍기 아래 레버 찾기", "E", "가까이 가서 조작");
+                    else if (!district.ToolsReady && (district.PowerReady || !district.AtPower(crossing.FeetPosition)))
+                        Hint("낮은 골목의 공구함 찾기", "F", "공구 챙기기");
+                    else Hint("높은 데크의 전력함 찾기", "F", "전력 켜기");
+                    break;
+                case Stage.DistrictRelays:
+                    area = $"기록동   /   {RelaysActivated} · 4";
+                    Hint(RelaysActivated == 1 ? "왼쪽 설비의 단말 찾기" :
+                         RelaysActivated == 2 ? "아래 골목 가로등으로 가기" : "계단 위 환기탑으로 가기", "F", "중계기 켜기");
+                    break;
+                case Stage.Notebook:
+                    area = "기록동   /   4 · 4";
+                    Hint("기록실 노트북 확인하기", "F", "기록 열기");
+                    break;
+                case Stage.Ending:
+                    area = "H-0842";
+                    Hint("신호 역류   ·   창문 잠김", "R", "다시 시도");
+                    notice = caption = null;
+                    break;
+                case Stage.PublicComplete:
+                    area = "SIG:NA   /   공개 데모 완료";
+                    Hint("첫 신호가 도착했어요", "T", "응답 다시 듣기");
+                    notice = null;
+                    break;
+            }
+            hud.Draw(area,goal,key,action,caption,notice,progress,danger,latch);
         }
     }
 }

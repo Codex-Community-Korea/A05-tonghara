@@ -27,7 +27,7 @@ namespace Signa.Visual
                 switch(id)
                 {
                     case "Market left block": case "Market right block":
-                        g.MarketHouse(p,size,item==west);
+                        g.MarketHouse(p,size,item==west,street.Find("East arcade")!=null);
                         break;
                     case "Exterior steel stair lower": case "Exterior steel stair upper":
                     case "Alley service ramp": case "Service stair upper":
@@ -62,6 +62,10 @@ namespace Signa.Visual
                     marketProxies.Add(r);
                 if(g.points.Count>22000) UploadMarket(g);
             }
+            UploadMarket(g);
+            foreach(Transform item in street)
+                if(g.PromenadeBay(item.name,item.position,item.localScale) && g.points.Count>16000)
+                    UploadMarket(g);
             UploadMarket(g);
         }
 
@@ -128,7 +132,7 @@ namespace Signa.Visual
             }
         }
 
-        internal void MarketHouse(V centre,V size,bool west)
+        internal void MarketHouse(V centre,V size,bool west,bool paved=false)
         {
             V p=centre-Y*(.5f*size.y);
             float w=size.x*.5f,d=size.z*.5f,h=size.y;
@@ -165,7 +169,8 @@ namespace Signa.Visual
             if(west)
             {
                 V ledge=flank-X*.66f;
-                Box(ledge-Y*.17f,1.42f,.34f,2*d+.12f,Lintel);
+                if (!paved) Box(ledge-Y*.17f,1.42f,.34f,2*d+.12f,Lintel);
+                else Box(ledge+Z*(d-1.08f)-Y*.176f,1.42f,.34f,2.28f,Lintel);
                 Box(ledge-Y*.345f,1.46f,.092f,2*d+.16f,Joint);
                 for(int i=-1;i<=1;i++)
                 {

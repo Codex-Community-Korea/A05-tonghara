@@ -120,6 +120,8 @@ namespace Signa
             }
         }
 
+        internal bool AtPower(Vector3 feet) => Vector3.Distance(feet, PowerStation) <= 1.35f;
+
         public Preparation Prepare(Vector3 feet, bool grounded)
         {
             if (!grounded) return Preparation.None;
@@ -129,7 +131,7 @@ namespace Signa
                 tools.transform.localScale = new Vector3(.95f, .38f, .65f);
                 return Preparation.Tools;
             }
-            if (Vector3.Distance(feet, PowerStation) <= 1.35f)
+            if (AtPower(feet))
             {
                 PowerReady = true;
                 power.transform.localScale = new Vector3(.7f, .58f, .55f);

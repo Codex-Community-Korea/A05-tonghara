@@ -8,25 +8,30 @@ namespace Signa.Visual
         const float Radius = .19f;
         readonly RaycastHit[] hits = new RaycastHit[24];
         float compression, shoulder;
+        Vector3 lastEye;
+        public float LiftPitch { get; private set; }
         Vector3 lastPivot, lastBoom;
         bool tracking;
 
         public void Reset()
         {
-            compression = shoulder = 0f;
+            compression = LiftPitch = shoulder = 0f;
             tracking = false;
         }
 
         // Look ahead only for arm length and shoulder translation. Never filter aim.
         internal static float EaseCompression(float previous,float hard,float ahead,float dt)
         {
-            float wanted = Mathf.Lerp(hard,Mathf.Max(hard,ahead),.90f);
-            float speed = wanted > previous ? 21f : 4.8f;
-            float value = Mathf.Lerp(previous,wanted,1f-Mathf.Exp(-speed*dt));
+            float wanted = Mathf.Max(hard,ahead);
+            // A 160 ms forecast gives eight samples at 50 Hz. Spread the
+            // contraction over those samples, with a slower exponential release.
+            float value = wanted > previous ? Mathf.MoveTowards(previous,wanted,6.4f*dt)
+                : Mathf.Lerp(previous,wanted,1f-Mathf.Exp(-4.8f*dt));
             return Mathf.Max(hard,value < .0001f ? 0f : value);
         }
 
-        public Vector3 Resolve(Vector3 pivot, Vector3 ideal, Transform player, float dt, float trail = 0f)
+        public Vector3 Resolve(Vector3 pivot, Vector3 ideal, Transform player, float dt,
+            float trail = 0f, bool walk = true)
         {
             Vector3 boom = ideal-pivot;
             float length = boom.magnitude;
@@ -34,93 +39,129 @@ namespace Signa.Visual
             Vector3 direction = boom/length;
             float radius = Radius + .055f*trail;
             float clear = Limit(pivot,direction,length,player,radius);
-            Vector3 futurePivot = pivot, futureBoom = boom;
             float ahead = clear;
-            bool predict = tracking && dt > .0001f && dt < .15f &&
-                (pivot-lastPivot).sqrMagnitude < 1f && (boom-lastBoom).sqrMagnitude < 2.25f;
-            if (predict)
+            Vector3 step = pivot-lastPivot, turn = boom-lastBoom;
+            bool continuous = tracking && dt > .0001f && dt < .15f &&
+                step.sqrMagnitude < 1f && turn.sqrMagnitude < 2.25f;
+            Vector3 side = Vector3.Cross(direction,Vector3.up).normalized;
+            Vector3 probeOrigin = pivot, probeRay = boom;
+            Vector3 travel = Vector3.zero, arc = Vector3.zero;
+            if (continuous)
             {
                 float horizon = .16f/dt;
-                futurePivot += Vector3.ClampMagnitude((pivot-lastPivot)*horizon,.67f);
-                futureBoom += Vector3.ClampMagnitude((boom-lastBoom)*horizon,1.08f);
-                if ((futurePivot-pivot).sqrMagnitude+(futureBoom-boom).sqrMagnitude > .0001f)
-                    ahead = Limit(futurePivot,futureBoom.normalized,length,player,radius);
+                travel = Vector3.ClampMagnitude(step*horizon,.70f);
+                arc = Vector3.ClampMagnitude(turn*horizon,1.15f);
+                if (travel.sqrMagnitude+arc.sqrMagnitude > .0001f)
+                {
+                    // A narrow jamb may be clear again at the end of the sweep.
+                    for (int i=1; i<=2; i++)
+                    {
+                        float t = i*.5f;
+                        Vector3 ray = (boom+arc*t).normalized;
+                        float check = Limit(pivot+travel*t,ray,length,player,radius);
+                        if (check < ahead)
+                        {
+                            ahead = check;
+                            probeOrigin = pivot+travel*t;
+                            probeRay = ray*length;
+                        }
+                    }
+                }
             }
+            float desired = 0f;
+            if (walk && ahead < length-.05f)
+            {
+                float best = ahead+.08f;
+                for (int sign=-1; sign<=1; sign+=2)
+                {
+                    Vector3 alt = probeRay+side*(sign*.69f);
+                    float free = Limit(probeOrigin,alt.normalized,length,player,radius);
+                    if (free > best)
+                    {
+                        best = free;
+                        desired = sign*.69f;
+                    }
+                }
+            }
+            shoulder = Mathf.MoveTowards(shoulder,desired,dt*(desired==0f ? 2.6f : 5.8f));
+            if (walk && Mathf.Abs(shoulder)>.001f)
+            {
+                Vector3 shift = side*shoulder;
+                direction = (boom+shift).normalized;
+                clear = Limit(pivot,direction,length,player,radius);
+                float alt = Limit(pivot+travel,(boom+arc+shift).normalized,length,player,radius);
+                alt = Mathf.Min(alt,Limit(pivot+.5f*travel,(boom+.5f*arc+shift).normalized,length,player,radius));
+                ahead = Mathf.Min(alt,Mathf.Lerp(ahead,alt,.72f));
+            }
+            compression = EaseCompression(compression,1f-clear/length,1f-ahead/length,dt);
+            float room = length*(1f-compression);
+            if (walk && continuous && ahead < 1.2f) room = Mathf.Min(room,ahead+.20f);
+            Vector3 eye = direction*room;
+            // Keep the same shoulder throughout the turn. The vertical portion of
+            // the orbit is independent of the remaining horizontal clearance.
+            if (walk && room < 2.60f && (compression > 0f || LiftPitch > .01f))
+            {
+                float tuck = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(2.60f,.25f,room));
+                eye += side*((.24f+shoulder*.4f)*tuck);
+                eye.y = Mathf.Lerp(eye.y,Mathf.Max(eye.y,1.98f),tuck);
+            }
+            if (walk && continuous && (compression > 0f || LiftPitch > .01f))
+                eye = Vector3.MoveTowards(lastEye-pivot,eye,dt*18f);
+            // When a corner clips the shoulder, slide toward the vertical axis.
+            // Test the overhead route first so a ceiling still wins over distance.
+            if (walk && (compression > 0f || LiftPitch > .01f))
+            {
+                float reach = eye.magnitude;
+                float safe = Limit(pivot,eye.normalized,reach,player,radius);
+                if (safe < reach-.0001f)
+                {
+                    Vector3 result = eye.normalized*safe;
+                    Vector3 high = Vector3.up*Mathf.Max(eye.y,1.96f);
+                    if (safe < 1.90f && Limit(pivot,Vector3.up,high.y,player,radius) >= high.y)
+                    {
+                        Vector3 blocked = eye;
+                        for (int i=0; i<5; ++i)
+                        {
+                            Vector3 test = (high+blocked)*.5f;
+                            if (Limit(pivot,test.normalized,test.magnitude,player,radius) >= test.magnitude)
+                                high = test;
+                            else blocked = test;
+                        }
+                        result = high;
+                    }
+                    // A lintel can separate two individually clear endpoints.
+                    // Exit underneath it before raising the eye on the far side.
+                    if (continuous)
+                    {
+                        Vector3 travelEye = pivot + result - lastEye;
+                        if (Limit(lastEye,travelEye.normalized,travelEye.magnitude,player,radius-.035f)
+                            < travelEye.magnitude-.001f)
+                        {
+                            Vector3 under = eye;
+                            under.y = lastEye.y-pivot.y;
+                            Vector3 slide = pivot+under-lastEye;
+                            if (Limit(lastEye,slide.normalized,slide.magnitude,player,radius-.035f) >= slide.magnitude &&
+                                Limit(pivot,under.normalized,under.magnitude,player,radius) >= under.magnitude)
+                                result = under;
+                        }
+                    }
+                    eye = result;
+                }
+            }
+            float lift = Mathf.Asin(Mathf.Clamp(eye.normalized.y,-1f,1f))
+                - Mathf.Asin(Mathf.Clamp(direction.y,-1f,1f));
+            LiftPitch = walk ? Mathf.MoveTowards(LiftPitch,Mathf.Max(0f,lift*Mathf.Rad2Deg*.90f),
+                continuous ? 175f*dt : 180f) : 0f;
             tracking = true;
             lastPivot = pivot;
             lastBoom = boom;
-
-            // Compare two legal shoulder positions before shortening the boom.
-            // Hysteresis keeps left/right selection steady at a narrow opening.
-            Vector3 right = Vector3.Cross(direction,Vector3.up).normalized;
-            float desired = 0f;
-            if (Mathf.Min(clear,ahead) < length-.12f)
-            {
-                bool useFuture = ahead < clear-.12f;
-                Vector3 origin = useFuture ? futurePivot : pivot;
-                Vector3 probe = useFuture ? futureBoom.normalized*length : boom;
-                float center = useFuture ? ahead : clear;
-                float best = center+.09f;
-                for (int sign=-1; sign<=1; sign+=2)
-                {
-                    Vector3 offset = probe + right*(sign*.68f);
-                    float room = Limit(origin,offset.normalized,offset.magnitude,player,radius);
-                    float score = room*length/offset.magnitude + sign*shoulder*.13f;
-                    if (score > best)
-                    {
-                        desired = sign*.68f;
-                        best = score;
-                    }
-                }
-                // If there is no way around a broad wall, keep the head off axis.
-                if (desired == 0 && center < 1.78f)
-                    desired = (shoulder < -.1f ? -.42f : .42f)*Mathf.Clamp01((1.78f-center)/.95f);
-            }
-            shoulder = Mathf.MoveTowards(shoulder,desired,dt*(desired==0f?2.65f:5.5f));
-            float fraction = 1f-clear/length;
-            float predicted = 1f-ahead/length;
-            if (Mathf.Abs(shoulder) > .001f)
-            {
-                // Sweep the adjusted eye too. Never interpolate through a corner.
-                float weight = Mathf.Clamp01(clear/1.35f);
-                Vector3 shift = right*(shoulder*weight);
-                Vector3 adjusted = boom+shift;
-                float room = Limit(pivot,adjusted.normalized,adjusted.magnitude,player,radius);
-                if (room >= clear-.025f)
-                {
-                    boom = adjusted;
-                    fraction = 1f-room/adjusted.magnitude;
-                    predicted = Mathf.Max(fraction,.52f*predicted);
-                }
-            }
-            // A lip can clear the centre ray but catch the translated shoulder.
-            // Probe that exact ray in advance as well, including when centre is clear.
-            if (predict && Mathf.Abs(shoulder) > .001f)
-            {
-                Vector3 next = futureBoom + boom - (ideal-pivot);
-                float range = next.magnitude;
-                if (range > .01f)
-                    predicted = Mathf.Max(predicted,1f-Limit(futurePivot,next/range,range,player,radius)/range);
-            }
-            compression = EaseCompression(compression,fraction,predicted,dt);
-            Vector3 eye = boom*(1f-compression);
-            // The forest walls leave only ~1.25 m when facing sideways. A swept
-            // offset along the wall keeps the coat in view without moving the pivot.
-            float roomLeft = eye.magnitude;
-            float tuck = trail * Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(2.14f,1.22f,roomLeft))
-                * Mathf.Clamp01((roomLeft-.30f)/.75f);
-            if (tuck > .001f)
-            {
-                Vector3 side = right * Mathf.Clamp(1f + shoulder*3f,-1f,1f);
-                Vector3 higher = eye + tuck*(side*.49f + Vector3.up*.57f);
-                float safe = Limit(pivot,higher.normalized,higher.magnitude,player,radius);
-                if (safe > roomLeft) eye = higher.normalized*safe;
-            }
-            return pivot+eye;
+            lastEye = pivot+eye;
+            return lastEye;
         }
 
         float Limit(Vector3 pivot, Vector3 ray, float length, Transform player, float radius)
         {
+            if (length < .00001f) return length;
             const float skin = .045f;
             float safe = length;
             int count = Physics.SphereCastNonAlloc(pivot, radius, ray, hits,

@@ -73,6 +73,35 @@ namespace Signa.Visual
             }
         }
 
+        // Narrow ceramic insulators at both ends of each sagging utility span.
+        void StreetWires(V seam)
+        {
+            for(int i=0;i<2;i++)
+            {
+                V a=seam+new V(-4.79f,8.24f+i*.63f,26.5f+i*24.2f);
+                V b=a+new V(9.58f,-.41f,3.4f);
+                V lateral=V.Cross(Y,b-a).normalized;
+                for(int side=0;side<2;side++)
+                {
+                    V end=side==0?a:b;
+                    V foot=new V(end.x,seam.y+.13f,end.z);
+                    Spar(foot,end,.121f,.071f,Joint,7);
+                    Box(foot+Y*.45f,.32f,.9f,.32f,Iron);
+                    Box(foot+Y*.937f,.35f,.101f,.35f,Rust);
+                    Box(end-Y*.112f+lateral*.15f,.53f,.099f,.93f,Iron);
+                    for(int j=0;j<3;j++)
+                    {
+                        V contact=end+lateral*(j*.15f);
+                        Box(contact-Y*.026f,.093f,.161f,.093f,Stone);
+                        Box(contact+Y*.028f,.126f,.048f,.126f,Joint);
+                    }
+                    Box(end-Y*.72f,.28f,.34f,.28f,Pine);
+                    Box(end-Y*.86f-Z*.155f,.16f,.061f,.051f,Amber);
+                }
+                Bundle(a,b);
+            }
+        }
+
         internal void Avenue(V seam,float width,float length,float boundary,Action<string,VistaGeometry> emit)
         {
             // The north approach has its own physical mesh. Fill only underneath it.
@@ -127,6 +156,7 @@ namespace Signa.Visual
                 }
             }
             for(int j=0;j<22;j++) Box(seam+Z*(j*4.65f+1.8f)+Y*.009f,.096f,.017f,1.51f,0x93896f);
+            StreetWires(seam);
             Flush("North | deck and trestles",emit);
 
             for(int s=-1;s<=1;s+=2)
@@ -157,26 +187,40 @@ namespace Signa.Visual
         void Walker(V foot,float phase,float h)
         {
             int coat=rng.Next(5)==0?0x554944:rng.Next(4)==0?0x3c5057:0x253039;
-            float hem=R(.55f,.82f);
+            float hem=R(.49f,.84f);
             V hip=foot+Y*(.87f*h);
             V neck=foot+Y*(1.42f*h)+Z*.05f;
             Spar(foot+Y*(hem*h),hip,.214f*h,.176f*h,coat,8);
             Spar(hip,neck,.176f*h,.211f*h,coat,8);
             Spar(neck,neck+Y*(.09f*h),.211f*h,.096f*h,coat,8);
             Spar(neck+Y*(.07f*h),neck+Y*(.23f*h),.1f*h,.121f*h,Ink,8);
-            Spar(neck+Y*(.23f*h),neck+Y*(.30f*h),.121f*h,.032f*h,Ink,8);
+            Spar(neck+Y*(.23f*h),neck+Y*(.30f*h),.121f*h,.003f*h,Ink,8);
+            if (phase%4.6f>3.22f)
+            {
+                V scarf=neck+Y*(.062f*h);
+                Spar(scarf-Y*.054f,scarf+Y*.054f,.166f*h,.149f*h,0x796452,8);
+                Box(scarf-new V(.093f,.203f,.183f)*h,.084f*h,.37f*h,.047f*h,0x655944);
+            }
             if(rng.Next(3)==0) Box(neck-Y*(.21f*h)-Z*.19f,.284f*h,.35f*h,.166f*h,0x473f36);
             TagWalk(phase,h,0,foot.y);
             for(int s=-1;s<=1;s+=2)
             {
                 V ankle=foot+new V(s*.105f,.058f,0)*h;
-                Spar(ankle,hip+X*(s*.094f*h),.063f*h,.092f*h,Ink);
+                V knee=ankle+new V(0,.37f,.02f)*h;
+                Spar(ankle,knee+Y*.016f,.06f*h,.071f*h,Ink);
+                Spar(knee,hip+X*(s*.094f*h),.074f*h,.092f*h,Ink);
                 Box(ankle+Z*(.04f*h),.126f*h,.109f*h,.23f*h,Ink);
                 TagWalk(phase,h,s,foot.y);
-                Spar(neck+X*(s*.18f*h)-Y*.052f,hip+X*(s*.244f*h)-Y*.066f,.084f*h,.055f*h,coat);
+                V hand=hip+X*(s*.244f*h)-Y*.066f;
+                V elbow=hand+new V(s*.009f,.28f,-.048f)*h;
+                Spar(neck+X*(s*.18f*h)-Y*.052f,elbow-Y*.016f,.084f*h,.067f*h,coat);
+                Spar(elbow,hand,.068f*h,.056f*h,coat);
+                Spar(hand,hand-Y*(.082f*h),.054f*h,.038f*h,Ink);
                 TagWalk(phase,h,s*2,foot.y);
             }
-            Box(foot,.46f*h,.008f,.34f*h,0x222e34);
+            // Low-profile pools of contact shade that travel with the feet.
+            Tube(foot-Y*.006f,foot-Y*.003f,X*1.14f,-Z,.26f*h,0x2b3940);
+            Tube(foot-Y*.002f,foot,X,-Z*.8f,.199f*h,0x1f2a32);
             TagWalk(phase,h,3,foot.y);
         }
 

@@ -304,7 +304,7 @@ namespace Signa
 
         void OnGUI()
         {
-            if (route && route.isActiveAndEnabled && !route.CanLink && State == LinkState.Ready)
+            if (route && route.isActiveAndEnabled)
                 return;
             string prompt = route && route.isActiveAndEnabled && route.IsFinalAttempt && State == LinkState.Linked
                 ? $"Keep holding E for {HoldSeconds:F2} seconds"

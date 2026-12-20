@@ -38,6 +38,7 @@ namespace Signa
             root.SetParent(route.transform, false);
             Shelter();
             Streets();
+            Promenade();
             Market();
             Skyline();
         }
@@ -66,14 +67,18 @@ namespace Signa
             Box("Clearing east brush edge", new Vector3(3.9f, .8f, 4.52f), new Vector3(.26f, 1.6f, 2.2f), true, .39f);
             Box("Clearing north brush edge", new Vector3(2.9f, .8f, 5.53f), new Vector3(2.0f, 1.6f, .25f), true, .39f);
             Box("Trail bend west edge", new Vector3(-4.76f, .8f, 6.1f), new Vector3(.24f, 1.6f, 1.25f), true, .39f);
-            Box("Forest retaining wall west", new Vector3(-4.65f, 1.03f, 10.55f), new Vector3(.35f, 2.06f, 8), true, .42f);
+            // A walkable side loop rejoins the original trail before the junction.
+            ForestFloor("Forest glade west", -7.305f, 10.55f, 5.39f, 8f);
+            Box("Glade south", new Vector3(-7.32f, .8f, 6.63f), new Vector3(5.36f, 1.6f, .22f), true, .42f);
+            Box("Glade north", new Vector3(-7.32f, .8f, 14.45f), new Vector3(5.36f, 1.6f, .22f), true, .42f);
+            Box("Forest retaining wall west", new Vector3(-9.85f, 1.03f, 10.55f), new Vector3(.35f, 2.06f, 8), true, .42f);
             Box("Forest retaining wall east", new Vector3(-1.35f, 1.36f, 11.75f), new Vector3(.35f, 2.72f, 7.5f), true, .47f);
             Box("Forest bend boundary", new Vector3(1.7f, .95f, 7), new Vector3(.32f, 1.9f, 3.1f), true, .37f);
             Box("Trail face at bend", new Vector3(.2f, .92f, 8.67f), new Vector3(2.82f, 1.84f, .35f), true, .37f);
             for (int i = 0; i < 9; i++)
             {
                 float z = 2.3f + i * 1.43f;
-                Tree(-6.6f - (i % 2) * 1.8f, z, 3.5f + i % 3);
+                Tree(i < 3 ? -6.6f - (i % 2) * 1.8f : -9.25f, z, 3.5f + i % 3);
                 Tree(4.4f + (i % 3) * 1.55f, z - 1.4f, 4 + i % 4);
             }
             // R2 refuge art and the locked-window camera resolve these anchors by name.
@@ -109,6 +114,35 @@ namespace Signa
             GrayboxRoute.AddReference(root, "CrossroadsArtAnchor", new Vector3(-3, 0, 19), Quaternion.identity);
             route.PlaceUrbanProp(route.streetLampArt, "CC0 Crossroads street lamp", new Vector3(.2f, 0, 18.1f), 15, 3.25f, root);
             route.PlaceUrbanProp(route.roadBarrierArt, "CC0 Closed road barrier", new Vector3(-3, 0, 28.48f), 0, .83f, root);
+        }
+
+        // Close the gaps between the two street arms and the service ramp.
+        // Heights match the old collision surfaces. Leave the roof gap intact.
+        void Promenade()
+        {
+            void Pave(string label, float left, float right, float near, float far)
+            {
+                var slab = Floor(label, (left+right)*.5f, 0, (near+far)*.5f,
+                    right-left, far-near, .52f);
+                GrayboxRoute.ApplyUrbanSurface(slab, route.pavementArt, 3, 3);
+            }
+            void Rail(string label, float x, float z, float w, float d)
+            {
+                var rail = Box(label, new Vector3(x, .57f, z), new Vector3(w, 1.14f, d), true, .34f);
+                route.SetTint(rail, new Color(.21f,.26f,.28f));
+            }
+            Pave("West overlook", -11.1f, -6.025f, 22.05f, 29.42f);
+            Pave("East arcade", .025f, 3.9f, 22.05f, 29.42f);
+            Pave("Arcade threshold", 3.9f, 4.4f, 22.05f, 23.05f);
+            Pave("Market square", 12.1f, 22, 15.95f, 20.61f);
+            Pave("Loading apron", 16, 22, 20.61f, 21.4f);
+            Pave("Loading yard", 17.75f, 22, 21.4f, 29.45f);
+            Rail("West overlook rail", -8.55f, 29.1f, 5.1f, .2f);
+            Rail("East arcade rail", 1.96f, 29.1f, 3.92f, .2f);
+            Rail("West parapet", -10.92f, 25.68f, .2f, 7.52f);
+            Rail("Loading parapet", 21.86f, 22.72f, .2f, 13.5f);
+            Rail("Yard north rail", 19.45f, 29.32f, 5.1f, .2f);
+            Rail("Market south curb", 16.4f, 16.04f, 11.2f, .18f);
         }
 
         void Market()
@@ -151,7 +185,7 @@ namespace Signa
             for (int side = -1; side <= 1; side += 2)
             for (int i = 0; i < 7; i++)
             {
-                float x = side < 0 ? -13 - (i % 3) * 4 : 34 + (i % 3) * 8;
+                float x = side < 0 ? -17 - (i % 3) * 4 : 34 + (i % 3) * 8;
                 float z = 15 + i * 12;
                 if (side > 0 && i >= 2) x += 14;
                 float height = 15 + (i * 7 % 16);
