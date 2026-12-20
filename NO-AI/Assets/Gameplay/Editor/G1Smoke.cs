@@ -27,6 +27,7 @@ public static class G1Smoke
             DroneCrossing crossing = UnityEngine.Object.FindAnyObjectByType<DroneCrossing>();
             Require(crossing.Hand && crossing.DroneAnchor &&
                 crossing.DroneAnchor.Find("DroneSkin(Clone)"), "scene anchors and skin");
+            Require(crossing.HoldSeconds == 2f, "Main Inspector default is 2 s");
             const float dt = 1f / 64f;
             void Tick(bool held, int steps = 1)
             {
@@ -82,6 +83,26 @@ public static class G1Smoke
             Require(crossing.State == DroneCrossing.LinkState.FinalLinked &&
                 crossing.DroneAnchor.position == finalAnchor,
                 "armed final link completes at 2 s");
+
+            var inspector = new SerializedObject(crossing);
+            inspector.FindProperty("holdSeconds").floatValue = 1.25f;
+            inspector.ApplyModifiedPropertiesWithoutUndo();
+            foreach (bool armed in new[] { false, true })
+            {
+                crossing.Retry();
+                crossing.SetFinalArmed(armed);
+                Tick(false);
+                Tick(true, 40);
+                Require(crossing.State == DroneCrossing.LinkState.Linked &&
+                    crossing.Progress == .5f, $"1.25 s override halfway, final armed={armed}");
+                Tick(true, 39);
+                Require(crossing.State == DroneCrossing.LinkState.Linked &&
+                    crossing.Progress < 1f, $"1.25 s override just before threshold, final armed={armed}");
+                Tick(true);
+                var expected = armed ? DroneCrossing.LinkState.FinalLinked : DroneCrossing.LinkState.Recalled;
+                Require(crossing.State == expected && crossing.Progress == 1f,
+                    $"1.25 s override ends as {expected}");
+            }
             EditorApplication.Exit(0);
         }
         catch (Exception error)

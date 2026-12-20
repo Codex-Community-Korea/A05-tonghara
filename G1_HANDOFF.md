@@ -40,3 +40,4 @@ Recalled와 FinalLinked는 1이다. 경고는 Linked와 Progress ≥ .75를 함�
 - 배치 테스트는 Unity 실행 인자 -batchmode -nographics -projectPath <NO-AI 절대 경로> -executeMethod G1Smoke.Run -logFile <로그 경로>로 재현한다.
 - 직접 결정할 항목은 현재 75% 경고가 무음 플레이 3회에서 손을 떼기 충분히 이른지 여부다.
 - Unity 6000.7.1f1 임시 프로젝트의 Play Mode 배치에서 12개 항목 통과. 씬 연결점, 2초 경계, 관성 착지, R·낙하 복귀, 체크포인트와 고정 최종 연결을 검증했다. 초기 착지 실패는 씬 생성 직후 물리 트랜스폼이 아직 동기화되지 않아 발생했고, 동기화 후 재검증했다. 키보드 실플레이, V1 색 교체, 배포 빌드는 통합 점검 항목으로 남았다.
+- 원준 결정에 따라 Main의 Drone Crossing Inspector에서 Hold Seconds 하나로 일반·최종 연결의 기준 시간을 설정한다. 기본값은 2.00초이며 중계기 보너스는 제외한다. Unity 배치 테스트 19개가 통과했고 1.25초 변경 시 50% 진행률, 경계 직전 연결 유지, 경계에서 회수 및 최종 완료를 확인했다.

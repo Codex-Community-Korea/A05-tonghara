@@ -6,11 +6,12 @@ namespace Signa
     public sealed class DroneCrossing : MonoBehaviour
     {
         public enum LinkState { Ready, Linked, Released, Recalled, FinalLinked }
-        public const float HoldSeconds = 2f;
         public const float WarningProgress = .75f;
 
+        [SerializeField, Min(.01f)] float holdSeconds = 2f;
         [SerializeField] GameObject worldArt;
         [SerializeField] GameObject droneSkin;
+        public float HoldSeconds => Mathf.Max(.01f, holdSeconds);
         public LinkState State { get; private set; }
         public float Progress { get; private set; }
         public Transform Hand { get; private set; }
@@ -123,8 +124,9 @@ namespace Signa
             if (State == LinkState.Linked)
             {
                 linkedSeconds += dt;
-                Progress = Mathf.Clamp01((float)(linkedSeconds / HoldSeconds));
-                if (linkedSeconds >= HoldSeconds)
+                float limit = HoldSeconds;
+                Progress = Mathf.Clamp01((float)(linkedSeconds / limit));
+                if (linkedSeconds >= limit)
                 {
                     SetState(finalArmed ? LinkState.FinalLinked : LinkState.Recalled);
                     return;
@@ -173,7 +175,7 @@ namespace Signa
         {
             string prompt = State switch
             {
-                LinkState.Linked => Progress >= WarningProgress ? "Release E now" : "Release E before 2 seconds",
+                LinkState.Linked => Progress >= WarningProgress ? "Release E now" : $"Release E before {HoldSeconds:F2} seconds",
                 LinkState.Recalled => "Recalled. Press R to retry",
                 LinkState.FinalLinked => "Final link complete. Press R to retry",
                 _ => "WASD move   Space jump   Hold E to link   R retry"

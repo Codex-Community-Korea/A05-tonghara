@@ -145,6 +145,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 100}
   m_Enabled: 1
   m_Script: {fileID: 11500000, guid: 2717528bd86f418fb4917d49c285d2f0, type: 3}
+  holdSeconds: 2
   worldArt: {fileID: 100, guid: be089e09eead4fbb9298e53a4d6a6abe, type: 3}
   droneSkin: {fileID: 100, guid: 14275b5abdad4e4faa692810699d7486, type: 3}
 --- !u!1660057539 &9223372036854775807
