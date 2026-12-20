@@ -458,6 +458,8 @@ Shader "Signa/VistaV2"
                     float3 air = lerp(float3(.754,.828,.852),float3(.515,.627,.697),smoothstep(.03,.71,-v.y));
                     rgb = lerp(rgb,air,(1-reveal)*distanceWeight);
                 }
+                float warmLamp=smoothstep(.13,.62,lamp)*smoothstep(.025,.22,i.paint.r-i.paint.b);
+                rgb=lerp(rgb,float3(1,.39,.065),warmLamp*(1-smoothstep(20,85,dist)));
                 return half4(rgb,1);
             }
             ENDCG

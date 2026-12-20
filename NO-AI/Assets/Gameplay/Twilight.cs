@@ -17,7 +17,14 @@ public class Twilight : MonoBehaviour {
     }
     void OnRenderImage(RenderTexture src,RenderTexture dest){
         if(film)film.SetFloat("_Threat",watch ? watch.ThreatPulse : 0);
-        if(film)Graphics.Blit(src,dest,film);
+        if(film){
+            var glow=RenderTexture.GetTemporary(Mathf.Max(1,src.width/4),Mathf.Max(1,src.height/4),0,RenderTextureFormat.ARGB32);
+            glow.filterMode=FilterMode.Bilinear;
+            Graphics.Blit(src,glow,film,1);
+            film.SetTexture("_Amber",glow);
+            Graphics.Blit(src,dest,film,0);
+            RenderTexture.ReleaseTemporary(glow);
+        }
         else Graphics.Blit(src,dest);
     }
     void OnDisable(){if(film)Destroy(film);}

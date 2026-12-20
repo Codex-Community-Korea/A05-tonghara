@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using System.Collections.Generic;
 
 namespace Signa {
@@ -22,9 +22,14 @@ public sealed class QuietStreet : MonoBehaviour {
     public bool DroneSeen => droneSeen;
     float distanceAfterStop;
     const float FreezeAt=2.50f, ResumeAt=4.45f;
-    static bool MarketLane(Vector3 p) => p.x>=-4.6f && p.x<=13.5f && p.z>16f && p.z<28.2f && p.y<2.8f && p.y>-.4f;
+    internal const float DetectionCeiling=.65f;
+    public static bool WithinSightHeight(float feetY) => feetY>-.5f && feetY<DetectionCeiling;
+    static bool MarketLane(Vector3 p) => p.x>=-4.6f && p.x<=13.5f && p.z>16f && p.z<28.2f && WithinSightHeight(p.y);
     float ViewAngle => Mathf.Lerp(Angle,12.5f,Mathf.Max(StopCue,humanAlarm));
     float Pace => 1f-Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(2.16f,FreezeAt,cycle));
+    readonly Transform[] mouths=new Transform[MarketCount];
+    readonly Transform[,] pupils=new Transform[MarketCount,2];
+    Light keyLight;
     readonly Transform[] eyes=new Transform[Count];
     readonly Vector3[] homes=new Vector3[MarketCount];
     readonly Quaternion[] rest=new Quaternion[MarketCount];
@@ -83,7 +88,17 @@ public sealed class QuietStreet : MonoBehaviour {
             Shape(t,PrimitiveType.Capsule,new Vector3(.255f*s,1.12f,0),new Vector3(.141f,.331f,.16f),cloth).localRotation=Quaternion.Euler(-5,0,5*s);
             Shape(t,PrimitiveType.Sphere,new Vector3(.28f*s,.782f,.034f),new Vector3(.087f,.174f,.1f),black);
         }
-        if(i<MarketCount)Visual.MarketCoat.Dress(t,h,i,cloth,black);
+        if(i<MarketCount){
+            Visual.MarketCoat.Dress(t,h,i,cloth,black);
+            for(int side=0;side<2;side++){
+                float xEye=side==0?-.034f:.034f;
+                pupils[i,side]=Shape(h,PrimitiveType.Sphere,new Vector3(xEye,.108f,.1185f),new Vector3(.015f,.018f,.012f),black);
+                Shape(h,PrimitiveType.Cube,new Vector3(xEye,.129f,.116f),new Vector3(.033f,.006f,.007f),black)
+                    .localRotation=Quaternion.Euler(0,0,side==0?12:-12);
+            }
+            Shape(h,PrimitiveType.Sphere,new Vector3(0,.085f,.121f),new Vector3(.018f,.023f,.017f),skin);
+            mouths[i]=Shape(h,PrimitiveType.Sphere,new Vector3(0,.056f,.117f),new Vector3(.035f,.004f,.011f),black);
+        }
     }
     AudioClip alarmSound;
     AudioSource siren;
@@ -161,7 +176,7 @@ public sealed class QuietStreet : MonoBehaviour {
         if(siren)siren.Stop();
         for(int i=0;i<MarketCount;i++)heads[i].parent.SetPositionAndRotation(homes[i],rest[i]);
         stopped=gameOver=touched=false;stareAge=0;
-        cycle=stare=rise=distanceAfterStop=0;witnessedJump=false;
+        cycle=stare=rise=distanceAfterStop=0;
         MarketActive=false;
         if(district)district.EndPursuit();
         alarm=humanAlarm=droneAlarm=caught=0;grace=2;lastMove=Vector3.zero;active=false;}
@@ -296,11 +311,7 @@ public sealed class QuietStreet : MonoBehaviour {
             }
             Vector3 fwd=Facing(i),offset=feet-origin;
             offset.y=0;
-            // Street-level gaze can't pass through a solid overhead deck.
-            bool deckBetween = i>=MarketCount && feet.y>1.85f && offset.sqrMagnitude<=Range*Range &&
-                Physics.Linecast(head.position,feet+Vector3.up*.16f,out var cover,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-                && !(cover.collider is CharacterController);
-            if(!deckBetween && offset.sqrMagnitude<=Range*Range && feet.y<2.8f && feet.y>-.5f &&
+            if(offset.sqrMagnitude<=Range*Range && WithinSightHeight(feet.y) &&
                (offset.sqrMagnitude<.16f || Vector3.Angle(fwd,offset)<=ViewAngle) &&
                offset.magnitude<=VisibleRange(head.position,offset.normalized)+.01f)exposed=true;
             if(!draw)continue;
@@ -330,7 +341,14 @@ public sealed class QuietStreet : MonoBehaviour {
     }
     float humanAlarm,droneAlarm;
     float rise;
-    bool witnessedJump;
+    public static float UpdateWarning(float value,bool observed,bool unusual,bool wrongStep,float dt)
+    {
+        // The stop lasts 1.95 s. A brief late step is recoverable, walking
+        // through the entire pause still attracts the crowd's attention.
+        if(!observed)return Mathf.MoveTowards(value,0,dt*.85f);
+        float seconds=wrongStep ? 1.5f : unusual ? 2.5f : 3.8f;
+        return Mathf.MoveTowards(value,1,dt/seconds);
+    }
     public void UpdatePursuit(float dt){
         if(gameOver && Input.GetKeyDown(KeyCode.R))runner.Retry();
         else CloseIn(dt);
@@ -350,7 +368,7 @@ public sealed class QuietStreet : MonoBehaviour {
         MarketActive=MarketLane(p) && !(district && district.Flying);
         bool outside=district && district.InPatrolArea(p) && !SkyDistrict.InForest(p);
         if (!MarketActive && !outside) {
-            stopped=active=droneSeen=witnessedJump=false;
+            stopped=active=droneSeen=false;
             stare=stareAge=cycle=distanceAfterStop=humanAlarm=droneAlarm=alarm=0;
             rise=0; lastMove=Vector3.zero;
             if(district)district.DroneExposure(p,false,dt);
@@ -364,10 +382,10 @@ public sealed class QuietStreet : MonoBehaviour {
         stare=Mathf.Max(0,stare-dt);
         if(!stopped && stare<=0) {crowdTime+=dt*(MarketActive ? Pace : 1);PlaceCrowd();}
         if(!wasFrozen || !Frozen)distanceAfterStop=0;
-        if(Frozen && cycle>FreezeAt+.13f)distanceAfterStop+=move.magnitude*dt;
+        if(Frozen && cycle>FreezeAt+.27f)distanceAfterStop+=move.magnitude*dt;
         if(grace>0)grace=Mathf.Max(0,grace-dt);
-        bool wrongStep=Frozen && (distanceAfterStop>.22f || jump || linking);
-        if (grace<=0 && (wrongStep || (!MarketActive && BreaksStillness(cycle-9,move.sqrMagnitude>.01f || jump || linking)))) stare=1.65f;
+        bool wrongStep=Frozen && ((distanceAfterStop>.22f && move.sqrMagnitude>.01f) || jump || linking);
+        if (grace<=0 && WithinSightHeight(p.y) && (wrongStep || (!MarketActive && BreaksStillness(cycle-9,move.sqrMagnitude>.01f || jump || linking)))) stare=1.65f;
         stareAge=stare>0?stareAge+dt:0;
         droneAlarm=district ? district.DroneExposure(p,grace<=0 && outside,dt) : 0;
         bool seen=grace<=0 && Observe(false);
@@ -375,17 +393,9 @@ public sealed class QuietStreet : MonoBehaviour {
         bool running=move.magnitude>DroneCrossing.WalkSpeed+.5f;
         bool turn=Time.time-lastWalk<.25f && Vector3.Dot(move.normalized,lastMove)<-.25f;
         if(move.sqrMagnitude>.01f){lastMove=move.normalized;lastWalk=Time.time;}
-        if(linking)witnessedJump=false;
-        else if(jump && seen)witnessedJump=true;
-        bool landed=witnessedJump && runner.IsGrounded;
-        bool unusual=running || turn || linking;
-        // Match the crowd's steps, including the pause. Outside the market
-        // Wonjun's continuous gaze and airborne patrol lock still apply.
-        bool aligned=MarketActive && !unusual && !jump && !wrongStep;
-        if (grace<=0 && (wrongStep || (seen && unusual)))humanAlarm=1;
-        else humanAlarm=Mathf.MoveTowards(humanAlarm,seen && !aligned?1:0,dt*(seen && !aligned ? .48f : .75f));
-        if(landed){humanAlarm=1;witnessedJump=false;}
-        else if(witnessedJump)humanAlarm=Mathf.Min(.98f,humanAlarm);
+        bool unusual=running || turn || linking || jump;
+        bool noticed=grace<=0 && (wrongStep || (seen && (!MarketActive || unusual)));
+        humanAlarm=UpdateWarning(humanAlarm,noticed,unusual,wrongStep,dt);
         droneSeen=droneAlarm>humanAlarm;
         alarm=Mathf.Max(humanAlarm,droneAlarm);
         if(alarm>=1){
@@ -394,7 +404,52 @@ public sealed class QuietStreet : MonoBehaviour {
             if(district)district.BeginPursuit();
         }
     }
+    // Reuse the three market actors. Their walk clock is paused by the radio cut.
+    public Transform ListenerHead(int index) => heads[index];
+    float lucidTime = -1;
+    public void EndBlackoutCut(float elapsed)
+    {
+        ShowAwakening(-1);
+        grace=Mathf.Max(grace,10f-elapsed);
+    }
+    public void ShowAwakening(float seconds)
+    {
+        if(seconds==0){
+            alarm=humanAlarm=droneAlarm=stare=stareAge=0;
+            foreach(var fan in fans)fan.bounds=new Bounds(Vector3.one*99999,Vector3.zero);
+        }
+        if(!keyLight && seconds>=0){
+            keyLight=Child(transform,"Market signal reflection",Vector3.zero).gameObject.AddComponent<Light>();
+            keyLight.range=3.5f;
+            keyLight.color=new Color(.85f,.96f,1f);
+        }
+        if(keyLight){
+            keyLight.enabled=seconds>=0;
+            var subject=heads[seconds>=5.12f?0:2];
+            keyLight.transform.position=subject.position+subject.parent.forward*1.1f+Vector3.up*.45f;
+            keyLight.intensity=1.7f+.45f*Mathf.Exp(-3f*Mathf.Max(seconds,0));
+        }
+        lucidTime=seconds;
+        for(int i=0;i<MarketCount;i++){
+            var h=heads[i];
+            float t=seconds-.23f*i;
+            float wake=seconds<0 ? 0 : Mathf.SmoothStep(0,1,Mathf.InverseLerp(.25f,1.3f,t));
+            eyes[i].gameObject.SetActive(wake<.3f);
+            // The dark visor lifts above the eyes.
+            h.GetChild(2).localPosition=new Vector3(0,.114f+.055f*wake,.115f);
+            float voiceAge=seconds-(i==2?2.32f:5.12f);
+            bool speaking=i!=1 && voiceAge>0 && voiceAge<(i==2?1.24f:3.33f);
+            float open=speaking ? Mathf.Abs(Mathf.Sin(voiceAge*14f)*Mathf.Cos(voiceAge*3f)) : 0;
+            mouths[i].localScale=new Vector3(.035f,.004f+.018f*open,.011f);
+            float blink=1-.93f*Mathf.Clamp01(1-Mathf.Abs(t-1.6f)*9);
+            for(int side=0;side<2;side++)pupils[i,side].localScale=new Vector3(.015f,.018f*blink,.012f);
+            if(seconds<0) { h.localRotation=Quaternion.identity; continue; }
+            float glance=Mathf.Sin(t*2.1f+i)*25f;
+            h.localRotation=Quaternion.Euler(20*(1-wake)+4*Mathf.Sin(t*3),glance*wake,5*wake*Mathf.Sin(t*2));
+        }
+    }
     void LateUpdate(){
+        if(lucidTime>=0)return;
         if(caught>0){
             foreach(var fan in fans)fan.bounds=new Bounds(Vector3.one*99999,Vector3.zero);
         }

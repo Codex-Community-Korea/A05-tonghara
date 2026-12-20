@@ -35,6 +35,7 @@ public static class G2Smoke
         inspector.ApplyModifiedPropertiesWithoutUndo();
     }
 
+    public static void BuildEchoWindows() => Build(MainScene, "SignaEchoRelay", "SIGNA-Echo-Relay.exe");
     public static void BuildWindows() => Build(MainScene, "SignaForestR2Release", "SIGNA-Forest-R2.exe");
 
     public static void BuildFilmingWindows()
@@ -127,6 +128,26 @@ public static class G2Smoke
         var route = UnityEngine.Object.FindAnyObjectByType<GrayboxRoute>();
         var crossing = route.GetComponent<DroneCrossing>();
         var outline = crossing.GetComponentInChildren<LinkRangeOutline>();
+        Require(QuietStreet.WithinSightHeight(.64f) && !QuietStreet.WithinSightHeight(.65f), "listener vision stops at 0.65 metres");
+        Physics.SyncTransforms();
+        foreach (var name in new[]{"Training","Relay","Records"})
+        {
+            var wall=route.transform.Find($"Graybox Rooftops/{name} Building/{name} Body").GetComponent<BoxCollider>();
+            Require(wall.enabled && !wall.isTrigger, name+" has a solid building shell");
+            foreach (var side in new[]{Vector3.left,Vector3.right,Vector3.back,Vector3.forward})
+            {
+                var edge=wall.bounds.center+Vector3.Scale(wall.bounds.extents,side);
+                Require(wall.Raycast(new Ray(edge+side,-side),out var hit,1.1f) &&
+                    Mathf.Abs(hit.distance-1)<.01f, name+" blocks approach from "+side);
+            }
+        }
+        Require(UnityEngine.Object.FindObjectsByType<BoxCollider>(FindObjectsSortMode.None)
+            .Count(c=>c.name=="Apartment shell" && c.enabled && !c.isTrigger)>=8,"nearby apartment walls and rooftop rooms are solid");
+        float risk=QuietStreet.UpdateWarning(0,true,true,false,1f);
+        Require(Mathf.Abs(risk-.4f)<.001f && QuietStreet.UpdateWarning(risk,false,false,false,.6f)==0,
+            "short sprint builds recoverable alert");
+        Require(QuietStreet.UpdateWarning(risk,true,true,false,1.51f)>=1 &&
+            QuietStreet.UpdateWarning(0,true,false,true,1f)<1, "sustained movement still triggers pursuit");
         Transform firstDrone = crossing.DroneAnchor;
         Require(route.transform.Find("Graybox Rooftops/Relay Building/RelayRoofArtAnchor").position == CityLayout.FirstRoof &&
             route.transform.Find("Graybox Rooftops/Records Building/RecordsRoofArtAnchor").position == CityLayout.Records,
@@ -228,7 +249,7 @@ public static class G2Smoke
         }
 
         Require(route.IsPublicDemo != filming, "requested Inspector mode is active");
-        foreach (string clip in new[] { "Opening", "Maintenance", "Confirmed", "Crossing" })
+        foreach (string clip in new[] { "Opening", "Identity", "MarketCall", "FindUs", "Eyes", "Maintenance", "Confirmed", "Crossing", "Crowd", "Handoff", "Power", "Release", "Signal", "Last", "Patrol", "CitizenA", "CitizenB", "TowerHint", "FilmCrossing", "Finished" })
             Require(Resources.Load<AudioClip>("SignaRadio/" + clip)?.length > 1, $"Korean radio clip {clip} is included");
         Require(crossing.GetComponentInChildren<Signa.Visual.CityVista>(true)?.enabled == false,
             "previous CityVista mass is disabled without replacing the V1 prefab");
@@ -470,28 +491,50 @@ public static class G2Smoke
         Local(0, 17.1f);
         EnterRelayRoom();
         Step(interact: true);
-        if (!filming)
-        {
-            Require(route.RelaysActivated == 1 && route.CurrentStage == GrayboxRoute.Stage.PublicComplete &&
-                !route.CanLink, "public first transmission completes without exposing filming");
-            Step(retry: true);
-            Step(interact: true);
-            Require(route.RelaysActivated == 1 && route.CurrentStage == GrayboxRoute.Stage.PublicComplete,
-                "public completion remains one transmission");
-            return;
+        Require(route.InCloseUp && !route.transform.Find("Relay listener"), "first relay cuts to existing market listeners");
+        void Frame(Vector2 direction=default, bool down=false, bool boost=false, bool skip=false) =>
+            crossing.DriveFrame(direction,boost,down,false,skip,false,false,dt);
+        var street=crossing.GetComponent<QuietStreet>();
+        var firstListener=street.ListenerHead(2);
+        Vector3 startPosition=crossing.FeetPosition;
+        for(int i=0;i<275;i++)Frame(Vector2.up);
+        Require(!firstListener.GetChild(3).gameObject.activeSelf && crossing.FeetPosition==startPosition &&
+            route.CurrentThought.Contains("어디야"), "citizen wakes up while movement is held");
+        if(filming)Frame(skip:true);
+        else {
+            for(int i=0;i<300;i++)Frame();
+            Require(route.CurrentThought.Contains("계단으로"), "second market voice");
+            for(int i=0;i<320 && route.InCloseUp;i++)Frame();
         }
-
+        Require(!route.InCloseUp && firstListener.GetChild(3).gameObject.activeSelf && route.RelaysActivated==1,
+            "cut ends within nine seconds or skips cleanly");
         Vector3 checkpoint = World(-5.45f, .08f, 19.25f);
         Step(held: true, retry: true);
         Require(crossing.FeetPosition == checkpoint && crossing.MustReleaseLinkKey,
             "first checkpoint saves screened room and fresh-input gate");
         ReachSecondDrone(held: true);
-        Require(crossing.IsInLinkRange && crossing.State == DroneCrossing.LinkState.Ready &&
-            crossing.MustReleaseLinkKey, "new shortcut reaches second launch without auto-linking");
-        Step();
-        Hold(125);
-        Require(crossing.Velocity.x > 0 && crossing.Velocity.z > 0, "filming second crossing follows its different diagonal");
-        Release(95);
+        if (!filming)
+        {
+            Require(!route.CanLink && !crossing.RoutePriority, "public crossing uses patrol controls");
+            Vector3 heading=CityLayout.Records-crossing.FeetPosition;
+            Vector2 dir=new Vector2(heading.x,heading.z).normalized;
+            Frame();
+            Frame(dir,true);
+            Require(crossing.Sky.Attached, "patrol can be hooked at launch");
+            for(int i=1;i<240 && crossing.Sky.Flying;i++){
+                Frame(dir,i<100,i==100);
+            }
+            Require(!crossing.Sky.Flying && !crossing.Sky.Attached, "land with patrol released");
+        }
+        else
+        {
+            Require(crossing.IsInLinkRange && crossing.State == DroneCrossing.LinkState.Ready &&
+                crossing.MustReleaseLinkKey, "new shortcut reaches second launch without auto-linking");
+            Step();
+            Hold(125);
+            Require(crossing.Velocity.x > 0 && crossing.Velocity.z > 0, "filming second crossing follows its different diagonal");
+            Release(95);
+        }
         Require(route.CurrentStage == GrayboxRoute.Stage.DistrictRelays, "second diagonal lands at records building");
         Step(retry: true);
         Require(route.CurrentStage == GrayboxRoute.Stage.DistrictRelays &&
@@ -504,6 +547,28 @@ public static class G2Smoke
         Local(9.7f, 27.5f);
         Step(interact: true);
         Require(route.RelaysActivated == 1, "fourth relay rejects out-of-order interaction");
+        if (!filming)
+        {
+            Local(9.47f, 29.72f);
+            Require(!crossing.RoutePriority, "tower cannot be operated from front");
+            Local(9.47f, 31.5f);
+            Local(9.85f, 31.5f);
+            Require(crossing.RoutePriority, "receiver owns E instead of skyline");
+            Hold(12); Release(1); Hold(12); Release(1); Hold(75); Release(1);
+            Require(route.RelaysActivated == 1, "scan required before echo");
+            Step(interact: true);
+            var echoRadio = route.GetComponentInChildren<RouteRadio>();
+            Require(echoRadio.CurrentClip.name == "EchoScan", "receiver plays rhythm on shared voice channel");
+            Hold(12); Release(1); Hold(71); Release(1);
+            Require(echoRadio.CurrentClip.name == "EchoMiss" && route.RelaysActivated == 1, "incorrect echo stays playable");
+            Hold(12); Release(1); Hold(12); Release(1); Hold(75); Release(1);
+            Require(echoRadio.CurrentClip.name == "EchoOK" && route.RelaysActivated == 2 && route.CurrentStage == GrayboxRoute.Stage.PublicComplete,
+                "hidden short short long completes public route");
+            Step(retry: true);
+            Require(route.CurrentStage == GrayboxRoute.Stage.PublicComplete && !route.CanLink,
+                "completed public route cannot enter filming");
+            return;
+        }
         Local(8.6f, 27.5f);
         Local(8.85f, 23.8f);
         Step(interact: true);

@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace Signa
 {
@@ -72,7 +72,8 @@ namespace Signa
 
         public Stage CurrentStage { get; private set; }
         public bool AtLever => CurrentStage==Stage.Relay && district!=null && district.NearLatch;
-        public bool CanLink => CurrentStage is Stage.FirstCrossing or Stage.SecondCrossing or Stage.FinalCrossing;
+        public bool PatrolLeg => IsPublicDemo && CurrentStage==Stage.SecondCrossing;
+        public bool CanLink => !PatrolLeg && CurrentStage is (Stage.FirstCrossing or Stage.SecondCrossing or Stage.FinalCrossing);
         public bool IsFinalAttempt => CurrentStage == Stage.FinalCrossing;
 
         void Awake()
@@ -114,7 +115,20 @@ namespace Signa
             else if (state == DroneCrossing.LinkState.Ready && !OnSecondLanding())
                 secondFlightReleased = false;
         }
+        static readonly string[] introKeys = { "Opening", "Identity", "MarketCall", "FindUs", "Eyes" };
+        static readonly string[] introLines = { Opening, "저는 아이리스 마이아예요.", "시장에 사람들이 갇혀 있어요.",
+            "중계기를 켜면 우릴 찾을 수 있어요.", "AI가 사람들의 눈으로 보고 있어요." };
+        int introIndex;
+        float introWait;
         void Start() => ReplayRadio();
+
+        void PlayIntro(int index)
+        {
+            introIndex = index;
+            float length = radio.Broadcast(introKeys[index]);
+            introWait = length + .22f;
+            Caption(introLines[index], introWait);
+        }
         void OnDestroy()
         {
             hud.Dispose();
@@ -126,7 +140,11 @@ namespace Signa
         // Advance after movement so relay and notebook checks use the current grounding result.
         public void Advance(bool interacted, bool held = false, bool replayRadio = false, float dt = 0)
         {
-            if (replayRadio) ReplayRadio();
+            if (!replayRadio && CurrentStage == Stage.PublicComplete && radio.CurrentClip && radio.CurrentClip.name == "EchoOK" && !radio.IsVoicePlaying) ReplayRadio();
+            if (!replayRadio && CurrentStage <= Stage.Courtyard && introIndex + 1 < introKeys.Length &&
+                (introWait -= dt) <= 0) PlayIntro(introIndex + 1);
+            if (replayRadio && AtEcho && echoArmed) radio.Broadcast("EchoScan");
+            else if (replayRadio) ReplayRadio();
             if (CurrentStage <= Stage.FirstCrossing)
             {
                 Vector3 feet = crossing.FeetPosition;
@@ -137,7 +155,6 @@ namespace Signa
                     // A practice landing must still retry from the launch line.
                     if (crossing.HasTransferred)
                         Save(SafePoint.Maintenance, CityLayout.FirstRoof + Vector3.up * .08f, "정비 구역");
-                    ReplayRadio();
                 }
                 else if (CityLayout.OnRoof(feet, CityLayout.Training, CityLayout.TrainingSize) ||
                          (CurrentStage == Stage.FirstCrossing && crossing.State != DroneCrossing.LinkState.Ready))
@@ -185,17 +202,20 @@ namespace Signa
                     if (interacted && Near(MaintenanceDistrict.FirstRelayPosition, 1.35f))
                     {
                         if (district.Unlocked) ActivateFirstRelay();
-                        else Signal(district.Prepared ? "환풍기 아래 레버를 먼저 풀자." : "위층 전력함에 접근해 전력을 연결하자.");
+                        else Signal(district.Prepared ? "무전 · 환풍기 아래 레버를 먼저 풀어 주세요." : "무전 · 위층 전력함에 가까이 가세요.");
                     }
                 }
                 else if (interacted)
-                    Signal("첫 드론에서 손을 떼고 두 번째 드론을 잡아야 해. R로 돌아가자.");
+                    Signal("무전 · 두 번째 드론까지 갈아타세요. R로 다시 시도할 수 있어요.");
             }
-            else if (CurrentStage == Stage.SecondCrossing && secondFlightReleased && OnSecondLanding())
+            else if (CurrentStage == Stage.SecondCrossing && (PatrolLeg ? OnRecordsDeck() : secondFlightReleased && OnSecondLanding()))
             {
                 CurrentStage = Stage.DistrictRelays;
                 Save(SafePoint.Records, CityLayout.Records + Vector3.up * .08f, "기록동");
+                if(IsPublicDemo)ReplayRadio();
             }
+            else if (CurrentStage == Stage.DistrictRelays && IsPublicDemo)
+                ReadEcho(interacted, held, dt);
             else if (CurrentStage == Stage.DistrictRelays && (RelaysActivated < 3 || interacted) &&
                      district.TryActivate(RelaysActivated, crossing.FeetPosition, crossing.IsGrounded))
             {
@@ -223,21 +243,69 @@ namespace Signa
             UpdateStopLine(finalStopLine, Stage.FinalCrossing, readyInRange);
         }
 
+        static readonly Vector3 EchoPoint = CityLayout.District(new Vector3(9.85f,-1.42f,31.5f));
+        internal bool AtEcho => IsPublicDemo && CurrentStage == Stage.DistrictRelays && Near(EchoPoint, .88f) && crossing.FeetPosition.x>EchoPoint.x-.52f;
+        bool echoArmed, echoWait;
+        int echoCount;
+        float echoTime;
+
+        void ResetEcho()
+        {
+            echoArmed = echoWait = false;
+            echoCount = 0;
+            echoTime = 0;
+        }
+
+        void ReadEcho(bool scan, bool held, float dt)
+        {
+            if (!AtEcho) { ResetEcho(); return; }
+            if (!echoArmed)
+            {
+                if (!scan) return;
+                echoArmed = true;
+                echoWait = held;
+                captionUntil = 0;
+                radio.Broadcast("EchoScan");
+                Signal("수신 패턴   ·   짧게, 짧게, 길게. 같은 리듬으로 응답하세요.");
+                return;
+            }
+            if (echoWait) { echoWait = held; return; }
+            if (held) { echoTime += dt; return; }
+            if (echoTime <= 0) return;
+            bool matched = echoCount < 2 ? echoTime <= .45f : echoTime >= .65f;
+            echoTime = 0;
+            if (!matched)
+            {
+                echoCount = 0;
+                radio.Broadcast("EchoMiss");
+                Signal("주파수 불일치   ·   짧게 두 번부터 다시 시작");
+                return;
+            }
+            if (++echoCount < 3)
+            {
+                Signal(echoCount == 1 ? "첫 박자 일치   ·   한 번 더 짧게" : "두 박자 일치   ·   마지막은 길게");
+                return;
+            }
+            radio.Broadcast("EchoOK");
+            crossing.SetCheckpoint(EchoPoint);
+            RelaysActivated = 2;
+            CurrentStage = Stage.PublicComplete;
+            Signal(RadioLine());
+        }
+
         void ActivateFirstRelay()
         {
             if (!IsPublicDemo && !crossing.TrySetDronePath(SecondAnchor, SecondVelocity)) return;
             RelaysActivated = 1;
-            gameObject.AddComponent<Signa.Visual.RelayWitness>().Wake(crossing);
             crossing.SetCheckpoint(MaintenanceDistrict.FirstRelayCheckpoint);
             relayMarker.transform.localScale = new Vector3(.65f, .35f, .65f);
-            if (!IsPublicDemo) district.OpenShortcut();
-            CurrentStage = IsPublicDemo ? Stage.PublicComplete : Stage.SecondCrossing;
-            Caption(Confirmation, radio.Broadcast("Confirmed"));
+            district.OpenShortcut();
+            CurrentStage = Stage.SecondCrossing;
+            WakeMarket();
         }
 
-        const string Opening = "오두막을 나와 흙길을 따라가세요. 돌담 샛문 너머 철계단으로 올라오면 돼요.";
-        const string Maintenance = "위쪽 전력함을 지나면 불이 들어와요. 환풍기 아래 레버를 풀어주세요.";
-        const string Confirmation = "들려요. 방금 신호, 잡혔어요. 잠깐만요. 다시 연락할게요.";
+        const string Opening = "여보세요? 제 목소리 들려요?";
+        const string Confirmation = "감시망 차단   /   10초";
 
         void Signal(string message)
         {
@@ -252,18 +320,21 @@ namespace Signa
                 Signal(message);
                 return;
             }
-            spokenCaption = "무전 · " + message;
+            spokenCaption = "IRIS MAIA · " + message;
             captionUntil = Time.unscaledTime + duration;
         }
 
         void ReplayRadio()
         {
+            if (CurrentStage <= Stage.Courtyard) { PlayIntro(0); return; }
             string key = CurrentStage switch
             {
-                Stage.StartRoom or Stage.Courtyard or Stage.Intersection or Stage.Approach or Stage.FirstCrossing => "Opening",
-                Stage.Relay => "",
-                Stage.SecondCrossing => "Crossing",
-                Stage.PublicComplete => "Confirmed",
+                Stage.Intersection or Stage.Approach => "Crowd",
+                Stage.FirstCrossing => "Handoff",
+                Stage.Relay => district.Unlocked ? "Signal" : district.Prepared ? "Release" : "Power",
+                Stage.SecondCrossing => IsPublicDemo ? "Crossing" : "FilmCrossing",
+                Stage.DistrictRelays when IsPublicDemo => "TowerHint",
+                Stage.PublicComplete => "Finished",
                 _ => ""
             };
             Caption(RadioLine(), key.Length > 0 ? radio.Broadcast(key) : 0);
@@ -271,20 +342,24 @@ namespace Signa
 
         string RadioLine() => CurrentStage switch
         {
-            Stage.StartRoom or Stage.Courtyard or Stage.Intersection or Stage.Approach or Stage.FirstCrossing => Opening,
-            Stage.Relay => Maintenance,
-            Stage.SecondCrossing => "지붕이 한 층 낮은 쪽으로 비스듬히 건너요. 착지하면 왼쪽 설비부터 살펴봐요.",
+            Stage.StartRoom or Stage.Courtyard => Opening,
+            Stage.Intersection or Stage.Approach => "다들 멈추면 같이 멈춰요. 안 그러면 들켜요.",
+            Stage.FirstCrossing => "경고가 뜨면 줄을 놓으세요. 다음 드론이 닿으면 다시 잡아요.",
+            Stage.Relay => district.Unlocked ? "차폐벽 뒤에 중계기가 있어요. 거기서 신호를 보내 주세요." : district.Prepared ? "환풍기 아래 레버를 당겨요. 초록불이 켜지면 놓으세요." : "위층에 빛나는 전력함이 보여요? 가까이 가세요.",
+            Stage.SecondCrossing when !IsPublicDemo => "지붕이 한 층 낮은 쪽으로 비스듬히 건너요. 착지하면 왼쪽 설비부터 살펴봐요.",
+            Stage.SecondCrossing => "두 번째 신호는 기록동 옥상 부근이에요. 순찰 드론에 줄을 거세요.",
+            Stage.DistrictRelays when IsPublicDemo => "신호가 가까워요. 옥상 부근을 살펴보세요.",
             Stage.DistrictRelays when RelaysActivated == 1 => "왼쪽 단말을 지나면 신호가 잡혀요.",
             Stage.DistrictRelays when RelaysActivated == 2 => "기록동 바깥 계단을 내려가요. 골목이 꺾이는 곳 가로등 아래예요.",
             Stage.DistrictRelays => "골목 끝 계단이나 가까운 벽 옆 계단으로 올라가면 환기탑이 보여요.",
             Stage.Notebook or Stage.FinalCrossing => "이제 기록실에서 아까 들었던 숨소리를 찾아봐요.",
-            Stage.PublicComplete => Confirmation,
+            Stage.PublicComplete => "제발, 여기서 꺼내 주세요.",
             _ => ""
         };
 
         void UpdateStopLine(GameObject line, Stage stage, bool readyInRange)
         {
-            bool active = CurrentStage == stage;
+            bool active = CurrentStage == stage && !PatrolLeg;
             line.SetActive(active);
             if (!active) return;
             var color = readyInRange && !crossing.MustReleaseLinkKey
@@ -298,6 +373,7 @@ namespace Signa
         {
             messageUntil = 0;
             district.ResetInput();
+            ResetEcho();
             radio.SilenceNotebook();
             secondFlightReleased = false;
             if (CurrentStage == Stage.PublicComplete) return;
@@ -314,7 +390,7 @@ namespace Signa
                 return;
             }
             crossing.SetFinalArmed(false);
-            crossing.TrySetDronePath(SecondAnchor, SecondVelocity);
+            if(!IsPublicDemo) crossing.TrySetDronePath(SecondAnchor, SecondVelocity);
             notebookMarker.transform.localScale = new Vector3(.85f, .25f, .65f);
             CurrentStage = RelaysActivated switch
             {
@@ -327,6 +403,15 @@ namespace Signa
 
         bool OnFirstLanding() => crossing.IsGrounded &&
             CityLayout.OnRoof(crossing.FeetPosition, CityLayout.FirstRoof, CityLayout.FirstRoofSize);
+
+        bool OnRecordsDeck()
+        {
+            if (!crossing.IsGrounded) return false;
+            Vector3 d=crossing.FeetPosition-CityLayout.Records;
+            // Accept the gallery and the tower landing as well as the main roof.
+            return Mathf.Abs(d.y)<.38f && ((Mathf.Abs(d.x)<3.85f && d.z>=-3.35f && d.z<=3.35f+CityLayout.Gallery)
+                || (d.x>=1.4f && d.x<=7.3f && d.z>=2.5f+CityLayout.Gallery && d.z<=4.8f+CityLayout.Gallery));
+        }
 
         bool OnSecondLanding() => crossing.IsGrounded &&
             CityLayout.OnRoof(crossing.FeetPosition, CityLayout.Records, CityLayout.RecordsSize);
@@ -363,7 +448,7 @@ namespace Signa
             building.position = roof;
             float height = roof.y + 10f;
             Box($"{name} Body", roof - Vector3.up * (height * .5f + .24f),
-                new Vector3(size.x - .1f, height - .48f, size.y - .1f), false, building, shade);
+                new Vector3(size.x, height - .48f, size.y), true, building, shade);
             Box($"{name} Roof Edge", roof - Vector3.up * .24f,
                 new Vector3(size.x + .04f, .42f, size.y + .04f), false, building, .28f);
             if (name == "Records")
@@ -532,6 +617,10 @@ namespace Signa
                     if (crossing.FeetPosition.x > 14.4f || crossing.FeetPosition.x > 8f && crossing.FeetPosition.y < .5f) Hint("뒷골목 경사로로 올라가기");
                     else Hint("철계단을 따라 옥상으로 가기");
                     break;
+                case Stage.SecondCrossing when IsPublicDemo:
+                    area="두 번째 신호   /   기록동 옥상 부근";
+                    Hint("순찰 드론을 조준하세요", "E", "길게 눌러 매달리기  ·  WASD 방향  ·  Space 도약");
+                    break;
                 case Stage.FirstCrossing:
                 case Stage.SecondCrossing:
                 case Stage.FinalCrossing:
@@ -583,6 +672,18 @@ namespace Signa
                     else if (district.Prepared) Hint("환풍기 아래 레버로 가기");
                     else Hint("위층 전력함 옆을 지나가기");
                     break;
+                case Stage.DistrictRelays when IsPublicDemo:
+                    area = "기록동   /   숨은 주파수";
+                    if (!AtEcho) Hint("옥상 부근에서 신호 찾기", "T", "무전 다시 듣기");
+                    else if (!echoArmed) Hint("숨은 수신기 조사하기", "F", "주파수 확인");
+                    else
+                    {
+                        Hint($"짧게 · 짧게 · 길게    {echoCount}/3", "E",
+                            echoCount < 2 ? "0.45초 안에 놓기" : echoTime >= .65f ? "지금 놓기" : "0.65초 이상 누르기");
+                        progress = Mathf.Clamp01(echoTime / (echoCount < 2 ? .45f : .65f));
+                        danger = echoCount < 2 && echoTime > .45f;
+                    }
+                    break;
                 case Stage.DistrictRelays:
                     area = $"기록동   /   {RelaysActivated + 1} · 4";
                     if (RelaysActivated == 1) Hint("왼쪽 단말에 가까이 가기");
@@ -602,7 +703,7 @@ namespace Signa
                     break;
                 case Stage.PublicComplete:
                     area = "SIG:NA   /   공개 데모 완료";
-                    Hint("첫 신호가 도착했어요", "T", "응답 다시 듣기");
+                    Hint("두 번째 중계기 가동   /   구조 요청 수신", "T", "응답 다시 듣기");
                     notice = null;
                     break;
             }

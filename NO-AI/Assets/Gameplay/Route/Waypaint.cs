@@ -23,7 +23,8 @@ namespace Signa
                 Stage.Courtyard or Stage.Intersection or Stage.Approach => 1,
                 Stage.FirstCrossing => 2,
                 Stage.Relay when MaintenanceAccess => district.Unlocked ? 5 : district.Prepared ? 4 : 3,
-                Stage.SecondCrossing => 6,
+                Stage.SecondCrossing => IsPublicDemo ? 0 : 6,
+                Stage.DistrictRelays when IsPublicDemo => 0,
                 Stage.DistrictRelays => 6 + RelaysActivated,
                 Stage.Notebook => 10,
                 _ => 0

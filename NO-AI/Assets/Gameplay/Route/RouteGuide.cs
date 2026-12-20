@@ -56,12 +56,15 @@ namespace Signa
                 case Stage.Relay:
                     if (MaintenanceAccess) return ServiceDirection(p);
                     break;
+                case Stage.SecondCrossing when IsPublicDemo:
+                    return new Cue(CityLayout.Records, "기록동");
                 case Stage.SecondCrossing:
                     if (crossing.IsInLinkRange) break;
                     if (p.x > 29f) return p.z > 36.93f ? DistrictBend(30.2f,4.8f,36.65f,"출구") : DistrictBend(28.1f,4.8f,36.65f,"통로");
                     if (p.z < 42.5f && p.x > 26f) return DistrictBend(28.1f,4.8f,43,"지름길");
                     return DistrictBend(22,4.8f,43,"출발선");
                 case Stage.DistrictRelays:
+                    if (IsPublicDemo) break;
                     Vector3 terminal = MaintenanceDistrict.FilmingCheckpoints[RelaysActivated-1];
                     if (Near(terminal,1.25f)) break;
                     if (RelaysActivated == 2)

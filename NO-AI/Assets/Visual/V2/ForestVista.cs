@@ -42,7 +42,16 @@ namespace Signa.Visual
                     mesh.points[j]=transform.InverseTransformPoint(mesh.points[j]);
                 Install(label,mesh);
             };
+            // Use the same lot coordinates as the visible apartment meshes.
+            // The distant skyline and the old hidden proxies are not solid.
+            geo.lotCollider=(centre,size) => {
+                var body=new GameObject("Apartment shell").transform;
+                body.SetParent(district.transform,false);
+                body.position=ground+centre;
+                body.gameObject.AddComponent<BoxCollider>().size=size;
+            };
             geo.ForestCity(ground,ring,place);
+            geo.lotCollider=null;
             geo.Avenue(seam,north.lossyScale.x,north.lossyScale.z,closure.position.z,place);
             geo.SignalDistrict(ring,place);
             NorthLight(ring,seam);

@@ -8,7 +8,7 @@ namespace Signa.Visual
         // Both legacy mouse axes already scale pixel deltas by 0.1.
         internal const float Horizontal = 1.68f, Vertical = 1.45f;
         const float MinPitch = -60f, MaxPitch = 65f;
-        bool autoCapture = !Application.isEditor;
+        bool autoCapture = true;
         bool captured;
         int lockFrame;
 

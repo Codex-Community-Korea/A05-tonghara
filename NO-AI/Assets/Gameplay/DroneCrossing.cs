@@ -174,7 +174,7 @@ namespace Signa
                 else watch.UpdatePursuit(dt);
                 return;
             }
-            if (routeActive && route.Reflect(dt,interact || jump || replay,retry))
+            if (routeActive && route.Reflect(dt,interact || jump,retry,replay))
             {
                 Velocity=Vector3.zero;
                 runBlend=0;
@@ -208,7 +208,7 @@ namespace Signa
             }
         }
 
-        public bool RoutePriority => route && (route.AtLever ||
+        public bool RoutePriority => route && (route.AtLever || route.AtEcho ||
             (route.CanLink && IsInLinkRange) || route.CurrentStage == GrayboxRoute.Stage.Ending);
         public bool ReceivingMissed => handoff != null && handoff.Missed;
 
@@ -253,7 +253,7 @@ namespace Signa
             bool fellFromRecords = route && route.isActiveAndEnabled &&
                 route.CurrentStage is (GrayboxRoute.Stage.DistrictRelays or GrayboxRoute.Stage.Notebook or GrayboxRoute.Stage.FinalCrossing) &&
                 FeetPosition.y < CityLayout.Records.y-1.72f && FeetPosition.x > CityLayout.Records.x-6.5f &&
-                FeetPosition.x < CityLayout.Records.x+7f && FeetPosition.z > CityLayout.Records.z-5f &&
+                FeetPosition.x < CityLayout.Records.x+10f && FeetPosition.z > CityLayout.Records.z-5f &&
                 FeetPosition.z < CityLayout.Records.z+12f+CityLayout.Gallery && (!sky || !sky.Flying);
             if (retry || player.transform.position.y < -6 || fellFromRecords)
             {

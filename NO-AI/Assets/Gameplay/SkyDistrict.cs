@@ -16,6 +16,8 @@ public sealed class SkyDistrict : MonoBehaviour {
     LineRenderer cable;
     Camera lens;
     DroneCrossing game;
+    GrayboxRoute route;
+    bool ToRecords => route && route.PatrolLeg;
     float length, lockout, fov;
     Vector3 lastAnchor;
     float takeUp;
@@ -23,7 +25,7 @@ public sealed class SkyDistrict : MonoBehaviour {
     public bool ChangedDrone { get; private set; }
     // The market crossing and the authored transfer have their own
     // danger cues. Patrols stay active in free flight and on the side streets.
-    public bool InPatrolArea(Vector3 p) => flying || (p.x>13.5f && p.y<2.8f && p.z<35)
+    public bool InPatrolArea(Vector3 p) => flying || ToRecords || (p.x>13.5f && p.y<2.8f && p.z<35)
         || IsExpansion(Mathf.RoundToInt(p.x/Pitch),Mathf.RoundToInt(p.z/Pitch));
     public bool Flying=>flying;
     public bool CanAimAtPatrol=>unlocked && !flying && target && InPatrolArea(game.FeetPosition);
@@ -47,7 +49,7 @@ public sealed class SkyDistrict : MonoBehaviour {
         return o.transform;
     }
     public void Init(DroneCrossing owner,Camera cam,GameObject skin){
-        game=owner;lens=cam;
+        game=owner;lens=cam;route=owner.GetComponent<GrayboxRoute>();
         contact=owner.Hand.parent.gameObject.AddComponent<WallContact>();
         architecture=new StreetBlocks();
         var ice=Paint(new Color(.52f,.93f,1),true);
@@ -157,7 +159,7 @@ public sealed class SkyDistrict : MonoBehaviour {
                 visible=!Physics.Raycast(drone.position,ray,out var hit,ray.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
                     || hit.collider is CharacterController;
             }
-            trackedSeconds[i]=Track(trackedSeconds[i],visible,dt);
+            trackedSeconds[i]=Track(trackedSeconds[i],visible,air ? dt : dt*.5f);
             longest=Mathf.Max(longest,trackedSeconds[i++]);
         }
         return longest/LockSeconds;
@@ -195,6 +197,9 @@ public sealed class SkyDistrict : MonoBehaviour {
             float radius=x==0 && z==0 ? 1.65f : 5;
             var pos=new Vector3(x*Pitch+radius*Mathf.Cos(phase),21+2*Mathf.Sin(phase*.65f),z*Pitch+radius*Mathf.Sin(phase));
             if(x==2 && z==3)pos=new Vector3(30+1.75f*Mathf.Cos(phase),24,52+1.75f*Mathf.Sin(phase));
+            // This patrol crosses the gap above the service roofs.
+            if(route && route.IsPublicDemo && route.RelaysActivated>0 && x==2 && z==3)
+                pos=new Vector3(41.5f+.35f*Mathf.Cos(phase),20,56.7f+.35f*Mathf.Sin(phase));
             if(x==1 && z==3)pos=new Vector3(23+1.5f*Mathf.Cos(phase),19,44+1.5f*Mathf.Sin(phase));
             // The record clerk's lamp is directly under this patrol's blind
             // core. The same annular scan is live all around the narrow catwalk.
@@ -227,6 +232,7 @@ public sealed class SkyDistrict : MonoBehaviour {
             float drop=d-diff.y;
             float score=alignment*10-Mathf.Abs(drop-3)*2-Mathf.Max(0,drop-origin.y+2)*4;
             if(aimed)score=30f+100f*sight;
+            if(ToRecords && t==patrol[2,3] && alignment>.65f && !aimed)score+=22;
             if(score<=best || Physics.Raycast(origin,diff,d-.4f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
             pick=t;best=score;
         }
@@ -353,7 +359,7 @@ public sealed class SkyDistrict : MonoBehaviour {
             hook=target;flying=true;
             lastAnchor=hook.position;
             length=Vector3.Distance(game.Hand.position,lastAnchor);
-            takeUp=body.isGrounded?0:Mathf.Min(2.6f,Mathf.Max(0,length-5));
+            takeUp=ToRecords && hook==patrol[2,3] ? 5f : body.isGrounded?0:Mathf.Min(2.6f,Mathf.Max(0,length-5));
             // A short jump clears the parapet. Airborne catches preserve momentum.
             if(body.isGrounded){
                 Vector3 run=Vector3.ProjectOnPlane(velocity,Vector3.up);
@@ -370,6 +376,11 @@ public sealed class SkyDistrict : MonoBehaviour {
                 float kick=Mathf.Min(travel.magnitude*.19f,4.2f);
                 velocity+=travel.normalized*kick;
                 if(boost)velocity+=Vector3.up*4;
+                if(ToRecords && previous==patrol[2,3]){
+                    // Keep the release tangent, with enough braking to land on a short roof.
+                    velocity=Vector3.ClampMagnitude(Vector3.ProjectOnPlane(velocity,Vector3.up),12.5f)
+                        +Vector3.up*Mathf.Min(velocity.y,boost?3.8f:1.8f);
+                }
             }
         }
         float frame=Mathf.Min(dt,.12f);
@@ -441,10 +452,15 @@ public sealed class SkyDistrict : MonoBehaviour {
         if(!unlocked || hunting || game.State!=DroneCrossing.LinkState.Ready || (!flying && game.RoutePriority))return;
         if(!flying && !InPatrolArea(game.FeetPosition) &&
            !CityLayout.OnRoof(game.FeetPosition, CityLayout.Training,CityLayout.TrainingSize)) return;
-        Vector3 home=CityLayout.Training-game.FeetPosition;
+        Vector3 home=(ToRecords ? CityLayout.Records : CityLayout.Training)-game.FeetPosition;
         var local=lens.transform.InverseTransformDirection(home);
-        if (flying) GUI.Box(new Rect(Screen.width/2-195,Screen.height-84,390,28),
-          $"E 매달리기 · 놓기   SPACE 도약     {(local.x<0?"◀":"▶")} 출발 옥상 {home.magnitude:0}m");
+        if (flying && ToRecords && hook) {
+            float gap=Vector3.ProjectOnPlane(home,Vector3.up).magnitude;
+            string move=gap<13 && gap>7 ? "Space  지금 도약" : "WASD  방향 조절    E 놓기    Space 도약";
+            GUI.Box(new Rect(Screen.width/2-215,Screen.height-84,430,28),$"{move}    /    기록동 {gap:0}m");
+        }
+        else if (flying) GUI.Box(new Rect(Screen.width/2-195,Screen.height-84,390,28),
+          $"E 매달리기 · 놓기   SPACE 도약     {(local.x<0?"◀":"▶")} {(ToRecords?"기록동":"출발 옥상")} {home.magnitude:0}m");
         if(!target)return;
         var screen=lens.WorldToScreenPoint(target.position);
         if(screen.z>0)GUI.Box(new Rect(Mathf.Clamp(screen.x-20,4,Screen.width-44),Mathf.Clamp(Screen.height-screen.y-12,42,Screen.height-36),40,24),hook?"◆":"E");

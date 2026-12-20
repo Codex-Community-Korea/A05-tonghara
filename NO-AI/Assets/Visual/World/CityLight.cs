@@ -20,7 +20,47 @@ namespace Signa.Visual
         static readonly int FootId = Shader.PropertyToID("_Contact");
         DroneCrossing crossing;
         Mesh layersMesh;
-        Light daylight;
+        Light daylight, fill, rim;
+        Material tube;
+        Light Accent(string label,Color color,Vector3 angles)
+        {
+            var light=new GameObject(label).AddComponent<Light>();
+            light.transform.SetParent(transform,false);
+            light.type=LightType.Directional;
+            light.transform.rotation=Quaternion.Euler(angles);
+            light.shadows=LightShadows.None;
+            light.color=color;
+            return light;
+        }
+
+        void InstallNeon()
+        {
+            tube=new Material(Shader.Find("Unlit/Color")){color=new Color(1,.36f,.055f)};
+            var mesh=Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            void Strip(Vector3 centre,float width,float height,float depth){
+                var t=new GameObject("Amber tube").transform;
+                t.SetParent(transform,false);
+                t.position=centre;
+                t.localScale=new Vector3(width,height,depth);
+                t.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+                var r=t.gameObject.AddComponent<MeshRenderer>();
+                r.sharedMaterial=tube;
+                r.shadowCastingMode=ShadowCastingMode.Off;
+            }
+            foreach(var roof in new[]{CityLayout.Training,CityLayout.FirstRoof,CityLayout.Records}){
+                float x=roof==CityLayout.Training?3f:3.5f;
+                float z=roof==CityLayout.FirstRoof?3.5f:3f;
+                for(int i=-1;i<=1;i+=2){
+                    Strip(roof+new Vector3(i*(x+.135f),-.24f,0),.052f,.069f,z*1.65f);
+                    Strip(roof+new Vector3(0,-.24f,i*(z+.135f)),x*1.65f,.069f,.052f);
+                    Strip(roof+new Vector3(i*(x-.2f),-2.12f,-z-.142f),.078f,2.42f,.058f);
+                }
+            }
+            Strip(new Vector3(6.17f,3.47f,22.61f),4.42f,.068f,.07f);
+            Strip(new Vector3(3.62f,3.47f,27.33f),.062f,.068f,8.22f);
+            Strip(new Vector3(13.12f,3.48f,22.74f),2.86f,.068f,.07f);
+            Strip(new Vector3(14.82f,3.48f,27.52f),.064f,.068f,8.56f);
+        }
         float lastExposure = -1, lastWood = -1;
         static readonly int WoodId = Shader.PropertyToID("_Wood");
 
@@ -41,9 +81,11 @@ namespace Signa.Visual
             // The bend opens to the east. Keep the sun direction fixed.
             float clearing = wood*north;
             open *= 1-.78f*wood;
-            daylight.color = Color.Lerp(new Color32(255,228,185,255),new Color32(255,242,223,255),open);
-            daylight.intensity = Mathf.Lerp(1f,.94f,open)+.075f*clearing;
-            daylight.shadowStrength = Mathf.Lerp(.54f,.63f,open)-.045f*wood-.035f*clearing;
+            daylight.color = Color.Lerp(new Color32(250,211,173,255),new Color32(157,194,225,255),open);
+            fill.intensity=.115f+.055f*open;
+            rim.intensity=.08f+.25f*open;
+            daylight.intensity = Mathf.Lerp(.74f,.34f,open)+.075f*clearing;
+            daylight.shadowStrength = Mathf.Lerp(.64f,.84f,open)-.045f*wood-.035f*clearing;
         }
         Material scatter;
         GameObject volume;
@@ -207,7 +249,7 @@ namespace Signa.Visual
             if (!crossing) return;
             initialized = true;
             Grow();
-            Color mist = new Color32(192, 211, 217, 255);
+            Color mist = new Color32(83, 108, 128, 255);
             // The same depth test in Editor and player, even if Unity omitted
             // the FOG_LINEAR variants for a scene that starts with fog off.
             var haze = Resources.Load<Shader>("SignaAirV7");
@@ -227,11 +269,14 @@ namespace Signa.Visual
             }
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color32(159, 184, 206, 255);
-            RenderSettings.ambientEquatorColor = new Color32(108, 126, 144, 255);
-            RenderSettings.ambientGroundColor = new Color32(65, 72, 80, 255);
+            RenderSettings.ambientSkyColor = new Color32(99, 123, 153, 255);
+            RenderSettings.ambientEquatorColor = new Color32(56, 72, 94, 255);
+            RenderSettings.ambientGroundColor = new Color32(32, 35, 44, 255);
             RenderSettings.reflectionIntensity = .24f;
 
+            fill=Accent("City | blue fill",new Color(.39f,.63f,1f),new Vector3(27,-58,0));
+            rim=Accent("City | amber rim",new Color(1f,.39f,.11f),new Vector3(11,72,0));
+            InstallNeon();
             // Keep the rooftop material independent of street wear.
             if (deckShader) deck = new Material(deckShader);
             foreach (var root in gameObject.scene.GetRootGameObjects())
@@ -239,6 +284,7 @@ namespace Signa.Visual
                 if (root.name == "Prototype Sun" && root.TryGetComponent(out Light sun))
                 {
                     daylight = sun;
+                    RenderSettings.sun=sun;
                     sun.transform.rotation = Quaternion.Euler(32, 167, 0);
                     sun.shadows = LightShadows.Soft;
                     SetDaylight(crossing.FeetPosition);
@@ -411,6 +457,7 @@ namespace Signa.Visual
             if (basin) Destroy(basin);
             if (sky) Destroy(sky);
             if (deck) Destroy(deck);
+            if (tube) Destroy(tube);
         }
     }
 }

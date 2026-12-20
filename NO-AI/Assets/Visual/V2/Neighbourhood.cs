@@ -66,9 +66,12 @@ namespace Signa.Visual
             }
         }
 
+        internal Action<V,V> lotCollider;
+
         void Flats(V roof,float w,float d,int wall,int variant,bool tank)
         {
             Box(roof-Y*34,w,68,d,wall);
+            lotCollider?.Invoke(roof-Y*34,new V(w,68,d));
             Box(roof-Y*.1f,w+.39f,.28f,d+.36f,Iron);
             for(int s=-1;s<=1;s+=2)
             {
@@ -78,6 +81,7 @@ namespace Signa.Visual
             int sign=variant%2==0?1:-1;
             V hut=roof+new V(-sign*w*.23f,1.24f,d*.18f);
             Box(hut,w*.34f,2.5f,3.24f,wall);
+            lotCollider?.Invoke(hut,new V(w*.34f,2.5f,3.24f));
             Box(hut+Y*1.25f,w*.34f+.35f,.17f,3.62f,Iron);
             Box(hut-Z*1.66f-Y*.13f,.96f,2.13f,.13f,Petrol);
             Box(hut+Y*3.12f,.083f,3.85f,.083f,Joint);

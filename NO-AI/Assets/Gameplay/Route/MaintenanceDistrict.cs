@@ -92,7 +92,7 @@ namespace Signa
             Block("Relay alcove end wall", new Vector3(-5.35f, 1.03f, 20.38f), new Vector3(3.25f, 2.06f, .18f), true, .36f);
             Sign("RELAY", new Vector3(-5.2f, 1.65f, 20.26f));
 
-            if (!filming) return;
+
             // One continuous slab between the arrival hall and the stairs.
             // The footprint matches the roof, including both outer shoulders.
             var centre = CityLayout.Records + new Vector3(0,-.14f,3 + CityLayout.Gallery*.5f);
@@ -105,13 +105,23 @@ namespace Signa
             Level("Records drain cover", 10.90f, -2.5f, 26, .8f, .7f);
             Level("Records middle cover", 10.90f, -2.5f, 28.38f, .8f, .71f);
             Level("Records alley", 12.8f, -2.5f, 26.55f, 3f, 7.5f);
-            Level("Return rooftop landing", 9.7f, -1.5f, 28f, 1.6f, 4.6f);
+            Level("Return rooftop landing", 9.7f, -1.5f, 28.85f, 1.6f, 6.3f);
             Steps("Short return stairs", new Vector3(11.9f, -2.5f, 27.1f), Vector3.left, -2.5f, -1.5f, 5, 1.8f);
             Steps("Street-end return stairs", new Vector3(11.9f, -2.5f, 29.65f), Vector3.left, -2.5f, -1.5f, 5, 1.8f);
             if (!route.PlaceUrbanProp(route.streetLampArt, "CC0 Records alley lamp", CityLayout.District(new Vector3(13.8f, -2.5f, 25.1f)), 90, 2.7f, root))
                 Block("Alley lamp", new Vector3(13.8f, -1.15f, 25.1f), new Vector3(.16f, 2.7f, .16f), false, .88f);
-            Block("Return ventilation tower", new Vector3(10.1f, -.25f, 29.65f), new Vector3(.65f, 2.5f, .65f), false, .3f);
+            Block("Return ventilation tower", new Vector3(10.1f, -.25f, 30.65f), new Vector3(.65f, 2.5f, .65f), true, .3f);
 
+            if (!filming)
+            {
+                // Service panel on the far side of the tower, with two short bars and a long one.
+                var panel = new Vector3(10.1f, -.55f, 31f);
+                Block("Echo receiver", panel, new Vector3(.58f,.68f,.09f), false,.15f);
+                for (int i=0; i<3; i++)
+                    Block("Echo code", panel + new Vector3((i-1)*.15f,0,.055f),
+                        new Vector3(.08f,i==2 ? .42f : .14f,.03f),false,.97f);
+                return;
+            }
             terminals = new GameObject[FilmingCheckpoints.Length];
             for (int i = 0; i < terminals.Length; i++)
                 terminals[i] = Block($"Relay {i + 2}", FilmingLocal[i] + Vector3.up * .35f,

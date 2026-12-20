@@ -219,8 +219,8 @@ namespace Signa
             GrayboxRoute.ApplyUrbanSurface(Box("Market left block", new Vector3(6.15f, 2.7f, 27.3f),
                 new Vector3(4.5f, 5.4f, 8.5f), true, .46f), route.brickArt, 3, 2);
             Box("Market right block", new Vector3(13.12f, 2.7f, 27.5f), new Vector3(2.95f, 5.4f, 8.8f), true, .54f);
-            Box("Left loading shutter", new Vector3(6.85f, 1.26f, 22.99f), new Vector3(2.6f, 2.52f, .19f), false, .28f);
-            Box("Right service shutter", new Vector3(13, 1.44f, 23.02f), new Vector3(2, 2.88f, .18f), false, .29f);
+            Box("Left loading shutter", new Vector3(6.85f, 1.26f, 22.99f), new Vector3(2.6f, 2.52f, .19f), true, .28f);
+            Box("Right service shutter", new Vector3(13, 1.44f, 23.02f), new Vector3(2, 2.88f, .18f), true, .29f);
             Box("Market awning", new Vector3(6.4f, 3.12f, 22.55f), new Vector3(4.1f, .24f, 1.2f), false, .35f);
             for (int i = 0; i < 8; i++)
             {

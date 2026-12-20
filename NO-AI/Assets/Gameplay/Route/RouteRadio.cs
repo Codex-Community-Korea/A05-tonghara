@@ -37,6 +37,8 @@ namespace Signa
             return clip.length;
         }
 
+        public void StopVoice() { if (voice) voice.Stop(); }
+
         public void PlayNotebook()
         {
             if (!breath) return;

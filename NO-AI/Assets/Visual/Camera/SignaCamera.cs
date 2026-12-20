@@ -309,7 +309,7 @@ namespace Signa.Visual
                     ? LevelBlend(startRotation,manual,t) : Quaternion.Slerp(startRotation,manual,t);
                 var followOffset = new Vector3(Shoulder, 0f, -Arm);
                 float walkingFov = FollowFov;
-                if (returnTime <= 0f && route && route.isActiveAndEnabled &&
+                if (lastPanFrame < 0 && returnTime <= 0f && route && route.isActiveAndEnabled &&
                     route.CurrentStage <= GrayboxRoute.Stage.Intersection && game.State == Link.Ready)
                 {
                     var frame = ShelterWalk.Evaluate(feet - CityLayout.Spawn, look.Yaw, lens.aspect);
@@ -355,7 +355,7 @@ namespace Signa.Visual
                 fov = Mathf.Lerp(startFov, walkingFov, t);
                 returnTime = Mathf.Max(0f, returnTime - dt);
             }
-            if (route && route.isActiveAndEnabled && route.CurrentStage==GrayboxRoute.Stage.Courtyard &&
+            if (lastPanFrame < 0 && route && route.isActiveAndEnabled && route.CurrentStage==GrayboxRoute.Stage.Courtyard &&
                 game.State==Link.Ready && !automatic && returnTime<=0f && skyWeight<=0f)
                 trailView.Frame(feet,dt,lastPanFrame>=0,ref rotation,ref ideal,ref fov,ref trail);
             else trailView.Reset();
