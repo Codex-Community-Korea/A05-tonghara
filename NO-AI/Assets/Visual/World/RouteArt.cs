@@ -72,7 +72,7 @@ namespace Signa.Visual
             if (!view) view = Camera.main;
             float distance = view ? Vector3.Distance(view.transform.position, flight.Hand.position) : 4;
             // Leave the harness transforms active when a wall shortens the camera boom.
-            HideCoat(distance < (hidden ? 1.65f : 1.45f));
+            HideCoat(!route.InCloseUp && distance < (hidden ? 1.65f : 1.45f));
             if (anchor != flight.DroneAnchor) BindShell();
             if (departing)
             {

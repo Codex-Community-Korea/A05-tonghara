@@ -10,14 +10,14 @@ namespace Signa.Visual
 
         internal const string RelayTowers="North | exchange towers";
 
-        internal static V RelayBackdrop => CityLayout.FirstRoof+new V(4.15f,34.7f,11.52f);
+        internal static V RelayBackdrop => CityLayout.FirstRoof+new V(4.15f,34.7f,21.5f);
 
         // Two symmetric anchors carry the gate. Right-bank towers step up beyond the first landing.
         internal void SignalDistrict(V ring,Action<string,VistaGeometry> emit)
         {
             V datum=ring-Y*18;
-            // The vehicle now lands beside the boundary at z=63. Keep each
-            // tower inside the non-streamed parcels. The cable eyes follow it.
+            // Leave the extended power deck and its return camera clear. Place each
+            // tower in an open parcel. The cable eyes follow it.
             V origin=datum-new V(-3,0,95);
             V relay=origin+RelayBackdrop;
             V eastern=origin+CityLayout.Records+new V(14.45f,20.6f,2.82f);

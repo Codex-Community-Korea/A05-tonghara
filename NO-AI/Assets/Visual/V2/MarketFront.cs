@@ -41,11 +41,6 @@ namespace Signa.Visual
                         if(roadFinish && item.TryGetComponent(out MeshRenderer inkSurface))
                             roadPaint.Add((inkSurface,inkSurface.sharedMaterial));
                         break;
-                    case "East-west cross street": case "East arcade":
-                        // Paint directly on the named slab. No marker at the
-                        // airborne handoff, and no duplicate floor or trigger.
-                        g.DrillPaint(id=="East-west cross street",p.y+size.y*.5f);
-                        break;
                     case "Market left block": case "Market right block":
                         g.MarketHouse(p,size,item==west,street.Find("East arcade")!=null);
                         break;
@@ -58,7 +53,6 @@ namespace Signa.Visual
                         if(lower)
                         {
                             g.MarketApproach(centre-half);
-                            g.PracticePaint(false);
                         }
                         cover=true;
                         break;
@@ -68,7 +62,6 @@ namespace Signa.Visual
                         else g.IronLanding(p,size,id=="Alley turning landing");
                         if(id=="Exterior stair turning landing")
                         {
-                            g.PracticePaint(true);
                             if(!street.Find("Outer landing curb")) g.TurningEdge(p,size);
                         }
                         cover=true;
@@ -273,12 +266,12 @@ namespace Signa.Visual
             // The umbilicals and the landing stripes are already anchored to
             // CityLayout. Resolve the service contacts in that same frame.
             V tools=CityLayout.District(new V(-5.5f,-1,11.9f));
-            V power=CityLayout.District(new V(5.4f,.8f,11.9f));
+            V power=CityLayout.District(new V(11.4f,.8f,11.9f));
             Receiver(tools.x-2.95f,tools.x+2.95f,tools.z-1.55f,tools.z+1.55f,tools.y);
             Seat(tools.x-.20f,tools.z-.20f,.662f,.955f,.43f,.66f);
             Seat(tools.x-.10f,tools.z-1.40f,4.88f,.29f,.39f,.52f);
             Seat(tools.x-1.30f,tools.z+1.40f,1.8f,.28f,.33f,.6f);
-            Receiver(power.x-2.95f,power.x+2.95f,power.z-1.60f,power.z+1.60f,power.y);
+            Receiver(power.x-2.95f,power.x+2.95f,power.z-7.60f,power.z+1.60f,power.y);
             Seat(power.x+.75f,power.z+.15f,.568f,.726f,.46f,.67f);
             Seat(power.x,power.z+1.50f,5.68f,.18f,.45f,.59f);
         }

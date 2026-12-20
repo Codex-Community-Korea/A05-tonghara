@@ -43,8 +43,7 @@ namespace Signa.Visual
 
         public void ResetView()
         {
-            bool westRetry = game && (game.FeetPosition-DroneCrossing.DrillPad).sqrMagnitude<.04f;
-            look.Reset(westRetry ? FlightFraming.WestYaw : 0f, westRetry ? 8f : DefaultPitch);
+            look.Reset(0f,DefaultPitch);
             clearance.Reset();
             trailView.Reset();
             wallPitch = 0f;
@@ -107,7 +106,6 @@ namespace Signa.Visual
 
         Vector3 FindLanding(Vector3 feet, Vector3 speed)
         {
-            if (game.OnPracticeFlight && game.IsDrill) return DroneCrossing.DrillLanding;
             if (AtMarket) return new Vector3(10.3f,2.8f,21.72f);
             // A missing marker must still resolve to the current district's roof.
             if (route && route.isActiveAndEnabled)
@@ -329,18 +327,14 @@ namespace Signa.Visual
                     }
                 }
                 ideal = pivot + rotation * followOffset;
-                // The west pad's existing composition reaches 1.4 m through
-                // the gate. Fade into that same pose on the forest side.
+                // Frame the arch as the forest path opens onto the street.
                 bool gate = route && route.isActiveAndEnabled && route.CurrentStage==GrayboxRoute.Stage.Courtyard
                     && CityLayout.InHollow(feet) && feet.z>15.7f;
                 if (returnTime<=0f && lastPanFrame<0 && (AtMarket || gate) && game.State==Link.Ready)
                 {
-                    // Leave space above the practice pad for the rising sockets.
-                    // Walk past it without changing heading or taking over the mouse.
-                    bool west = feet.x < -5f;
-                    float gap = (feet-(west ? DroneCrossing.DrillPad : DroneCrossing.PracticePad)).magnitude;
-                    float room = groundPose*Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(3.35f,1.15f,gap));
-                    if (west && feet.x < DroneCrossing.DrillPad.x && feet.z>15.7f && feet.x > -13.4f)
+                    bool west=feet.x<-5f;
+                    float room=0f;
+                    if (west && feet.x < -8.75f && feet.z>15.7f && feet.x > -13.4f)
                     {
                         // Keep the boom inside the west opening all the way
                         // through the shutter, including a walk from the glen.

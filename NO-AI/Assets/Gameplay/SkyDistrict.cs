@@ -21,11 +21,12 @@ public sealed class SkyDistrict : MonoBehaviour {
     float takeUp;
     bool unlocked, flying, pressed;
     public bool ChangedDrone { get; private set; }
-    // Ordinary market training and the authored transfer have their own
+    // The market crossing and the authored transfer have their own
     // danger cues. Patrols stay active in free flight and on the side streets.
     public bool InPatrolArea(Vector3 p) => flying || (p.x>13.5f && p.y<2.8f && p.z<35)
         || IsExpansion(Mathf.RoundToInt(p.x/Pitch),Mathf.RoundToInt(p.z/Pitch));
     public bool Flying=>flying;
+    public bool CanAimAtPatrol=>unlocked && !flying && target && InPatrolArea(game.FeetPosition);
     public bool Attached=>hook!=null;
     Material Paint(Color color,bool light=false){
         var shader=light ? Shader.Find("Unlit/Color") : null;
@@ -220,9 +221,12 @@ public sealed class SkyDistrict : MonoBehaviour {
             float d=diff.magnitude;
             if(d>27 || diff.y<3 || d<4 || (previous==t && lockout>0))continue;
             float alignment=Vector3.Dot(aim,Vector3.ProjectOnPlane(diff,Vector3.up).normalized);
-            if(alignment<-.1f || diff.y/d<.39f)continue;
+            float sight=Vector3.Dot(lens.transform.forward,(t.position-lens.transform.position).normalized);
+            bool aimed=InPatrolArea(game.FeetPosition) && sight>.94f;
+            if((!aimed && alignment<-.1f) || diff.y/d<.39f)continue;
             float drop=d-diff.y;
             float score=alignment*10-Mathf.Abs(drop-3)*2-Mathf.Max(0,drop-origin.y+2)*4;
+            if(aimed)score=30f+100f*sight;
             if(score<=best || Physics.Raycast(origin,diff,d-.4f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
             pick=t;best=score;
         }
@@ -338,7 +342,7 @@ public sealed class SkyDistrict : MonoBehaviour {
     public bool Step(CharacterController body,Vector3 steer,bool down,bool boost,float dt,ref Vector3 velocity){
         Vector3 p=body.transform.position;
 
-        if(body.isGrounded && (CityLayout.OnRoof(p,CityLayout.Training,CityLayout.TrainingSize) || CityLayout.OnRoof(p,CityLayout.FirstRoof,CityLayout.FirstRoofSize)))unlocked=true;
+        if(body.isGrounded && ((!InForest(p) && InPatrolArea(p)) || CityLayout.OnRoof(p,CityLayout.Training,CityLayout.TrainingSize) || CityLayout.OnRoof(p,CityLayout.FirstRoof,CityLayout.FirstRoofSize)))unlocked=true;
         if(!unlocked)return false;
         lockout-=dt;
         Vector3 aim=steer.sqrMagnitude>.01f?steer.normalized:Vector3.ProjectOnPlane(lens.transform.forward,Vector3.up).normalized;
@@ -433,6 +437,7 @@ public sealed class SkyDistrict : MonoBehaviour {
         if(fov>.1f)lens.fieldOfView=Mathf.Lerp(lens.fieldOfView,65+fov,Mathf.Clamp01(fov/4))-Impact*4;
     }
     void OnGUI(){
+        if(game.TryGetComponent<GrayboxRoute>(out var mission) && mission.InCloseUp)return;
         if(!unlocked || hunting || game.State!=DroneCrossing.LinkState.Ready || (!flying && game.RoutePriority))return;
         if(!flying && !InPatrolArea(game.FeetPosition) &&
            !CityLayout.OnRoof(game.FeetPosition, CityLayout.Training,CityLayout.TrainingSize)) return;

@@ -8,20 +8,19 @@ namespace Signa
         // inherits the swing tangent, including the small lateral component.
         Vector3 catchFeet, catchSpeed, catchRig, arcSide;
         float swayOffset, swaySpeed;
-        public bool CanDismount => (HasTransferred || PracticeTransfer) &&
+        public bool CanDismount => HasTransferred &&
             State == LinkState.Linked && linkedSeconds >= 1.03;
 
-        void BeginSwing(bool rehearsal)
+        void BeginSwing()
         {
             handoff.Catch();
             DroneAnchor = handoff.Anchor;
             catchFeet = FeetPosition;
             catchSpeed = Velocity;
             catchRig = DroneAnchor.position;
-            arcSide = Vector3.Cross(Vector3.up,(rehearsal ? DrillLanding : CityLayout.FirstRoof)-catchFeet).normalized;
+            arcSide = Vector3.Cross(Vector3.up,CityLayout.FirstRoof-catchFeet).normalized;
             swayOffset = swaySpeed = 0;
-            if (rehearsal) PracticeTransfer = true;
-            else HasTransferred = true;
+            HasTransferred = true;
             linkedSeconds = 0;
             Progress = 0;
             SetState(LinkState.Linked);
@@ -38,8 +37,7 @@ namespace Signa
         // then a fast rise BEFORE the leading edge of the next building.
         Vector3 ReceiverPath(float t)
         {
-            bool drill = PracticeTransfer;
-            Vector3 target = drill ? DrillLanding + Vector3.up*.71f : CityLayout.TransferDrop - Vector3.up*1.15f;
+            Vector3 target = CityLayout.TransferDrop - Vector3.up*1.15f;
             const float seat = .12f, low = .59f, coast = 1.23f;
             Vector3 fall = catchSpeed*seat + Vector3.down*(8f*seat*seat);
             if (t < seat) return catchFeet + catchSpeed*t + Vector3.down*(8f*t*t);
@@ -48,20 +46,17 @@ namespace Signa
             Vector3 delta = Vector3.ProjectOnPlane(target-start,Vector3.up);
             float dist = delta.magnitude;
             Vector3 forward = delta.normalized;
-            float lead = drill ? dist*.32f : Mathf.Clamp(dist*.24f,1.28f,2.22f);
+            float lead = Mathf.Clamp(dist*.24f,1.28f,2.22f);
             Vector3 trough = start + forward*lead;
-            if (!drill)
-            {
-                trough.x = Mathf.Min(trough.x,CityLayout.FirstRoof.x-5.3f);
-                trough.z = Mathf.Min(trough.z,CityLayout.FirstRoof.z-4.99f);
-            }
-            trough.y = drill ? .64f : Mathf.Clamp(start.y-1.94f,3.43f,4.25f);
-            Vector3 racing = forward * (drill ? 6.9f : 8.9f);
+            trough.x = Mathf.Min(trough.x,CityLayout.FirstRoof.x-5.3f);
+            trough.z = Mathf.Min(trough.z,CityLayout.FirstRoof.z-4.99f);
+            trough.y = Mathf.Clamp(start.y-1.94f,3.43f,4.25f);
+            Vector3 racing = forward * 8.9f;
             if (t < low)
                 return Hermite(start,trough,entry,racing,(t-seat)/(low-seat),low-seat);
             Vector3 p = Hermite(trough,target,racing,Vector3.zero,(t-low)/(coast-low),coast-low);
             const float crest = .91f;
-            float lift = drill ? 1.95f : target.y+.78f;
+            float lift = target.y+.78f;
             p.y = t<crest ? Mathf.SmoothStep(trough.y,lift,(t-low)/(crest-low))
                           : Mathf.SmoothStep(lift,target.y,(t-crest)/(coast-crest));
             return p;

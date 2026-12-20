@@ -23,7 +23,7 @@ namespace Signa
         // Coordinates stay local to each roof. The service street crosses a
         // second full street canyon, then extends through a covered gallery.
         public static readonly Vector3 RecordsOffset = new(9,0,3.5f);
-        public const float Gallery = 6f;
+        public const float Gallery = 10f;
         public static readonly Vector3 FirstRoof = new Vector3(22,4.5f,43) + DistrictOffset;
         public static readonly Vector3 FirstRoofSize = new(7, .5f, 7);
         public static readonly Vector3 TransferDrop = FirstRoof + Vector3.up*1.74f;

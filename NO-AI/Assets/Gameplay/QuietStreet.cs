@@ -21,7 +21,6 @@ public sealed class QuietStreet : MonoBehaviour {
     public float Alarm => alarm;
     public bool DroneSeen => droneSeen;
     float distanceAfterStop;
-    float wakeGrace;
     const float FreezeAt=2.50f, ResumeAt=4.45f;
     static bool MarketLane(Vector3 p) => p.x>=-4.6f && p.x<=13.5f && p.z>16f && p.z<28.2f && p.y<2.8f && p.y>-.4f;
     float ViewAngle => Mathf.Lerp(Angle,12.5f,Mathf.Max(StopCue,humanAlarm));
@@ -162,7 +161,7 @@ public sealed class QuietStreet : MonoBehaviour {
         if(siren)siren.Stop();
         for(int i=0;i<MarketCount;i++)heads[i].parent.SetPositionAndRotation(homes[i],rest[i]);
         stopped=gameOver=touched=false;stareAge=0;
-        cycle=stare=rise=distanceAfterStop=wakeGrace=0;witnessedJump=false;
+        cycle=stare=rise=distanceAfterStop=0;witnessedJump=false;
         MarketActive=false;
         if(district)district.EndPursuit();
         alarm=humanAlarm=droneAlarm=caught=0;grace=2;lastMove=Vector3.zero;active=false;}
@@ -318,8 +317,8 @@ public sealed class QuietStreet : MonoBehaviour {
             eyes[i].localScale=new Vector3(locked?.165f:.106f,locked?.023f+.052f*pulse:.007f,.009f);
             eyes[i].localPosition=new Vector3(0,.115f,locked?.139f:.13f);
             if(caught>0)continue;
-            if(offset.sqrMagnitude>900 || (i<MarketCount && (!MarketActive || runner.OnPracticeFlight))){if(fans[i].vertexCount>0)fans[i].bounds=new Bounds(Vector3.one*99999,Vector3.zero);continue;}
-            origin.y=.075f;
+            if(offset.sqrMagnitude>900 || (i<MarketCount && !MarketActive)){if(fans[i].vertexCount>0)fans[i].bounds=new Bounds(Vector3.one*99999,Vector3.zero);continue;}
+            origin.y=.092f;
             vertices[0]=transform.InverseTransformPoint(origin);
             for(int j=0;j<=Steps;j++){
                 Vector3 dir=Quaternion.Euler(0,ViewAngle*(2f*j/Steps-1),0)*fwd;
@@ -347,12 +346,9 @@ public sealed class QuietStreet : MonoBehaviour {
         var p=runner.FeetPosition;
         bool wasMarket=MarketActive;
         bool wasFrozen=Frozen;
-        bool rehearsal=runner.OnPracticeFlight || runner.AtDrillPad || runner.AtPracticePad;
-        if(rehearsal)wakeGrace=.72f;
-        else wakeGrace=Mathf.Max(0,wakeGrace-dt);
-        bool safe=rehearsal || wakeGrace>0;
-        MarketActive=!safe && MarketLane(p) && !(district && district.Flying);
-        bool outside=!safe && district && district.InPatrolArea(p) && !SkyDistrict.InForest(p);
+
+        MarketActive=MarketLane(p) && !(district && district.Flying);
+        bool outside=district && district.InPatrolArea(p) && !SkyDistrict.InForest(p);
         if (!MarketActive && !outside) {
             stopped=active=droneSeen=witnessedJump=false;
             stare=stareAge=cycle=distanceAfterStop=humanAlarm=droneAlarm=alarm=0;
@@ -409,14 +405,25 @@ public sealed class QuietStreet : MonoBehaviour {
     }
     void OnGUI(){
         if(gameOver){
+            if(Event.current.type!=EventType.Repaint)return;
             Color previous=GUI.color;
-            GUI.color=new Color(1,1,1,.54f);
-            GUI.DrawTexture(new Rect(0,Screen.height*.75f,Screen.width,Screen.height*.25f),Texture2D.blackTexture);
+            float unit=Mathf.Min(Screen.width/1280f,Screen.height/720f);
+            float mid=Screen.height*.5f;
+            GUI.color=new Color(.014f,.009f,.017f,.62f);
+            GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.whiteTexture);
+            var title=new GUIStyle(GUI.skin.label) { font=alertFont, fontStyle=FontStyle.Bold,
+                padding=new RectOffset(),alignment=TextAnchor.MiddleCenter,fontSize=Mathf.RoundToInt(94*unit)};
+            var box=new Rect(0,mid-77*unit,Screen.width,154*unit);
+            title.normal.textColor=Color.white;
+            GUI.color=new Color(0,0,0,.75f);
+            box.y+=4*unit; GUI.Label(box,"GAME OVER",title);box.y-=4*unit;
+            GUI.color=new Color(1,.965f,.934f);
+            GUI.Label(box,"GAME OVER",title);
+            box.x+=unit;GUI.Label(box,"GAME OVER",title);
+            GUI.color=new Color(1,.80f,.56f);
+            title.fontSize=Mathf.RoundToInt(24*unit);
+            GUI.Label(new Rect(0,mid+68*unit,Screen.width,48*unit),"R   마지막 경유지에서 다시 시작",title);
             GUI.color=previous;
-            var title=new GUIStyle(GUI.skin.label){fontSize=48,alignment=TextAnchor.MiddleCenter};
-            GUI.Label(new Rect(0,Screen.height*.75f,Screen.width,90),"GAME OVER",title);
-            title.fontSize=18;
-            GUI.Label(new Rect(0,Screen.height*.75f+81,Screen.width,38),"[ R ]   경유지에서 다시 시작",title);
             return;
         }
         if(caught>0){DrawCapture();return;}

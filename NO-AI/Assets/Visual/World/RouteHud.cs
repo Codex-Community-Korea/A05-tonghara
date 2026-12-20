@@ -143,6 +143,25 @@ namespace Signa.Visual
         }
 
         // Caller owns visibility, input and fade timing. No controls consume pointer events.
+        public void DrawThought(string line,string input)
+        {
+            Prepare();
+            var safe=View();
+            Layout(safe);
+            var old=GUI.color;
+            int depth=GUI.depth;
+            GUI.depth=-6;
+            int tall=Px(155);
+            float y=safe.yMax-tall;
+            GUI.color=new Color(.015f,.031f,.044f,.80f);
+            GUI.DrawTexture(new Rect(0,y,Screen.width,Screen.height-y),Texture2D.whiteTexture);
+            Text(new Rect(safe.x,y+Px(18),safe.width,Px(60)),line,Fit(line,Px(32),1,safe.width-Px(38),true),Paper,true,true);
+            Text(new Rect(safe.x,y+Px(78),safe.width,Px(46)),input,Fit(input,Px(22),1,safe.width-Px(32),true),new Color(1,.817f,.49f),true,true);
+            const string skip="F   넘기기";
+            Text(new Rect(safe.xMax-Px(138),safe.y+Px(19),Px(123),Px(37)),skip,Px(18),Paper,false,true);
+            GUI.depth=depth;GUI.color=old;
+        }
+
         public void DrawControls(float opacity)
         {
             if (StreetPriority || !(opacity>0) || Event.current == null || Event.current.type!=EventType.Repaint) return;

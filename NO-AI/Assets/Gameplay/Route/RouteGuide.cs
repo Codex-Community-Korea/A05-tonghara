@@ -48,7 +48,7 @@ namespace Signa
                     if (p.y < .5f && p.x > 8f && p.z > 22.3f) return new Cue(10.3f, .3f, 21.55f, "상가 앞");
                     if (p.y < .5f && p.x > 8f) return new Cue(16, .35f, 21.7f, "뒷골목");
                     if (p.z < 21.03f && p.y < .6f) return new Cue(6, .45f, 21.55f, "철계단");
-                    if (p.x < 9.95f && p.z < 22.9f) return new Cue(DroneCrossing.PracticeLanding, "계단참");
+                    if (p.x < 9.95f && p.z < 22.9f) return new Cue(new Vector3(10.3f,2.88f,21.72f), "계단참");
                     return new Cue(10.3f, 6.15f, 28.75f, "옥상");
                 case Stage.FirstCrossing:
                     if (!crossing.IsInLinkRange) return new Cue(CityLayout.TrainingStop, "출발선");
@@ -121,7 +121,7 @@ namespace Signa
                 if (outside || p.z < 39.2f)
                 {
                     if (p.x < 27.55f && p.z < 39.2f) return DistrictBend(28.1f,4.75f,37.5f,"통로");
-                    if (p.z < 47.75f) return DistrictBend(28.1f,4.75f,48.4f,"위층 계단");
+                    if (p.z < 53.75f) return DistrictBend(28.1f,4.75f,54.4f,"위층 계단");
                     return new Cue(MaintenanceDistrict.PowerStation,"전력함");
                 }
                 if (Mathf.Abs(p.x-21.6f) > .56f && p.z < 46.9f)
@@ -133,7 +133,7 @@ namespace Signa
             if (!outside && p.z > 39.3f && p.z < 46.6f)
                 return DistrictBend(21.6f,5.55f,48.4f,"위쪽 데크");
             if (p.x < 27.45f && (p.z < 40.6f || p.z > 45.4f))
-                return DistrictBend(28.1f,4.75f,p.z < 40.6f ? 37.5f : 48.4f,"정비 통로");
+                return DistrictBend(28.1f,4.75f,p.z < 40.6f ? 37.5f : Mathf.Clamp(p.z,48.4f,54.4f),"정비 통로");
             if (!district.Unlocked)
             {
                 if (Mathf.Abs(p.z-43f) > .7f) return DistrictBend(28.1f,4.75f,43f,"환풍기");

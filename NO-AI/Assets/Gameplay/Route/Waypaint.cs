@@ -29,6 +29,7 @@ namespace Signa
                 _ => 0
             };
             if (crossing.State!=DroneCrossing.LinkState.Ready || (crossing.Sky && crossing.Sky.Flying)) part=0;
+            ShowCurrent(part);
             if (part==stretch) return;
             stretch=part;
             if (part==0)
@@ -68,11 +69,11 @@ namespace Signa
                 case 2: Trace(new(10.1f,6,27.38f),CityLayout.TrainingStop-Vector3.up*.08f);break;
                 case 3:
                     Trace(R(-.4f,-.6f),R(-.4f,3));
-                    Trace(R(-.4f,4.4f,.8f),R(1.7f,5.5f,.8f));break;
+                    Trace(R(-.4f,4.4f,.8f),R(-.4f,10.64f,.8f));Trace(R(-.4f,10.64f,.8f),R(1.7f,11.5f,.8f));break;
                 case 4:
-                    Trace(R(1.7f,5.5f,.8f),R(3.7f,5.5f,.8f));
-                    Trace(R(5.3f,5.5f),R(6.1f,5.3f));
-                    Trace(R(6.1f,5.3f),R(6.1f,0));Trace(R(6.1f,0),R(4.95f,0));break;
+                    Trace(R(1.7f,11.5f,.8f),R(3.7f,11.5f,.8f));
+                    Trace(R(5.3f,11.5f),R(6.1f,11.3f));
+                    Trace(R(6.1f,11.3f),R(6.1f,0));Trace(R(6.1f,0),R(4.95f,0));break;
                 case 5:
                     Trace(R(6.1f,0),R(6.1f,-6.32f));Trace(R(6.1f,-6.32f),R(8.27f,-6.32f));
                     Trace(R(8.27f,-6.32f),R(8.27f,-5.14f));break;

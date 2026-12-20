@@ -319,49 +319,17 @@ public static class G2Smoke
         Require(crossing.FeetPosition.z < 29.1f && crossing.IsGrounded, "north branch has a readable physical dead end");
         Walk(-3, 19);
         Walk(-8.75f, 20.1f);
-        Require(crossing.AtDrillPad && !route.CanLink, "western practice pad offers a full relay rehearsal");
-        Hold(152);
-        Release(1);
-        for(int i=0;i<55 && !crossing.HandoffInRange;i++) Step();
-        Require(crossing.HandoffInRange && !crossing.HasTransferred,"practice receiver is reachable over the pavement");
-        Hold(119);
-        Require(crossing.PracticeTransfer && crossing.CanDismount && !crossing.HasTransferred,
-            "practice second swing has a separate dismount signal");
-        Release(90);
-        Require(crossing.IsGrounded && !crossing.OnPracticeFlight && !crossing.HasTransferred &&
-            Vector3.Distance(crossing.FeetPosition,DroneCrossing.DrillLanding)<1.4f && route.RelaysActivated==0,
-            $"two-drone practice lands on the west square without mission credit at {crossing.FeetPosition}");
-        Step(retry:true); Step();
-        Require(crossing.AtDrillPad,"R repeats the two-drone practice locally");
-        Hold(152); Release(110);
-        Require(crossing.IsGrounded && !crossing.OnPracticeFlight && !crossing.HasTransferred,
-            "unassisted practice drop remains on the paved street");
-        Step(retry:true); Step();
+        Require(!GameObject.Find("Market Practice Drone") && !GameObject.Find("West training course"),
+            "market is free of tutorial drones");
+        Hold(12);
+        Require(crossing.State==DroneCrossing.LinkState.Ready && !crossing.HasTransferred,"no practice link at west gate");
+        Step();
         Walk(-3,19);
-        Walk(1.65f, 19.45f);
-        Step();
-        Require(crossing.AtPracticePad && !route.CanLink, "optional practice does not replace the rooftop objective");
-        Hold(60);
-        Require(crossing.OnPracticeFlight && crossing.DroneAnchor.name == "Market Practice Drone", "low flight uses the practice drone");
-        Release(120);
-        Require(crossing.IsGrounded && !crossing.OnPracticeFlight && crossing.FeetPosition.y < .5f &&
-            !crossing.HasTransferred && route.RelaysActivated == 0, "early release is safe on the paved street");
-        Step(held: true, retry: true);
-        Step(held: true);
-        Require(crossing.State == DroneCrossing.LinkState.Ready && crossing.MustReleaseLinkKey &&
-            Vector3.Distance(crossing.FeetPosition, DroneCrossing.PracticePad)<.1f, "held E blocked on practice retry");
-        Step();
-        Hold(202);
-        Require(crossing.State == DroneCrossing.LinkState.Ready && !crossing.OnPracticeFlight &&
-            !crossing.HasTransferred && crossing.MustReleaseLinkKey, "practice timeout restores the pad once");
-        Step();
-        Hold(152);
-        Require(crossing.Progress >= DroneCrossing.WarningProgress, "practice uses the same warning as the crossing");
-        Release(125);
-        Require(crossing.IsGrounded && Vector3.Distance(crossing.FeetPosition, DroneCrossing.PracticeLanding)<1.2f &&
-            !crossing.HasTransferred && route.CurrentStage == GrayboxRoute.Stage.Approach, "timed practice release lands on the stair turn");
-        Step(retry: true);
-        Step();
+        Walk(1.65f,19.45f);
+        Hold(12);
+        Require(crossing.State==DroneCrossing.LinkState.Ready && !crossing.HasTransferred,"no practice link at stairs");
+        Step(retry:true); Step();
+        Require(Vector3.Distance(crossing.FeetPosition,new Vector3(-3,.08f,19))<.12f,"market retry uses the junction");
         ExteriorStairs();
         Require(GameObject.Find("Second Moving Drone") != null && !crossing.HandoffInRange,
             "receiver visible before firing and unavailable before release");
@@ -486,11 +454,11 @@ public static class G2Smoke
         Release(1);
         Require(!route.ServiceLatchOpen, "latch requires manual power");
         Local(0, 17.1f);
-        Local(5.4f, 17.1f);
-        Local(5.55f, 12.65f);
+        Local(11.4f, 17.1f);
+        Local(11.55f, 12.65f);
         Step(interact: true);
         Require(route.ServicePowerReady, "high deck CC0 cabinet supplies manual power");
-        Local(5.4f, 17.1f);
+        Local(11.4f, 17.1f);
         Local(0, 17.1f);
         Local(0, 15.8f);
         Hold(25);

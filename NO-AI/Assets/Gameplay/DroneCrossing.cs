@@ -116,7 +116,6 @@ namespace Signa
             if (route && route.enabled)
             {
                 handoff = new RooftopTransfer(transform, droneSkin);
-                CreatePracticeDrone();
             }
             view = new GameObject("Main Camera").AddComponent<Camera>();
             view.tag = "MainCamera";
@@ -145,12 +144,16 @@ namespace Signa
         void LateUpdate()
         {
             if(sky && sky.Hunting)sky.FrameCapture(Time.deltaTime);
-            else cameraRig.Follow();
+            else
+            {
+                cameraRig.Follow();
+                if (route && route.InCloseUp) route.FaceCamera(view);
+            }
         }
 
         void Update()
         {
-            float viewYaw = cameraRig.ReadYaw();
+            float viewYaw = route && route.InCloseUp ? 0f : cameraRig.ReadYaw();
             Vector3 move = Quaternion.Euler(0, viewYaw, 0) *
                 new Vector3(Input.GetAxisRaw("Horizontal"), 0, Input.GetAxisRaw("Vertical"));
             DriveFrame(new Vector2(move.x,move.z), Input.GetKeyDown(KeyCode.Space), Input.GetKey(KeyCode.E),
@@ -169,6 +172,13 @@ namespace Signa
             {
                 if (retry) Retry();
                 else watch.UpdatePursuit(dt);
+                return;
+            }
+            if (routeActive && route.Reflect(dt,interact || jump || replay,retry))
+            {
+                Velocity=Vector3.zero;
+                runBlend=0;
+                needsRelease=held;
                 return;
             }
             Vector3 before = FeetPosition;
@@ -191,10 +201,14 @@ namespace Signa
             }
             Tick(axis,jump,held,retry,dt,sprint);
             if (watch && !retry && before.y >= -6) watch.AfterMotion(before,dt);
-            if (routeActive) route.Advance(interact,held,replay,dt);
+            if (routeActive)
+            {
+                route.Advance(interact,held,replay,dt);
+                if(!retry) route.Notice(watch);
+            }
         }
 
-        public bool RoutePriority => route && (route.AtLever || AtPracticePad || AtDrillPad || OnPracticeFlight ||
+        public bool RoutePriority => route && (route.AtLever ||
             (route.CanLink && IsInLinkRange) || route.CurrentStage == GrayboxRoute.Stage.Ending);
         public bool ReceivingMissed => handoff != null && handoff.Missed;
 
@@ -212,12 +226,12 @@ namespace Signa
 
         public void Retry()
         {
+            if(route)route.Reflect(0,false,true);
             if(sky)sky.ResetRide();
             player.enabled = false;
             player.transform.position = checkpoint;
             player.enabled = true;
             handoff?.Reset();
-            ResetPractice();
             HasTransferred = false;
             DroneAnchor = primaryAnchor;
             DroneAnchor.position = droneStart;
@@ -253,7 +267,6 @@ namespace Signa
             if (!held)
                 needsRelease = false;
 
-            if (PracticeTick(held, dt, move)) return;
 
             bool canLink = !route || !route.isActiveAndEnabled || route.CanLink;
             bool isTraining = handoff != null && route.isActiveAndEnabled &&
@@ -265,7 +278,7 @@ namespace Signa
                     needsRelease = true;
                 if (held && !needsRelease && HandoffInRange)
                 {
-                    BeginSwing(false);
+                    BeginSwing();
                 }
             }
             if (State == LinkState.Ready && held && (!canLink || !IsInLinkRange))
