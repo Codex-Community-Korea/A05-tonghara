@@ -126,6 +126,7 @@ GameObject:
   m_Component:
   - component: {fileID: 200}
   - component: {fileID: 300}
+  - component: {fileID: 301}
   m_Layer: 0
   m_Name: Drone Crossing
   m_TagString: Untagged
@@ -148,6 +149,11 @@ MonoBehaviour:
   holdSeconds: 2
   worldArt: {fileID: 100, guid: be089e09eead4fbb9298e53a4d6a6abe, type: 3}
   droneSkin: {fileID: 100, guid: 14275b5abdad4e4faa692810699d7486, type: 3}
+--- !u!114 &301
+MonoBehaviour:
+  m_GameObject: {fileID: 100}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: 7e31a101ad6343b0a488a8449c9a07b3, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
