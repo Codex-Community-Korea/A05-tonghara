@@ -1249,7 +1249,9 @@ namespace Signa.Visual
         void Pose(float dt)
         {
             Vector3 v=game.Velocity;
-            bool held=game.State is State.Linked or State.FinalLinked or State.Recalled;
+            var sky=game.Sky;
+            bool freeFlight=sky && sky.Flying;
+            bool held=(freeFlight && sky.Attached) || game.State is State.Linked or State.FinalLinked or State.Recalled;
             bool grounded=!held && game.IsGrounded;
             float blend=1-Mathf.Exp(-13*dt);
             SampleStride(grounded,dt,ref v);
@@ -1266,13 +1268,13 @@ namespace Signa.Visual
             {
                 float heading=Mathf.Atan2(v.x,v.z)*Mathf.Rad2Deg;
                 // Keep the shoulders between the two guides as the receiver turns across the route.
-                if(held && game.DroneAnchor)
+                if(held && !freeFlight && game.DroneAnchor)
                 {
                     Vector3 forward=game.DroneAnchor.forward;
                     float dockYaw=Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg;
                     heading+=Mathf.DeltaAngle(heading,dockYaw)*.76f*Mathf.Clamp01(2*hang);
                 }
-                yaw=Mathf.MoveTowardsAngle(yaw,heading,540*dt*steer);
+                yaw=Mathf.MoveTowardsAngle(yaw,heading,freeFlight ? 285*dt : 540*dt*steer);
             }
             turn=Mathf.Lerp(turn,Mathf.DeltaAngle(previous,yaw)/Mathf.Max(.01f,540*dt),blend);
             root.rotation=Quaternion.Euler(0,yaw,0);
@@ -1329,8 +1331,12 @@ namespace Signa.Visual
             body.localPosition=new((.036f-.014f*fast)*shift+.019f*sway+.018f*bank,.865f-.028f*fast-(.045f+.027f*fast)*gait*gait-.217f*impact+
                 .005f*Mathf.Sin(2*clock)+.022f*hang+.031f*tug-.03f*brace-.109f*slope-.128f*dip+.025f*drive,
                 -.084f*impact+.067f*hang+.054f*tug+.043f*recoil+.04f*dip+.063f*drive);
+            if(sky){
+                lean+=sky.Impact*21f;
+                if(freeFlight)lean+=Mathf.Clamp(planar*.52f-v.y*.6f,-9,20);
+            }
             body.localRotation=Quaternion.Euler(lean,twist,
-                -7*turn-5*shift+4*sway-5*bank-10*duck);
+                -7*turn-5*shift+4*sway-5*bank-10*duck-(sky?sky.Bank*23:0));
             head.localRotation=Quaternion.Euler(-7*walk-8*fast+7*hang-17*impact-aim*(7+.55f*elevation)+4*tug-13*recoil-5*windup-4*dip+9*drive,
                 15*turn+aim*(bearing-twist),2*shift+3*bank);
             for(int i=0;i<2;i++)

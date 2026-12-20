@@ -35,6 +35,8 @@ namespace Signa
         Vector3 droneStart = CityLayout.FirstAnchor;
         Vector3 droneVelocity = CityLayout.FirstVelocity;
         CharacterController player;
+        SkyDistrict sky;
+        public SkyDistrict Sky => sky;
         Camera view;
         Signa.Visual.SignaCamera cameraRig;
         GrayboxRoute route;
@@ -119,6 +121,10 @@ namespace Signa
             view.fieldOfView = 65;
             cameraRig = view.gameObject.AddComponent<Signa.Visual.SignaCamera>();
             cameraRig.Initialize(this);
+            if(route && route.enabled){
+                sky=gameObject.AddComponent<SkyDistrict>();
+                sky.Init(this,view,droneSkin);
+            }
             Light sun = new GameObject("Prototype Sun").AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.transform.rotation = Quaternion.Euler(45, -35, 0);
@@ -146,6 +152,18 @@ namespace Signa
             bool routeActive = route && route.isActiveAndEnabled;
             bool held = Input.GetKey(KeyCode.E);
             float dt = Time.deltaTime;
+            if(sky)sky.RefreshPatrol();
+            var watch=GetComponent<QuietStreet>();
+            if(watch && watch.CheckAction(move,held || Input.GetKey(KeyCode.Q),Input.GetKeyDown(KeyCode.Space),dt))return;
+            if(sky && State==LinkState.Ready && !Input.GetKeyDown(KeyCode.R) && FeetPosition.y>=-6){
+                Vector3 speed=Velocity;
+                if(sky.Step(player,move,Input.GetKey(KeyCode.Q),Input.GetKeyDown(KeyCode.Space),dt,ref speed)){
+                    Velocity=speed;
+                    HasTransferred=true;
+                    if(!sky.Flying)route.Advance(false,false,false,dt);
+                    return;
+                }
+            }
             Tick(
                 new Vector2(move.x, move.z),
                 Input.GetKeyDown(KeyCode.Space), held,
@@ -169,6 +187,7 @@ namespace Signa
 
         public void Retry()
         {
+            if(sky)sky.ResetRide();
             player.enabled = false;
             player.transform.position = checkpoint;
             player.enabled = true;
@@ -336,4 +355,3 @@ namespace Signa
         }
     }
 }
-

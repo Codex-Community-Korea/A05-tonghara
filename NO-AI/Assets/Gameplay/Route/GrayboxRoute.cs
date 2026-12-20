@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace Signa
 {
@@ -486,6 +486,7 @@ namespace Signa
         void OnGUI()
         {
             if (Event.current.type != EventType.Repaint || !crossing) return;
+            if (crossing.TryGetComponent<SkyDistrict>(out var sky) && sky.Flying) return;
             string area = "", goal = "", key = "", action = "";
             float progress = -1f;
             bool danger = false, latch = false;
