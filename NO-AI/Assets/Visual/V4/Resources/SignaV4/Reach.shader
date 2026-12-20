@@ -24,8 +24,13 @@ Shader "Signa/V4/Reach"
             Varyings vert(float4 vertex : POSITION)
             {
                 Varyings o;
-                o.pos = UnityObjectToClipPos(vertex);
-                o.p = mul(unity_ObjectToWorld,vertex).xz - _Circle.xy;
+                float3 world = mul(unity_ObjectToWorld,vertex).xyz;
+                o.p = world.xz - _Circle.xy;
+                // Clear deck trim and stop paint without raising the projected footprint.
+                float3 ray = _WorldSpaceCameraPos.xyz - world;
+                float bias = min(.08, .034 / max(.001, ray.y));
+                float3 towardEye = lerp(ray*bias, float3(0,0,0), unity_OrthoParams.w);
+                o.pos = UnityWorldToClipPos(world + towardEye);
                 UNITY_TRANSFER_FOG(o,o.pos);
                 return o;
             }
@@ -50,25 +55,33 @@ Shader "Signa/V4/Reach"
                 float2 p = i.p;
                 float r = _Circle.z;
                 float d = length(p)-r;
-                float aa = max(.001, .6*fwidth(d));
+                float aa = clamp(.58*fwidth(d),.001,.022);
                 bool openKey = _Circle.w > 1.5;
                 bool available = _Circle.w > .5 && !openKey;
                 float phase = atan2(p.x,-p.y+1e-7)*6.36619772;
-                float gap = (abs(frac(phase+.5)-.5)-.292)*r*.15707963;
-                float stroke = abs(d)-.019;
+                float gap = (abs(frac(phase+.5)-.5)-.326)*r*.15707963;
+                // Center every state on the same physical boundary.
+                float stroke = abs(d) - max(.024, 1.18*aa);
                 if (openKey)
                 {
-                    stroke = max(abs(abs(d)-.027)-.010, gap);
-                    stroke = min(stroke,keyUp(p-float2(.46,-.21-r)));
+                    stroke = max(abs(abs(d)-.035)-max(.014,aa), gap);
+                    // Both labels stay inside the arc, clear of the center and stop line.
+                    float2 q = p - float2(p.x < 0 ? -.75*r : .75*r, -.17*r);
+                    stroke = min(stroke,1.32*keyUp(q/1.32));
                 }
                 else if (!available) stroke = max(stroke,gap);
-                float opacity = 1-smoothstep(-aa,aa,stroke);
-                clip(opacity-.005);
-                half grey = available ? .94 : (openKey ? .69 : .59);
+                float edge = max(.019,2.1*aa);
+                float coverage = 1-smoothstep(-aa,aa,stroke-edge);
+                float core = 1-smoothstep(-aa,aa,stroke);
+                clip(coverage-.005);
+                half grey = available ? .98 : (openKey ? .85 : .80);
+                half rim = .075;
                 #ifndef UNITY_COLORSPACE_GAMMA
                     grey = GammaToLinearSpace(half3(grey,grey,grey)).r;
+                    rim = GammaToLinearSpace(half3(rim,rim,rim)).r;
                 #endif
-                half4 result = half4(grey,grey,grey,opacity*(available ? .98 : .85));
+                half intensity = lerp(rim,grey,core);
+                half4 result = half4(intensity,intensity,intensity,coverage*lerp(.97,.99,core));
                 UNITY_APPLY_FOG(i.fogCoord,result);
                 return result;
             }

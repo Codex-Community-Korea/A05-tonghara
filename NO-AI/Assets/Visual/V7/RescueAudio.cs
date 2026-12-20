@@ -15,12 +15,22 @@ namespace Signa.Visual
         DroneCrossing crossing;
         GrayboxRoute route;
         AudioSource garden, city, wind, impact;
-        AudioClip deck;
+        AudioClip deck, gate;
+        RouteRadio voice;
+        AudioSource leaves, foot;
+        readonly AudioClip[] boards = new AudioClip[3], gravel = new AudioClip[5];
+        Vector3 previous;
+        float nextStep, strideGain;
+        int boardTake, gravelTake;
+        bool grounded;
+        [SerializeField, Range(0, 1)] float stepVolume = .44f;
+        bool gatePlayed;
+        float duck;
         float blend;
         bool landingPending, released, final, wasFinal;
 
         bool AtNotebook => route && route.isActiveAndEnabled && route.IsFinalAttempt;
-        float GateMix => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-13f, -5f, crossing.FeetPosition.z));
+        float GateMix => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-18f, -6f, crossing.FeetPosition.z));
 
         AudioSource Bed(string name)
         {
@@ -54,11 +64,18 @@ namespace Signa.Visual
             crossing = GetComponentInParent<DroneCrossing>();
             if (!crossing) return;
             route = crossing.GetComponent<GrayboxRoute>();
+            voice = crossing.GetComponentInChildren<RouteRadio>();
+            leaves = Bed("Leaves");
+            foot = Channel(0);
+            for (int i = 0; i < boards.Length; i++) boards[i] = Clip("Board" + i);
+            for (int i = 0; i < gravel.Length; i++) gravel[i] = Clip("Gravel" + i);
             garden = Bed("Canopy");
             city = Bed("Ring");
             wind = Bed("Rush");
             impact = Channel(signalVolume);
             deck = Clip("Deck");
+            gate = Clip("Gate");
+            gatePlayed = crossing.FeetPosition.z >= -9f;
             music = Channel(0);
             music.clip = Clip("AirWell");
             music.loop = true;
@@ -71,7 +88,7 @@ namespace Signa.Visual
             recall = Clip("Recall");
             resolve = Clip("Resolve");
             Connect();
-            if (laptop || (radioOnStart && (!route || route.RadioVisible))) Broadcast(laptop);
+            if (laptop || (!voice && radioOnStart && (!route || route.RadioVisible))) Broadcast(laptop);
         }
 
         void OnEnable()
@@ -87,12 +104,14 @@ namespace Signa.Visual
             subscribed = true;
             crossing.StateChanged += Changed;
             crossing.Retried += ResetSounds;
+            ResetWalk();
             blend = GateMix;
             final = AtNotebook;
             released = crossing.State == State.Released;
             Mix();
             Begin(music);
             Begin(garden);
+            Begin(leaves);
             Begin(city);
             Begin(wind);
             warned = crossing.State == State.Linked && crossing.Progress >= DroneCrossing.WarningProgress;
@@ -106,6 +125,8 @@ namespace Signa.Visual
                 crossing.Retried -= ResetSounds;
             }
             if (garden) garden.Stop();
+            if (leaves) leaves.Stop();
+            if (foot) foot.Stop();
             if (city) city.Stop();
             if (wind) wind.Stop();
             if (impact) impact.Stop();
@@ -131,6 +152,7 @@ namespace Signa.Visual
             if (radio.isPlaying && radio.loop == repeat) return;
             radio.Stop();
             radio.loop = repeat;
+            radio.volume = Mathf.Clamp01(1.24f * radioVolume);
             radio.Play();
         }
 
@@ -147,6 +169,8 @@ namespace Signa.Visual
             landingPending = released = warned = wasFinal = final = false;
             signal.Stop();
             impact.Stop();
+            gatePlayed = crossing.FeetPosition.z >= -9f;
+            ResetWalk();
             wind.volume = 0;
             StopRadio();
         }
@@ -177,20 +201,81 @@ namespace Signa.Visual
         {
             float dt = Time.deltaTime;
             blend = Mathf.MoveTowards(blend, GateMix, dt * 2f);
-            garden.volume = environmentVolume * Mathf.Sqrt(1 - blend);
-            city.volume = environmentVolume * .82f * Mathf.Sqrt(blend);
-            music.volume = musicVolume * (.24f + .76f * blend);
+            // Give the whole transmission room, including pauses between breaths.
+            bool speaking = (voice && voice.IsVoicePlaying) ||
+                (radio.isPlaying && !radio.mute && radioVolume > 0);
+            duck = Mathf.MoveTowards(duck, speaking ? 1f : 0f, dt * (speaking ? 18f : 2.5f));
+            float open = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-21f, -17f, crossing.FeetPosition.z));
+            garden.volume = environmentVolume * (.26f + .74f * open) * (1 - blend) * (1 - .53f * duck);
+            leaves.volume = environmentVolume * (.13f + .67f * open) * (1 - blend) * (1 - .68f * duck);
+            foot.volume = stepVolume * strideGain * (1 - .60f * duck);
+            city.volume = environmentVolume * .94f * Mathf.Sqrt(blend) * (1 - .58f * duck);
+            music.volume = musicVolume * (.21f + .65f * blend) * (1 - .66f * duck);
             bool flying = crossing.State == State.Linked || crossing.State == State.Released;
             float speed = flying ? Mathf.Clamp01(crossing.Velocity.magnitude / 8f) : 0;
-            wind.volume = Mathf.MoveTowards(wind.volume, signalVolume * .48f * speed, dt * 1.6f);
-            impact.volume = signalVolume * .85f;
-            signal.volume = signalVolume;
-            radio.volume = radioVolume * (signal.isPlaying ? .45f : 1f) * (laptop ? 1f : 1f - blend);
+            float rush = signalVolume * .39f * speed * (1 - .68f * duck);
+            wind.volume = Mathf.MoveTowards(wind.volume, rush, dt * 1.6f);
+            impact.volume = impact.clip == gate ? environmentVolume * .36f * (1 - .6f * duck)
+                : signalVolume * .85f * (1 - .5f * duck);
+            signal.volume = signalVolume * (1 - (signal.clip == edge ? .20f : .58f) * duck);
+            radio.volume = Mathf.Clamp01(1.24f * radioVolume);
+        }
+
+        void ResetWalk()
+        {
+            foot.Stop();
+            previous = crossing.FeetPosition;
+            grounded = crossing.IsGrounded;
+            nextStep = .26f;
+            boardTake = gravelTake = 0;
+            strideGain = 0;
+        }
+
+        void Walk()
+        {
+            Vector3 feet = crossing.FeetPosition;
+            float dx = feet.x - previous.x, dz = feet.z - previous.z;
+            float distance = Mathf.Sqrt(dx * dx + dz * dz);
+            previous = feet;
+            bool onFloor = crossing.IsGrounded && crossing.State == State.Ready;
+            bool walking = grounded && onFloor && feet.z < -9f &&
+                distance > .0001f && distance <= 6f * Time.deltaTime + .02f;
+            grounded = onFloor;
+            if (!walking)
+            {
+                nextStep = .26f;
+                return;
+            }
+            nextStep -= distance;
+            if (nextStep > 0) return;
+            nextStep += 1.12f;
+            if (nextStep < 0) nextStep = 1.12f;
+            bool inside = feet.z < -19f;
+            AudioClip take = inside ? boards[boardTake] : gravel[gravelTake];
+            if (inside) boardTake = (boardTake + 1) % boards.Length;
+            else gravelTake = (gravelTake + 2) % gravel.Length;
+            if (!take) return;
+            float fade = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-9f, -14f, feet.z));
+            strideGain = inside ? 1f : .82f * fade;
+            foot.clip = take;
+            foot.volume = stepVolume * strideGain * (1 - .60f * duck);
+            foot.Play();
         }
 
         void LateUpdate()
         {
             if (!subscribed || !crossing) return;
+            if (!gatePlayed && crossing.FeetPosition.z >= -9f)
+            {
+                gatePlayed = true;
+                if (gate && crossing.State == State.Ready && !landingPending)
+                {
+                    impact.clip = gate;
+                    impact.volume = environmentVolume * .36f * (1 - .6f * duck);
+                    impact.Play();
+                }
+            }
+            Walk();
             bool notebook = AtNotebook;
             if (notebook && !wasFinal) PlayLaptop();
             wasFinal = notebook;

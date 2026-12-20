@@ -82,14 +82,21 @@ namespace Signa.Visual
         void LateUpdate()
         {
             if (!halo) return;
-            float target = reach?.Refresh() ?? 0f;
-            focus = Mathf.MoveTowards(focus, target, Time.deltaTime * 3.5f);
+            bool available = reach != null && reach.Refresh();
+            // Never retain an approach signal after losing access, including early E.
+            focus = ReachDisplay.Focus(available, focus, Time.deltaTime);
             halo.Rotate(0f, degreesPerSecond * (1f - .74f * focus) * Time.deltaTime, 0f, Space.Self);
             finish.SetFloat("_Focus", focus);
         }
 
         void OnEnable() { if (hull) hull.gameObject.SetActive(true); }
-        void OnDisable() { reach?.Hide(); if (hull) hull.gameObject.SetActive(false); }
+        void OnDisable()
+        {
+            focus = 0f;
+            if (finish) finish.SetFloat("_Focus", 0f);
+            reach?.Hide();
+            if (hull) hull.gameObject.SetActive(false);
+        }
 
         void OnDestroy()
         {

@@ -65,13 +65,13 @@ namespace Signa.Visual
             _ => null
         };
 
-        internal float Refresh()
+        internal bool Refresh()
         {
             if (!surface || !crossing || !crossing.DroneAnchor || !route || !route.isActiveAndEnabled ||
                 !route.CanLink || crossing.State != DroneCrossing.LinkState.Ready)
             {
                 Hide();
-                return 0;
+                return false;
             }
             if (!roof || stage != route.CurrentStage)
             {
@@ -79,7 +79,7 @@ namespace Signa.Visual
                 var name = Floor(stage);
                 roof = name == null ? null : GameObject.Find(name)?.GetComponent<Collider>();
             }
-            if (!roof || !roof.enabled || !roof.gameObject.activeInHierarchy) { Hide(); return 0; }
+            if (!roof || !roof.enabled || !roof.gameObject.activeInHierarchy) { Hide(); return false; }
 
             var b = roof.bounds;
             var a = crossing.DroneAnchor.position;
@@ -92,12 +92,12 @@ namespace Signa.Visual
                 original.forceRenderingOff = true;
                 masked = true;
             }
-            // Fit the actual roof, so clipping includes the full stroke width.
-            surface.transform.position = new Vector3(b.center.x, b.max.y + .034f, b.center.z);
+            // Keep the centerline on the collider plane. The shader biases depth along the view ray.
+            surface.transform.position = new Vector3(b.center.x, b.max.y, b.center.z);
             surface.transform.localScale = new Vector3(b.size.x, 1, b.size.z);
             ink.SetVector("_Circle", new Vector4(a.x, a.z, radius, mode));
             surface.enabled = radius > .025f;
-            return mode == 1 ? 1f : inside ? .45f : 0f;
+            return mode == 1;
         }
 
         internal void Hide()
@@ -123,6 +123,9 @@ namespace Signa.Visual
             float dy = anchorY - (top + height);
             return (float)Math.Sqrt(Math.Max(0f, reach * reach - dy * dy));
         }
+        internal static float Focus(bool available, float previous, float dt)
+            => available ? Math.Min(1f, previous + 8f * dt) : 0f;
+
         internal static int Mode(bool inside, bool lift) => lift ? 2 : inside ? 1 : 0;
     }
 }

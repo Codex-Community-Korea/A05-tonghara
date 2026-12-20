@@ -14,35 +14,32 @@ namespace Signa.Visual
         void Entry()
         {
             Group("Home");
-            // Start room, within the solid wall faces at x = +/-2 and z = -22.3.
+            // Keep the same plant and timber sampling order as the window sequence.
             for(int i=0;i<16;i++){
                 float x=(i-7.5f)*.25f;
-                Box(x,1.998f,-20.77f,.249f,.02f,3.52f,Shade(0x926746,R(.9f,1.1f)));
-                Box(x,3.5f,-22.28f,.247f,3,.045f,Shade(0x554738,R(.8f,1.1f)));
+                Box(x,1.998f,-20.77f,.242f,.026f,3.52f,Shade(0x655343,R(.7f,1.13f)));
+                Box(x,3.5f,-22.28f,.239f,3,.045f,Shade(0x423831,R(.68f,1.1f)));
             }
-            // Ledge for the rear book row.
-            Box(0,3.49f,-22.158f,3.91f,.055f,.214f,Oak);
+            Box(0,1.998f,-20.77f,4,.008f,3.53f,0x1a1e1b);
+            Box(0,3.5f,-22.306f,4,3,.023f,Ink);
             for(int i=0;i<4;i++){
                 float x=-1.45f+i*.93f;
-                if(i%2==0)Pot(new(x,3.52f,-22.16f),.245f);
+                if(i%2==0)Plant(new(x,2.01f,-22.11f),.419f,23);
                 else for(int j=0;j<6;j++){
-                    float h=R(.18f,.36f);
-                    Box(x+j*.064f,3.52f+h*.5f,-22.15f,.061f,h,.155f,j==3?Red:Shade(Edge,R(.5f,1.1f)));
+                    float h=R(.18f,.52f);
+                    Box(x+j*.064f,2+h*.5f,-22.15f,.061f,h,.115f,0x3b3327);
                 }
             }
             foreach(int s in sides){
-                Box(s*1.986f,3.5f,-20.74f,.05f,3,3.44f,Frame);
+                Box(s*1.986f,3.5f,-20.74f,.05f,3,3.44f,0x1a211e);
                 for(int i=0;i<16;i++)
-                    Box(s*1.948f,3.5f,-22.18f+i*.204f,.047f,2.88f,.199f,Shade(0x76543b,R(.83f,1.1f)));
-                Box(s*1.9f,2.14f,-20.73f,.12f,.28f,3.49f,Ink);
-                Box(s*1.79f,3.49f,-19.24f,.42f,3,.11f,Oak);
-                Box(s*1.56f,3.48f,-19.24f,.104f,2.96f,.17f,Frame);
-                Box(s*1.49f,3.48f,-19.28f,.017f,2.85f,.064f,Sun);
-                Box(s*1.54f,2.77f,-19.66f,.86f,.092f,.79f,0xb57c48);
-                Box(s*1.79f,2.37f,-19.68f,.24f,.73f,.59f,0x563c2d);
-                Pot(new(s*1.789f,2.82f,-19.476f),.215f);
+                    Box(s*1.948f,3.5f,-22.18f+i*.204f,.047f,2.88f,.192f,Shade(0x635544,R(.64f,1.04f)));
+                Box(s*1.9f,2.14f,-20.73f,.12f,.28f,3.49f,0x31281e);
+                Box(s*1.79f,3.49f,-19.24f,.42f,3,.11f,0x574431);
+                Box(s*1.56f,3.48f,-19.24f,.104f,2.96f,.17f,0x362b21);
+                Plant(new(s*1.61f,2.014f,-19.413f),.59f,23);
                 if(s>0){
-                    Pot(new(1.351f,2.82f,-19.78f),.291f);
+                    Plant(new(1.53f,2.015f,-19.96f),.465f,23);
                     Fern(new(1.7f,2.03f,-20.35f),.61f);
                 }
                 for(int i=0;i<7;i++){
@@ -55,19 +52,20 @@ namespace Signa.Visual
                     }
                 }
             }
-            Box(0,4.79f,-19.23f,3.95f,.38f,.26f,Frame);
-            Box(0,4.57f,-19.27f,3.35f,.054f,.14f,Oak);
-            Box(0,2.01f,-19.006f,3.13f,.022f,.114f,0x695341);
+            Box(0,4.79f,-19.23f,3.95f,.38f,.26f,0x403328);
+            Box(0,4.57f,-19.27f,3.35f,.054f,.14f,0x68543f);
+            Box(-1.436f,2.762f,-19.598f,1.002f,.116f,.64f,0x5e4936);
+            Box(-1.798f,2.35f,-19.6f,.143f,.74f,.538f,0x392f24);
             Radio();
             b.pivot=new(-1.366f,2.82f,-19.635f);
         }
 
         void Tree(V root,float height,int s)
         {
-            V fork=root+new V(-s*.22f,height*.56f,.11f);
+            V fork=root+new V(s*.08f,height*.56f,.11f);
             Rod(root,fork,.16f,0x524033,8,.63f);
             for(int limb=0;limb<9;limb++){
-                V tip=fork+new V(R(-1.23f,1.23f),R(.17f,.53f)*height,R(-1.26f,1.26f));
+                V tip=fork+new V(R(-1.06f,1.06f),R(.17f,.53f)*height,R(-1.26f,1.26f));
                 Rod(fork,tip,.067f,0x504133,6,.1f);
                 for(int k=0;k<52;k++){
                     V p=tip+new V(R(-.55f,.55f),R(-.34f,.42f),R(-.59f,.59f));
@@ -104,13 +102,7 @@ namespace Signa.Visual
                 Group(s<0?"West wall":"East wall");
                 Box(s*3.75f,3.5f,-18.77f,4.31f,3,.08f,Frame);
                 Box(s*3.75f,3.5f,-19.23f,4.31f,3,.08f,Frame);
-                for(int k=0;k<13;k++){
-                    float x=1.75f+k*.323f;
-                    Box(s*x,3.5f,-18.699f,.312f,2.96f,.084f,k%3==0?0x4d4939u:0x5e5240u);
-                    if(k%3==0)Box(s*x,3.52f,-18.63f,.052f,3,.071f,Frame);
-                }
-                Box(s*3.7f,4.94f,-18.64f,4.25f,.14f,.22f,Ink);
-                Box(s*3.7f,2.24f,-18.64f,4.25f,.46f,.21f,Frame);
+                Box(s*3.74f,3.5f,-18.703f,4.29f,2.99f,.093f,0x20221e);
                 Box(s*5.781f,3.5f,-14,.056f,3,9.68f,0x506059);
                 for(int i=0;i<11;i++){
                     float z=-18.74f+i*.95f;
@@ -133,8 +125,8 @@ namespace Signa.Visual
                 Group(s<0?"West bank":"East bank");
                 for(int i=0;i<440;i++){
                     float z=R(-18.73f,-9.29f), t=Clamp01((-z-9)/5);
-                    float x=R(1.48f+.31f*Sin(z*1.41f),5.64f);
-                    float h=R(.32f,.62f)*(.32f+.68f*t);
+                    float x=R(1.78f+.115f*Sin(z*1.41f)+.32f*(1-t),5.64f);
+                    float h=R(.31f,.56f)*(.21f+.79f*t)*(.48f+.52f*Clamp01((x-1.52f)/.95f));
                     V p=new(s*x,2.009f,z);
                     Meadow(p,h,9);
                     if(i%7==0)Plant(p,h*1.27f,7);
@@ -157,7 +149,7 @@ namespace Signa.Visual
             for(int i=0;i<4;i++) Box(0,.061f+i*.117f,0,1.47f,.107f,2.27f,Shade(0x786047,R(.75f,1.13f)));
             Box(0,.511f,0,1.53f,.067f,2.33f,Frame);
             Box(0,.555f,0,1.39f,.023f,2.19f,0x372f25);
-            Tree(new(0,.56f,0),s<0?3.95f:3.43f,s);
+            Tree(new(.26f*s,.56f,0),s<0?3.95f:3.43f,s);
             for(int j=0;j<41;j++)Plant(new(R(-.61f,.61f),.56f,R(-.94f,.94f)),R(.24f,.74f),9);
             Fern(new(-.61f*s,.56f,-.6f),.75f);
         }
@@ -165,19 +157,24 @@ namespace Signa.Visual
         {
             Anchored("Passage","GateAnchor");
             foreach(int s in sides){
-                Box(s*3.8f,1.5f,0,4.39f,3.02f,.423f,Slate);
-                for(int i=0;i<8;i++){
-                    float x=s*(1.94f+i*.515f);
-                    Box(x,1.5f,-.227f,.501f,2.96f,.035f,Shade(0x526465,R(.84f,1.14f)));
-                    Box(x,.26f,-.253f,.5f,.47f,.04f,Frame);
+                // Open guard rails mark the same solid limits as the graybox.
+                Box(s*3.8f,.205f,0,4.4f,.41f,.4f,Frame);
+                Box(s*3.8f,.887f,0,4.4f,.077f,.133f,Iron);
+                Box(s*3.8f,.49f,0,4.4f,.024f,.052f,Edge);
+                for(int i=0;i<4;i++){
+                    float x=s*(2.67f+i*1.077f);
+                    Box(x,.61f,0,.067f,.56f,.11f,Ink);
+                    Box(x,.324f,-.208f,.65f,.026f,.022f,Edge);
                 }
-                Box(s*1.619f,1.24f,0,.137f,2.48f,.54f,Ink);
-                Box(s*1.599f,1.26f,-.28f,.025f,2.31f,.022f,0xffd487|Lamp);
-                Box(s*1.46f,1.5f,2.25f,.035f,3.02f,4.63f,0x42575f);
-                Box(s*1.417f,.32f,2.25f,.07f,.094f,4.58f,0x91abae);
-                for(int j=0;j<9;j++){
-                    Box(s*1.434f,1.5f,.25f+j*.5f,.031f,2.99f,.025f,Ink);
-                    Box(s*1.395f,.22f,.25f+j*.5f,.038f,.031f,.31f,0xb1dbdc);
+                Box(s*1.625f,1.23f,0,.116f,2.46f,.24f,Ink);
+                Box(s*1.62f,1.31f,-.127f,.034f,2.13f,.018f,0xffd487|Lamp);
+                Box(s*1.625f,.25f,0,.24f,.5f,.37f,Slate);
+                Box(s*1.48f,.125f,2.25f,.154f,.25f,4.5f,Frame);
+                Box(s*1.48f,.86f,2.25f,.097f,.062f,4.5f,Iron);
+                Box(s*1.48f,.474f,2.25f,.034f,.024f,4.5f,Edge);
+                for(int j=0;j<5;j++){
+                    Box(s*1.48f,.53f,.1f+j*1.08f,.07f,.65f,.085f,Ink);
+                    Box(s*1.399f,.16f,.53f+j*.86f,.016f,.028f,.56f,0xb1dbdc);
                 }
                 for(int j=0;j<3;j++){
                     float z=-.78f-j*.28f;
@@ -185,8 +182,15 @@ namespace Signa.Visual
                 }
             }
             Box(0,-.005f,2.25f,2.94f,.013f,4.5f,Ink);
-            Box(0,2.7f,0,3.25f,.604f,.418f,Ink);
-            Box(0,2.397f,-.236f,3.16f,.038f,.082f,0xc1efed);
+            Box(0,2.438f,0,3.34f,.076f,.131f,Ink);
+            Box(0,2.405f,-.071f,3.12f,.016f,.014f,0xc1efed);
+            // Keep the overhead sightline free and preserve the exit information.
+            Box(2.58f,1.211f,0,1.84f,.595f,.104f,Ink);
+            Box(2.58f,1.207f,-.057f,1.766f,.539f,.014f,Iron);
+            Text("EXIT",2.24f,1.334f,-.072f,.035f,Ivory);
+            Text("TRAINING",2.514f,1.084f,-.072f,.031f,Ivory);
+            foreach(int s in sides)
+                Block(new(3.219f+s*.068f,1.212f,-.074f),new(.155f*s,-.163f,0),Y*.067f,Z*.008f,Gold);
             for(int j=0;j<9;j++){
                 Box(0,0,.25f+j*.5f,2.94f,.023f,.496f,Shade(0x697d85,1-j*.031f));
                 foreach(int s in sides)

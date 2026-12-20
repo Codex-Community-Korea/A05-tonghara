@@ -102,6 +102,7 @@ namespace Signa.Visual
                     for(int k=0;k<7;k++) Box(m+new V(-.26f,.12f+k*.075f,0),.045f,.041f,.39f,Joint);
                 }
             }
+            Plant(p,type,w);
             if(type!=0 && sign)
             {
                 float x=type==1?-1.9f:1.9f;
@@ -126,9 +127,12 @@ namespace Signa.Visual
                         Box(q-outwards*.085f,across?.129f:.36f,2.8f,across?.36f:.129f,Iron);
                         if(bay==2)continue;
                         V glass=q+along*(half*.18f)-outwards*.286f;
+                        if(floor<4) Sash(glass+outwards*.103f,outwards,half*.305f,1.64f,(floor+side+bay)%5==0);
                         int pane=(floor*7+bay+side*3+type)%9==1?Pearl:Glass;
                         Box(glass,across?half*.31f:.1f,1.64f,across?.1f:half*.31f,pane);
                     }
+                    if(floor==0 || floor==2)
+                        Vent(o+outwards*.025f+along*(half*(floor==0?.69f:-.69f))-Y*.19f,outwards,.93f,.39f);
                     Box(o-Y*2.87f,across?2*half:.51f,.13f,across?.51f:2*half,Slate);
                 }
             }
@@ -256,6 +260,11 @@ namespace Signa.Visual
 
         internal void Blocks(V[] sites,Action<string,VistaGeometry> emit,bool signs=true)
         {
+            for(int side=-1;side<=1;side+=2)
+            {
+                Arcade(side);
+                Flush(side<0?"West arcade":"East arcade",emit);
+            }
             string[] labels={"TRAINING","RELAY","RECORDS"};
             for(int i=0;i<3;i++)
             {
