@@ -1,31 +1,73 @@
 Shader "Signa/Overcast"
 {
+    Properties
+    {
+        [HideInInspector] _Mist ("Horizon", Color) = (.749,.820,.843,1)
+        [HideInInspector] _Basin ("Lower air", Float) = 0
+    }
     SubShader
     {
         Tags { "Queue"="Background" "RenderType"="Background" "PreviewType"="Skybox" }
         Cull Off ZWrite Off
+        Blend SrcAlpha OneMinusSrcAlpha, Zero One
         Pass
         {
             CGPROGRAM
+            #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            float4 _Mist;
+            float _Basin;
             struct Sky { float4 pos : SV_POSITION; float3 ray : TEXCOORD0; };
             Sky vert(float4 v : POSITION)
             {
                 Sky o;
                 o.pos = UnityObjectToClipPos(v);
-                o.ray = v.xyz;
+                o.ray = _Basin > .5 ? mul(unity_ObjectToWorld,v).xyz : v.xyz;
                 return o;
             }
-            float4 _Mist;
+            float hashAir(float2 p)
+            {
+                float3 q = frac(p.xyx * float3(.1031,.11369,.13787));
+                q += dot(q, q.yzx + 23.71);
+                return frac((q.x + q.y) * q.z);
+            }
+            float haze(float2 p)
+            {
+                float2 a = floor(p), b = frac(p);
+                b *= b*(3-2*b);
+                return lerp(lerp(hashAir(a),hashAir(a+float2(1,0)),b.x),
+                            lerp(hashAir(a+float2(0,1)),hashAir(a+1),b.x),b.y);
+            }
             float4 frag(Sky i) : SV_Target
             {
+                if (_Basin > .5)
+                {
+                    float3 p = i.ray;
+                    float2 edge = abs(p.xz-float2(0,30));
+                    float fade = 1-smoothstep(54,79,max(edge.x,edge.y));
+                    float3 r = p - _WorldSpaceCameraPos;
+                    float2 uv = p.xz*float2(.082,.128) + p.y*.17;
+                    float bank = haze(uv + float2(_Time.y*.018,0));
+                    float alpha = (.051+.073*bank)*fade*smoothstep(1,5,-r.y);
+                    alpha *= 1-smoothstep(42,92,length(r));
+                    float shaft = exp2(-.008*(p.x-3)*(p.x-3));
+                    float3 fog = _Mist.rgb + (.032+.09*shaft)*float3(1,.98,.92);
+                    return float4(fog,alpha);
+                }
+
                 float3 d = normalize(i.ray);
-                float3 c = lerp(_Mist.rgb, float3(.37,.61,.78), smoothstep(0,.72,d.y));
-                c = lerp(c, float3(.24,.35,.42), smoothstep(0,.84,-d.y));
-                float glow = pow(saturate(dot(d,normalize(float3(.66,.36,1)))),9);
-                return float4(c + glow * float3(.22,.17,.095),1);
+                float2 uv = d.xz/(.22+abs(d.y));
+                uv.x += .004*_Time.y;
+                float n = .65*haze(uv*1.9)+.25*haze(uv*4.8)+.10*haze(uv*12);
+                float3 cloud = float3(.28,.38,.46) + (n-.5)*.21;
+                float3 sky = lerp(_Mist.rgb, cloud, smoothstep(.01,.68,d.y));
+                sky = lerp(sky,float3(.65,.74,.78),smoothstep(.06,.69,-d.y));
+                // Broad off-axis opening. The ring owns its own bright core.
+                float mu = saturate(dot(d,normalize(float3(.29,.135,1))));
+                float light = (.115*pow(mu,12)+.145*pow(mu,74))*(.75+.40*n);
+                return float4(saturate(sky + light*float3(1,.88,.66)),1);
             }
             ENDCG
         }

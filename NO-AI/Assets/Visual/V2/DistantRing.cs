@@ -7,7 +7,7 @@ namespace Signa.Visual
     {
         const int Ice=unchecked((int)0xfff3fffe);
         static readonly V hub = new V(0,0,0);
-        static readonly V focus = new V(3.25f,9.1f,73);
+        internal static readonly V focus = new V(11.5f,10.6f,88);
         // Annular sectors with open internal seams and closed end plates.
         void Arc(float ri,float ro,float z,float depth,int color,int count=192,float start=0,float span=Turn)
         {
@@ -27,7 +27,7 @@ namespace Signa.Visual
         {
             Arc(21.1f,31,-1,6,Joint);
             Arc(20.7f,22.6f,-2.6f,6,Iron);
-            Arc(21.2f,21.53f,-2.68f,.12f,Ice);
+            Arc(21.2f,21.46f,-2.68f,.12f,Ice);
             Arc(23,24.8f,-2,2,Ink);
             Arc(24.7f,25.3f,-2.25f,2,Zinc);
             Arc(30.9f,31.25f,1,1,Stone);
@@ -43,7 +43,7 @@ namespace Signa.Visual
                 Arc(30.66f,30.79f,-2.58f,.23f,Zinc,3,a+.041f,.056f);
                 for(int j=0;j<4;j++)
                 {
-                    Arc(23.28f,23.51f,-2.12f,.25f,Ice,1,a+j*t/4,t*.115f);
+                    Arc(23.28f,23.45f,-2.12f,.25f,Ice,1,a+j*t/4,t*.085f);
                     Arc(26.3f+j*.36f,26.47f+j*.36f,-2.57f,.2f,Joint,2,a+.018f,.027f);
                 }
                 if(i%4==0) Arc(29,29.27f,-2.65f,.3f,Pearl,3,a+.055f,.042f);
@@ -60,10 +60,10 @@ namespace Signa.Visual
                 Box(hub+new V(x,0,-.7f),.062f,2*y,.09f,Iron);
             }
             Arc(.01f,2.45f,-2.6f,1.1f,Joint,12);
-            Arc(.01f,1.35f,-2.79f,.32f,Ice,32);
-            Box(hub+new V(0,-10.9f,-2.14f),.15f,20,.18f,Ice);
+            Arc(.01f,.87f,-2.79f,.32f,Ice,32);
+            Box(hub+new V(0,-10.9f,-2.14f),.09f,20,.18f,Zinc);
             // The gate stays fixed in world space. Preserve the approach and oblique views.
-            for(int i=0;i<points.Count;i++) points[i]=points[i]*.746f+focus;
+            for(int i=0;i<points.Count;i++) points[i]=points[i]*.78f+focus;
         }
 
         // Only visual infrastructure below the playable routes.
@@ -75,36 +75,46 @@ namespace Signa.Visual
             Box(p-Y*.65f,span,.29f,depth*.72f,Joint);
             Box(p+Y*.79f-Z*(depth*.46f),span,.32f,.13f,Slate);
             Box(p+Y*.79f+Z*(depth*.46f),span,.32f,.13f,Slate);
-            int count=(int)(span/10);
+            int count=(int)(span/16);
             for(int j=0;j<count;j++)
             {
                 V stem=p+X*(span*((j+.5f)/count-.5f));
-                Box(stem-Y*23,1.25f,45,depth*.51f,Slate);
+                Box(stem-Y*32,1.15f,63,depth*.55f,Iron);
+                Box(stem-Y*32-Z*depth*.28f,.48f,62,.22f,Joint);
                 Box(stem-Y*.96f,3.7f,.44f,depth*.81f,Iron);
-                Box(stem-Z*(depth*.5f)-Y*.04f,7,.063f,.09f,Pearl);
+                Box(stem-Y*1.33f,2.31f,.33f,depth*.7f,Joint);
+                Box(stem-Z*(depth*.5f)-Y*.04f,11,.067f,.09f,Pearl);
+                Box(stem+Y*.63f,.075f,.09f,depth*.86f,Iron);
             }
         }
 
         void Valley()
         {
-            Viaduct(2,-4.7f,35.3f,50,2.8f);
-            Viaduct(5,-10.5f,57,56,2.1f);
-            Viaduct(-6,-17.6f,32,39,3.4f);
-            Viaduct(7,-21.4f,48,37,3);
+            // Keep all tiers away from the landing and do not terminate a deck mid-air.
+            Viaduct(0,-3.85f,39,100,3.45f);
+            Viaduct(5,-9.6f,62,98,2.45f);
+            Viaduct(0,-18.4f,29.6f,94,3.5f);
+            Viaduct(-4,-23.5f,75,136,2.64f);
+            Viaduct(6,-14.8f,94,154,2.25f);
             for(int s=-1;s<=1;s+=2)
             {
-                V center=new V(3+s*9,-12.2f,44);
-                Box(center,3.7f,.9f,29,Zinc);
-                Box(center-Y*.6f,2.8f,.49f,29,Joint);
-                for(int k=-1;k<=1;k++)
-                    Box(center+new V(0,-18,11*k),1.35f,35,1.15f,Slate);
-                Bundle(new V(s<0?-20:31,7,55),new V(3.25f+s*22,11,73));
-                Bundle(new V(s<0?-12:19,2,s<0?28:30),new V(2+s*12,-4.1f,35));
-                for(int i=0;i<4;i++)
+                V center=new V(s<0?-8.5f:20,-12.2f,50.8f);
+                Box(center,3.7f,.9f,44,Zinc);
+                for(int edge=-1;edge<=1;edge+=2)
+                    Box(center+X*(edge*1.78f)+Y*.48f,.12f,.25f,44,Joint);
+                Box(center+Y*.48f,.09f,.055f,44,Stone);
+                Box(center-Y*.6f,2.8f,.49f,44,Joint);
+                for(int k=-2;k<=2;k++)
+                    Box(center+new V(0,-24,10*k),1.35f,47,1.15f,Slate);
+                Bundle(new V(s<0?-23:42,8,72),focus+new V(s*22,1,0));
+                Bundle(new V(s<0?-21:37,2,s<0?28:31),new V(s*15,-3.18f,39));
+                // Broken piers descend into the lower street fog.
+                for(int i=0;i<7;i++)
                 {
-                    V mast=new V(3+s*(5+i*3),-16-i*1.7f,30+i*4);
-                    Box(mast-Y*16,.67f,32,.67f,Joint);
-                    Box(mast,.71f,.31f,.71f,Pearl);
+                    V mast=new V(s*(9+i%3*3),-11-i*1.35f,7+i*8);
+                    Box(mast-Y*23,.64f,46,.64f,Joint);
+                    Box(mast,.68f,.14f,.68f,Pearl);
+                    Box(mast+Y*.13f,.68f,.12f,.68f,Iron);
                 }
             }
         }

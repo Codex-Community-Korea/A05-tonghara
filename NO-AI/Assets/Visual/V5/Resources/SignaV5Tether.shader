@@ -30,7 +30,8 @@ Shader "Signa/TwinTether"
                 clip(i.eye-.42);
                 fixed4 c=i.color;
                 UNITY_APPLY_FOG(i.fogCoord,c);
-                return c;
+                // Preserve the black core and amber catch inside the follow boom.
+                return lerp(i.color,c,smoothstep(4.0,14.0,i.eye));
             }
             ENDCG
         }

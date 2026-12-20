@@ -7,7 +7,7 @@ using V = UnityEngine.Vector3;
 namespace Signa.Visual
 {
     [DisallowMultipleComponent]
-    public sealed class CityVista : MonoBehaviour
+    public sealed partial class CityVista : MonoBehaviour
     {
         readonly List<Mesh> meshes = new List<Mesh>();
         Material surface;
@@ -22,6 +22,7 @@ namespace Signa.Visual
                 return;
             }
             surface = new Material(shader) { name = "Vista | wet alloy" };
+            surface.SetVector("_RingOrigin",transform.TransformPoint(VistaGeometry.focus));
             district = new GameObject("City | V2");
             district.transform.SetParent(transform, false);
             var geometry = new VistaGeometry();

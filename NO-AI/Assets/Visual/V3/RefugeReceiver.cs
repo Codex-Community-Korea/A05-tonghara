@@ -40,22 +40,15 @@ namespace Signa.Visual
             WildPot(new(1.783f,2.846f,-19.848f),.224f,.544f);
             WildPot(new(1.636f,2.846f,-19.558f),.17f,.655f);
             WildPot(new(-1.465f,2.821f,-19.701f),.223f,.511f);
-            WildPot(new(-1.142f,2.821f,-19.537f),.161f,.418f);
-            for(int i=0;i<34;i++){
-                V p=new(R(1.24f,1.93f),2.12f,R(-19.25f,-18.55f));
-                Meadow(p,R(.77f,1.18f),8);
-            }
 
-            // Backlit blades separate the antenna from the leaning door.
-            for(int j=0;j<52;j++){
-                V root=new(R(1.025f,1.475f),2.17f,R(-19.397f,-19.273f));
-                V tip=root+new V(R(-.125f,.086f),R(1.04f,1.54f),R(-.045f,.035f));
-                V mid=V.Lerp(root,tip,.58f)+X*.05f;
-                float w=R(.012f,.032f);
-                uint green=Shade(0x82a540,R(.58f,1.21f))|Leaf;
-                Face(root-X*w,root+X*w,mid+X*w,mid-X*w,0x273d22,green);
-                Face(mid-X*w,mid+X*w,tip,tip,green,Shade(green,1.18f));
-            }
+            // The broken threshold stays clear. Vertical and horizontal rails continue
+            // the silhouette of the original sash without joining across the floor.
+            Box(-.948f,3.72f,-19.326f,.052f,1.78f,.081f,0x40362d);
+            Box(1.381f,3.732f,-19.428f,.063f,1.758f,.074f,0x40362d);
+            Box(1.43f,2.659f,-19.804f,1.04f,.052f,.454f,0x302b23);
+            // Tarnished brass lip catches a thin band of skylight.
+            Box(1.429f,2.819f,-20.078f,1.052f,.009f,.008f,0xc2985c);
+            Understory();
             Group("Receiver",new(1.178f,2.849f,-19.871f));
             Box(0,.208f,0,.237f,.414f,.14f,0x162222);
             Box(0,.204f,-.072f,.214f,.39f,.018f,0x303934);
@@ -73,6 +66,91 @@ namespace Signa.Visual
             Box(-.053f,.361f,-.097f,.063f,.024f,.014f,0xffce73u|(16u<<24));
             for(int i=0;i<11;i++)
                 Box((i-5)*.0156f,.259f,-.101f,.0098f,.084f,.006f,0xffac41u|((uint)(5+i)<<24));
+            Box(.002f,.399f,-.081f,.211f,.004f,.008f,0x67716a);
+            Box(-.102f,.232f,-.089f,.003f,.325f,.005f,0x637476);
+            Box(-.053f,.36f,-.094f,.083f,.043f,.007f,0x53391c);
+        }
+
+        const uint Reed=17u<<24, TwigLeaf=18u<<24, Limb=19u<<24;
+        void Understory()
+        {
+            Group("Reed beds");
+            // Keep the central strip and the whole stair tread free.
+            foreach(int side in sides){
+                for(int j=0;j<102;j++){
+                    float t=R(0,1);
+                    float z=-19.19f+t*2.62f;
+                    float x=R(1.06f,1.66f)+.52f*t;
+                    float height=(side>0?1.47f:1.25f)*(.98f-.5f*t)+.21f*Sin(6*t);
+                    V root=new(side*x,2.025f,z);
+                    for(int k=0;k<6;k++){
+                        V tip=root+new V(R(-.14f,.16f),height*R(.47f,1.21f),R(-.21f,.29f));
+                        V bend=V.Lerp(root,tip,.64f)+new V(.047f,.061f,.012f);
+                        V w=new(R(.008f,.026f),0,R(-.018f,.018f));
+                        uint hue=Shade(k%3==0?0x728046u:0x536e41u,R(.65f,1.18f));
+                        Face(root-w,root+w,bend+w*.81f,bend-w*.81f,0x243428|Reed,hue|Reed);
+                        Face(bend-w*.81f,bend+w*.81f,tip,tip,hue|Reed,Shade(hue,1.29f)|Reed);
+                    }
+                    if(j%12==0){
+                        V head=root+new V(R(-.059f,.058f),height*1.095f,.075f);
+                        Rod(root,head,.004f,0x586437|Reed,4,.55f);
+                        for(int n=0;n<5;n++){
+                            float a=1.25664f*n;
+                            Blade(head,new V(Cos(a),.44f,Sin(a))*.041f,.016f,0xeeeacbu|Reed);
+                        }
+                    }
+                }
+            }
+            // A wind-bent bough reaches from the left bank. The underside of its
+            // crown is above the traveller. The path is visible under the leaves.
+            Group("Alder");
+            b.pivot=-Z*1.07f;
+            V rootPoint=new(-2.38f,2.025f,-16.77f);
+            V crook=new(-1.94f,4.12f,-16.58f);
+            V elbow=new(-.68f,4.96f,-16.54f);
+            Rod(rootPoint,crook,.135f,0x423e31|Limb,9,.67f);
+            Rod(crook,elbow,.091f,0x484533|Limb,8,.59f);
+            V fork=new(.79f,4.207f,-16.02f);
+            V apex=new(1.77f,4.52f,-15.63f);
+            Rod(elbow,fork,.054f,0x444333|Limb,7,.45f);
+            Rod(fork,apex,.025f,0x444333|Limb,6,.08f);
+            Rod(crook,new(-2.21f,5.48f,-16.01f),.069f,0x423e31|Limb,6,.16f);
+            Rod(elbow,new(-.22f,5.76f,-16.24f),.045f,0x444333|Limb,6,.14f);
+            // Two sprays of smaller leaflets break up the silhouette above the exit.
+            for(int j=0;j<2;j++){
+                V a=j==0?crook:elbow;
+                V q=j==0?new V(.12f,4.18f,-16.35f):new V(.54f,4.39f,-16.68f);
+                Rod(a,q,.032f,0x493e2b|Limb,6,.11f);
+                for(int i=0;i<18;i++){
+                    V from=V.Lerp(a,q,i/18f);
+                    V to=from+new V(R(.09f,.29f),R(-.144f,.26f),R(-.35f,.33f));
+                    Rod(from,to,.008f,0x4b4b34|Limb,4,.22f);
+                    for(int k=0;k<12;k++){
+                        float t=k*2.4f;
+                        Blade(V.Lerp(from,to,k/12f),new V(Cos(t)*.194f,R(-.12f,.09f),Sin(t)*.165f),
+                            R(.038f,.062f),Shade(0x61764a,R(.65f,1.23f))|TwigLeaf);
+                    }
+                }
+            }
+            for(int j=0;j<19;j++){
+                float t=j/19f;
+                V foot=t<.6f?V.Lerp(elbow,fork,t/.6f):V.Lerp(fork,apex,(t-.6f)/.4f);
+                V tip=foot+new V(R(-.38f,.62f),R(-.247f,.428f),R(-.68f,.73f));
+                Rod(foot,tip,.019f,0x494636|Limb,5,.19f);
+                for(int n=0;n<6;n++){
+                    V cluster=V.Lerp(foot,tip,.19f+n*.157f);
+                    V fan=cluster+new V(R(-.17f,.19f),R(-.193f,.139f),R(-.32f,.34f));
+                    Rod(cluster,fan,.006f,0x4f5138|Limb,3,.28f);
+                    for(int k=0;k<8;k++){
+                        float a=k*2.4f+1.1f*j;
+                        V basePoint=V.Lerp(cluster,fan,.36f+.09f*k);
+                        V dir=new(Cos(a)*R(.12f,.248f),R(-.203f,.082f),Sin(a)*.185f);
+                        dir.Y=Max(dir.Y,3.89f-basePoint.Y);
+                        uint color=Shade(basePoint.Y>4.44f?0x557355u:0x748650u,R(.68f,1.15f));
+                        Blade(basePoint,dir,R(.033f,.068f),color|TwigLeaf);
+                    }
+                }
+            }
         }
 
         void WildPot(V p,float h,float height)
@@ -87,7 +165,7 @@ namespace Signa.Visual
                 for(int j=1;j<10;j++){
                     float a=i*3.1f+j*2.39f;
                     V d=new V(Cos(a),.72f,Sin(a))*R(.065f,.149f);
-                    Blade(start+stem*(j*.096f),d,.032f,Shade(0x537433,R(.58f,1.18f))|Leaf);
+                    Blade(start+stem*(j*.096f),d,.032f,Shade(0x475f3b,R(.64f,1.11f))|Leaf);
                 }
                 if(i%3==0){
                     for(int j=0;j<5;j++){

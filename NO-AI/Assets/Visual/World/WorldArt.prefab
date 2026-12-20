@@ -14,6 +14,7 @@ GameObject:
   - component: {fileID: 403}
   - component: {fileID: 410}
   - component: {fileID: 408}
+  - component: {fileID: 409}
   m_Layer: 0
   m_Name: WorldArt
   m_TagString: Untagged
@@ -85,5 +86,12 @@ MonoBehaviour:
   m_GameObject: {fileID: 100}
   m_Enabled: 1
   m_Script: {fileID: 11500000, guid: 47d0619a424d49fd9cc60b4f45119344, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+--- !u!114 &409
+MonoBehaviour:
+  m_GameObject: {fileID: 100}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: 1507d95f9ddf44e6b29d825b2417d6b5, type: 3}
   m_Name:
   m_EditorClassIdentifier:

@@ -66,7 +66,7 @@ namespace Signa.Visual
         void Soil()
         {
             V[] prev=null;
-            int[] tint={0x585839,0x606339,0x746342,0x8c704e,0x987953,0xa78860,0xaf9068,0xa3845e,0x987953,0x846843,0x73643e,0x62653a,0x585839};
+            int[] tint={0x414c39,0x4e563a,0x54513d,0x605644,0x6e604f,0x756859,0x7d7060,0x796b5d,0x685e52,0x615c4c,0x535340,0x4c523c,0x414936};
             for(int j=0;j<=64;j++){
                 float z=StartZ+(EndZ-StartZ)*j/64f;
                 float edge=1.59f+Math.Min(1,Math.Max(0,(-z-9.24f)*2))*4.22f;
@@ -77,7 +77,7 @@ namespace Signa.Visual
                     float px=k==0?-edge:k==13?edge:x+u*w+Rand(-.074f,.074f);
                     float pz=z+(j==0||j==64||k==0||k==13?0:Rand(-.063f,.063f));
                     row[k]=new V(px,2.026f+Rand(0,.002f),pz);
-                    if(j>0 && k>0) Quad(prev[k-1],row[k-1],row[k],prev[k],C(tint[k-1],Rand(.88f,1.09f)));
+                    if(j>0 && k>0) Quad(prev[k-1],row[k-1],row[k],prev[k],C(tint[k-1],Rand(.94f,1.04f)));
                 }
                 prev=row;
             }
@@ -108,7 +108,7 @@ namespace Signa.Visual
                 V side=V.Cross(dir,V.up)*Rand(.008f,.021f);
                 V top=p+V.up*h*Rand(.5f,1.16f)+dir*Rand(.04f,.22f);
                 V mid=(top+p)*.5f+V.up*h*.16f;
-                int hue=j%4==0?0xb4ad59:0x738741;
+                int hue=j%4==0?0x958861:0x536249;
                 Quad(p-side,p+side,mid+side*.69f,mid-side*.69f,C(hue,Rand(.52f,.86f)));
                 Face(mid-side*.69f,mid+side*.69f,top,C(hue,Rand(.9f,1.24f)));
             }
@@ -118,17 +118,17 @@ namespace Signa.Visual
             // Step the broken returns down toward the roof. Keep the gate opening clear.
             for(int i=0;i<8;i++){
                 float x=s*(1.90f+i*.536f);
-                int rows=(s<0?new[]{3,5,4,3,6,8,7,9}:new[]{3,2,2,3,4,6,7,6})[i];
+                int rows=(s<0?new[]{3,5,4,6,7,9,8,10}:new[]{1,1,2,1,2,3,2,2})[i];
                 for(int j=0;j<rows;j++)
                     Stone(new V(x,1.986f+.237f*j,-9),.265f,.196f,.264f,
-                        j==rows-1 && i%3!=1?0x7d8257:0x918b76,true);
+                        j==rows-1 && i%3!=1?0x545e4c:0x666862,true);
             }
             for(int i=0;i<9;i++){
                 float z=-8.74f+i*.492f;
-                int rows=(s<0?new[]{6,5,3,2,2,1,2,1,1}:new[]{3,3,2,3,4,3,2,1,1})[i];
+                int rows=(s<0?new[]{5,4,3,2,1,2,1,1,1}:new[]{1,1,1,1,0,0,0,0,0})[i];
                 for(int j=0;j<rows;j++)
-                    Stone(new V(s*1.658f,1.973f+j*.217f,z),.177f,.242f,.248f,j==rows-1?0x85865e:0x979485,true);
-                for(int j=0;j<3;j++)
+                    Stone(new V(s*1.658f,1.973f+j*.217f,z),.177f,.242f,.248f,0x555f5c,true);
+                if(rows>0)for(int j=0;j<3;j++)
                     Tuft(new V(s*1.724f,1.98f+rows*.217f,z+Rand(-.16f,.06f)),Rand(.09f,.24f));
             }
         }
@@ -157,29 +157,71 @@ namespace Signa.Visual
                 }
             }
         }
-        internal void Build()
+        int roadEnd;
+        internal void Build(bool forest=false)
         {
             Soil();
             for(int i=0;i<240;i++){
                 float z=Rand(StartZ+.1f,EndZ-.1f),x=Bend(z)+Rand(-1.07f,1.07f);
                 float r=Rand(.009f,.052f);
-                Stone(new V(x,2.028f,z),r,r*.7f,Rand(.003f,.011f),i%3==0?0xd4b582:0x846a4b,false);
+                Stone(new V(x,2.028f,z),r,r*.7f,Rand(.003f,.011f),i%3==0?0x969282:0x4d4c46,false);
             }
+            roadEnd=points.Count;
             foreach(int s in new[]{-1,1}){
                 Ruin(s);
-                ReturnWall(s);
-                for(int i=0;i<68;i++){
+                if(s<0 && !forest) ReturnWall(s);
+                for(int i=0;i<(s<0?65:13);i++){
                     float z=Rand(StartZ+.29f,-9.41f);
                     float x=s*(1.87f+Rand(0,.29f)+(float)Math.Sin(z*1.61f)*.035f);
                     Tuft(new V(x,2.023f,z),Rand(.1f,.28f));
                 }
-                for(int i=0;i<205;i++){
+                for(int i=0;i<(s<0?225:58);i++){
                     float z=Rand(StartZ+.28f,-9.34f);
                     float x=s*Rand(1.88f,3.68f);
-                    if(i%6==0) Stone(new V(x,2.02f,z),Rand(.08f,.22f),Rand(.07f,.21f),Rand(.05f,.21f),0x918771,false);
-                    else Tuft(new V(x,2.023f,z),Rand(.16f,.62f));
+                    if(i%6==0) Stone(new V(x,2.02f,z),Rand(.08f,.22f),Rand(.07f,.21f),Rand(.05f,.21f),0x616662,false);
+                    else Tuft(new V(x,2.023f,z),Rand(.13f,s<0?.82f:.32f));
                 }
             }
+        }
+
+        // This is consumed by Sunbank only. The legacy AlleyWalk component stays off.
+        internal Mesh ForestMesh(V gate)
+        {
+            Build(true);
+            var fitted=new List<V>(points.Count);
+            for(int i=0;i<points.Count;++i) fitted.Add(ForestPoint(points[i],gate,i<roadEnd));
+            var result=new Mesh { name="V8 | forest footpath" };
+            result.SetVertices(fitted);
+            result.SetUVs(1,points);
+            result.SetColors(colors);
+            result.SetTriangles(indices,0);
+            result.RecalculateNormals();
+            return result;
+        }
+
+        // Local to LogShelterArtAnchor. Keep the diagonal cut across the clearing
+        // clear, then follow the retaining walls until the offset kerb opening.
+        internal static V ForestPoint(V p,V gate,bool road)
+        {
+            float t=(p.z-StartZ)/(EndZ-StartZ);
+            float z=Mathf.Lerp(3.88f,gate.z+.5f,t);
+            float x;
+            if(road){
+                float bend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(4.78f,5.91f,z));
+                float center=gate.x*bend-.45f*Mathf.InverseLerp(gate.z-.65f,gate.z+.5f,z);
+                float u=p.x-Bend(p.z);
+                // The outside rows spread across the turn without covering the street.
+                float left=Mathf.Lerp(-3.75f,gate.x-1.61f,bend);
+                float right=Mathf.Lerp(3.75f,gate.x+1.62f,Mathf.InverseLerp(5.16f,7.95f,z));
+                x=Mathf.Abs(p.x)>5f ? (p.x<0 ? left : right) : center+u*.93f;
+            } else {
+                // Keep masonry and tall vegetation outside the playable bend.
+                float side=p.x<0 ? -1f : 1f;
+                x=gate.x+side*(1.52f+Mathf.Max(0,Mathf.Abs(p.x)-1.46f));
+                float start=side<0?6.55f:8.38f;
+                z=Mathf.Lerp(start,gate.z-.87f,t);
+            }
+            return new V(x,p.y-2f,z);
         }
     }
 }

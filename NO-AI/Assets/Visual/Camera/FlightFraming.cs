@@ -2,7 +2,8 @@ using UnityEngine;
 
 namespace Signa.Visual
 {
-    // Shot A. The rig owns mouse handoff, collision correction and the return to walking.
+    // A single continuous orbit. SignaCamera owns time across transfers,
+    // manual takeover, collision correction and the blend back to walking.
     internal static class FlightFraming
     {
         public static void Evaluate(float elapsed, Vector3 feet, Vector3 velocity, Vector3 landing,
@@ -14,32 +15,41 @@ namespace Signa.Visual
             forward = forward.sqrMagnitude < .0001f ? Vector3.forward : forward.normalized;
             Vector3 right = Vector3.Cross(Vector3.up, forward);
 
-            // Brief tension in the lines, then an arc to the right and a clear landing view.
-            float pull = Ease(0f, .10f, elapsed);
-            float sweep = Ease(.10f, .48f, elapsed);
-            float aim = Ease(.48f, .94f, elapsed);
-            float arc = (30f * sweep - 11f * aim) * Mathf.Deg2Rad;
-            float distance = 4.2f - .45f * pull + 1.85f * sweep - .50f * aim;
-            float height = 2.6f - .15f * pull + .85f * sweep + .90f * aim;
-            eye = feet + height * Vector3.up
-                + distance * (Mathf.Sin(arc) * right - Mathf.Cos(arc) * forward);
-            fov = 65f + 5f * sweep - 3f * aim;
+            // Keep the low horizon reveal long enough to read the city below the deck.
+            // Ease round the right shoulder with no roll or camera shake.
+            float sweep = Ease(.025f,.53f,elapsed);
+            float approach = Ease(.48f,1.36f,elapsed);
+            Vector3 delta = Vector3.ProjectOnPlane(landing-feet, Vector3.up);
+            float remaining = Vector3.Dot(delta,forward);
+            float near = Ease(6.8f, .3f, remaining);
+            float arc = (6.8f + 36.2f*sweep - 10f*approach - 5f*near)*Mathf.Deg2Rad;
+            float radius = 4.23f + 1.04f*sweep + .16f*approach;
+            float height = 2.6f - .23f*sweep + .63f*approach + .28f*near;
+            Vector3 inward = forward*Mathf.Cos(arc) - right*Mathf.Sin(arc);
+            Vector3 across = Vector3.Cross(Vector3.up, inward);
+            eye = feet + height*Vector3.up - radius*inward;
+            fov = 65f + 1.5f*sweep + 1.5f*approach;
 
-            // Keep the drone in frame if the player holds past the centre of the roof.
-            // Limit downward pitch smoothly between 33 and 35 degrees.
-            target = Vector3.Lerp(feet + Vector3.up * 1.40f, landing, .24f + .76f * aim);
-            Vector3 flat = Vector3.ProjectOnPlane(target - eye, Vector3.up);
-            float depth = Mathf.Max(.01f, flat.magnitude);
-            float pitch = Mathf.Atan2(eye.y - target.y, depth) * Mathf.Rad2Deg;
-            if (pitch > 33f)
-            {
-                float u = Mathf.Clamp01((pitch - 33f) * .25f);
-                float limited = 33f + 2f * u * (2f - u);
-                target.y = eye.y - depth * Mathf.Tan(limited * Mathf.Deg2Rad);
-            }
+            // Keep lead room on the travel side. Bound the aim so passing the marker
+            // or catching a stationary receiver cannot swing us around to look back.
+            float side = Vector3.Dot(delta,across);
+            float depth = Mathf.Max(1f,radius + Vector3.Dot(delta,inward));
+            float bearing = Mathf.Atan2(side,depth);
+            float lead = Mathf.Lerp(.115f,.214f,sweep);
+            float track = .56f*approach + .20f*near;
+            float yaw = Mathf.Lerp(lead,Mathf.Clamp(.65f*bearing,-.10f,.23f),track);
+            Vector3 gaze = inward*Mathf.Cos(yaw) + across*Mathf.Sin(yaw);
+
+            // Reveal the landing lip before release without pitching down onto the roof.
+            float run = Mathf.Max(1f,Vector3.Dot(landing-eye,gaze));
+            float roofAngle = Mathf.Atan2(eye.y-landing.y,run)*Mathf.Rad2Deg;
+            float pitch = Mathf.Lerp(17.8f,4.2f,sweep);
+            float tilt = Mathf.Clamp(roofAngle-12f,11f,23f);
+            pitch = Mathf.Lerp(pitch,tilt,Ease(.41f,1.16f,elapsed));
+            target = eye + radius*(gaze - Vector3.up*Mathf.Tan(pitch*Mathf.Deg2Rad));
         }
 
-        static float Ease(float start, float end, float time) =>
-            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, end, time));
+        static float Ease(float start,float end,float value) =>
+            Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(start,end,value));
     }
 }

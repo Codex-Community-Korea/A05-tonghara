@@ -5,8 +5,8 @@ namespace Signa.Visual
 {
     internal sealed partial class VistaGeometry
     {
-        const int Brick=0x534f4c, Plaster=0x697578, Linen=0xc0bca6, Petrol=0x325158;
-        const int Occupied=unchecked((int)0x68afc4bf);
+        const int Brick=0x414c52, Plaster=0x526570, Linen=0xc0bca6, Petrol=0x325158;
+        const int Occupied=unchecked((int)0x4e9eb5bb);
 
         void Cistern(V foot,float r,int color)
         {
@@ -114,9 +114,9 @@ namespace Signa.Visual
         {
             for(int layer=0;layer<3;layer++)
             {
-                for(int j=-8;j<=8;j++)
+                for(int j=-11;j<=11;j++)
                 {
-                    float z=97+layer*27+R(-7,8);
+                    float z=107+layer*21+R(-7,8);
                     float x=j*10.7f+R(-3,3),h=R(5,33)+layer*5;
                     if(j==0 || j==1) h=R(-10,5)+layer*3;
                     if(j==-2 && layer==1)h=49;
@@ -136,8 +136,8 @@ namespace Signa.Visual
             for(int s=-1;s<=1;s+=2)
                 for(int i=0;i<11;i++)
                 {
-                    float x=s*R(48,74);
-                    V top=new V(x,R(-3,32),-24+10*i);
+                    float x=s*R(61,95);
+                    V top=new V(x,R(-12,45),-24+10*i);
                     Box(top-Y*45,15,90,9.4f,Iron);
                     Box(top-Y*13-X*(s*7.6f),1.3f,31,2.4f,Slate);
                     Box(top+Y*1.3f,5,2.6f,6,Joint);
@@ -154,29 +154,111 @@ namespace Signa.Visual
         {
             DistantBlocks();
             Flush("Skyline",emit);
-            Flats(new V(-15.1f,14,11.2f),11,12,Plaster,0,true);
-            Flats(new V(23,21,13.6f),11,12,Brick,1,false);
+            Flats(new V(-28,24,9),11,12,Plaster,0,true);
+            Flats(new V(36,-2,8),11,12,Brick,1,false);
             Flush("Courtyard apartments",emit);
-            Flats(new V(-16.4f,5.4f,26),11,10,Brick,2,true);
-            Flats(new V(21.8f,8,34),10,9,Plaster,3,true);
+            Flats(new V(-32,3.7f,25),11,10,Brick,2,true);
+            Flats(new V(40,7,31),10,9,Plaster,3,true);
             Flush("Tenements",emit);
-            Flats(new V(-28,31,42),16,13,Slate,5,false);
-            Flats(new V(-13,-9.8f,44),10.8f,11,Patina,4,true);
+            Flats(new V(-34,31,42),16,13,Slate,5,false);
+            Flats(new V(-18,-15,49),10.8f,11,Patina,4,true);
             Flush("Low roofs",emit);
-            Flats(new V(-24,12.7f,59),12,14,Plaster,6,false);
-            Flats(new V(22,-1,51),12,13,Brick,7,true);
+            Flats(new V(-37,13,64),12,14,Plaster,6,false);
+            Flats(new V(37,-3,50),12,13,Brick,7,true);
             Flush("Market row",emit);
-            Flats(new V(33,34,56),13,14,Zinc,8,false);
-            Flats(new V(-40,29,60),12,16,Brick,9,false);
+            Flats(new V(54,38,59),13,14,Zinc,8,false);
+            Flats(new V(-55,29,60),12,16,Brick,9,false);
             Flush("North ridge",emit);
-            // A lane recedes between the two sides of the district.
-            Box(new V(2.9f,-39,56),5.3f,.43f,58,Tar);
-            for(int j=0;j<16;j++) Box(new V(2.9f,-38.76f,30+j*3),.11f,.052f,1.52f,Putty);
-            Bundle(new V(-12,4.3f,22),new V(-8.1f,8,14));
-            Bundle(new V(-11.4f,2.3f,28),new V(-10,-9.8f,39));
-            Bundle(new V(18,6,33),new V(17,-1,47));
             Flanks();
-            Flush("Lane",emit);
+            Flush("Outer blocks",emit);
+            // Tall, uninterrupted lift cores set a larger scale than domestic windows.
+            Core(new V(-24,14,31),10,12,3);
+            Core(new V(-42,48,55),12,15,1);
+            Core(new V(-26,21,76),13,17,2);
+            Core(new V(48,23,43),14,12,0);
+            Core(new V(44,46,72),12,17,1);
+            Core(new V(30,6,63),10,12,3);
+            Flush("Elevator banks",emit);
+            Bundle(new V(-17.2f,5,16),new V(-24,11,27));
+            Bundle(new V(-29,9,38),new V(-19,-15,45));
+            Bundle(new V(35,4,32),new V(23,-7.6f,18));
+            Bundle(new V(42,11,38),new V(33,1,63));
+            Boulevard();
+            Flush("Lower avenue",emit);
+        }
+
+        void Core(V p,float w,float d,int type)
+        {
+            Box(p-Y*58,w,116,d,Joint);
+            // Stepped mechanical wings break the repeated window grid in silhouette.
+            V wing=p+new V(p.x<0?-w*.36f:w*.36f,-6-type*2,-d*.54f);
+            Box(wing-Y*34,w*.46f,68,d*.44f,Iron);
+            Box(wing,w*.5f,.56f,d*.48f,Joint);
+            for(int j=0;j<4;j++)
+            {
+                V riser=wing+X*((j-1.5f)*w*.092f)-Z*d*.225f;
+                Box(riser-Y*28,.39f,58,.4f,Joint);
+                Box(riser+Y*1.6f,.23f,3.3f,.22f,Iron);
+            }
+            for(int j=0;j<10;j++)
+            {
+                V sill=wing-Y*(j*5.45f+1.93f)-Z*d*.228f;
+                Box(sill,w*.43f,.84f,.24f,Ink);
+                if(j%4==1)Box(sill+Y*.5f-Z*.12f,w*.18f,.12f,.18f,Pearl);
+            }
+            Box(p-Y*.32f,w+.7f,.65f,d+.58f,Slate);
+            Box(p+Y*1.1f,w*.6f,2.2f,d*.5f,Iron);
+            for(int j=0;j<3;j++)
+            {
+                float h=4+j*1.7f;
+                Box(p+new V(j-1,h*.5f,0),.42f,h,.52f,Joint);
+            }
+            for(int i=0;i<2;i++)
+            {
+                V n=i==0?-Z:(p.x<0?X:-X),u=V.Cross(Y,n);
+                float span=i==0?w:d;
+                V face=p+n*(i==0?d:w)*.5f;
+                for(int k=-3;k<=3;k++)
+                {
+                    V spine=face+u*(span*k*.145f);
+                    float rise=(k+3+type)%3;
+                    Panel(spine-Y*(49-rise),n,k%2==0?.65f:.29f,96,1.16f,Iron);
+                    Panel(spine+n*.6f-Y*(49-rise),n,.082f,95,.1f,Zinc);
+                }
+                for(int floor=0;floor<14;floor++)
+                {
+                    V f=face-Y*(3.55f+floor*5.5f);
+                    Panel(f+n*.06f,n,span*.92f,1.46f,.16f,Ink);
+                    Panel(f-Y*.87f+n*.24f,n,span*.95f,.19f,.47f,Iron);
+                    if((floor+type)%3==0)
+                    {
+                        Panel(f+n*.7f,n,span+.65f,.76f,1.1f,Joint);
+                        Panel(f+n*1.28f+u*(span*.18f),n,span*.15f,.12f,.11f,Pearl);
+                    }
+                }
+            }
+        }
+
+        void Boulevard()
+        {
+            // Starts at z=2, well below the first gap. The west/east cross streets belong to the roofs.
+            V start=new V(12,-35.7f,2);
+            Box(start+Z*56-Y*1.9f,10,3.8f,112,Tar);
+            for(int s=-1;s<=1;s+=2)
+            {
+                V shoulder=start+s*X*4.6f;
+                Box(shoulder+Z*56,.8f,.43f,112,Slate);
+                Box(shoulder+Z*56-s*X*.58f+Y*.035f,.095f,.05f,112,Stone);
+                for(int j=0;j<13;j++)
+                {
+                    V light=shoulder+Z*(2+8.5f*j);
+                    Box(light+Y*2.8f,.16f,5.6f,.16f,Iron);
+                    Box(light+Y*5.54f-X*s*.55f,1.35f,.15f,.22f,Joint);
+                    Box(light+Y*5.45f-X*s*1.05f,.61f,.12f,.32f,Pearl);
+                }
+            }
+            for(int j=0;j<26;j++)
+                Box(start+Z*(2+j*4.2f)+Y*.032f,.14f,.055f,1.96f,Zinc);
         }
     }
 }

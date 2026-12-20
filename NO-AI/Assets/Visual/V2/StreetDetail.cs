@@ -127,9 +127,9 @@ namespace Signa.Visual
         void Arcade(int s)
         {
             V n=-s*X,u=V.Cross(Y,n);
-            V p=new V(s*(s<0?7.65f:9.15f),s<0?.18f:-1.2f,s<0?9.4f:5.9f);
+            V p=new V(s<0?-16.8f:20.5f,s<0?-1.9f:-16.8f,s<0?12.8f:14.4f);
             int trim=s<0?Patina:Rust;
-            Panel(p-n*2.5f-Y*14,n,9.2f,47,5,0x5a5c59);
+            Panel(p-n*2.5f-Y*14,n,9.2f,47,5,0x3f5058);
             Panel(p+n*.29f-Y*.38f,n,9.45f,.29f,2.71f,Joint);
             Panel(p+n*1.64f-Y*.32f,n,9.49f,.15f,.13f,Putty);
             Portal(p-u*1.32f,n,trim);
@@ -181,6 +181,14 @@ namespace Signa.Visual
                 }
             }
             Bundle(p+n*.44f+Y*5.9f-u*4.37f,p+n*.57f+Y*4.08f+u*4.03f);
+            // Keep the west service corridor attached to the relocated shop.
+            if(s<0)
+            {
+                Box(new V(-14.6f,-11.15f,11),4.7f,.74f,3.05f,Joint);
+                Box(new V(-14.6f,-8.72f,11),4.7f,.32f,3.05f,Slate);
+                for(int j=0;j<3;j++)
+                    Box(new V(-15.87f+j*1.58f,-9.96f,9.56f),.16f,2.46f,.16f,Iron);
+            }
             if(s<0) Cistern(p-n*1.94f+Y*9.5f-u*2.2f,1.03f,Patina);
         }
 

@@ -9,7 +9,9 @@ namespace Signa.Visual
         [SerializeField] Shader skyShader;
         [SerializeField] Shader deckShader;
         [SerializeField, Range(.002f,.04f)] float density = .013f;
-        Material sky, deck;
+        Material sky, deck, basin;
+        Mesh strata;
+        GameObject air;
         Sunbank bank;
         bool initialized;
 
@@ -22,9 +24,11 @@ namespace Signa.Visual
         {
             bank = new Sunbank();
             bank.Install(transform);
+            if (air) air.SetActive(true);
         }
         void OnDisable()
         {
+            if (air) air.SetActive(false);
             bank?.Dispose();
             bank = null;
         }
@@ -35,25 +39,26 @@ namespace Signa.Visual
             if (!GetComponentInParent<DroneCrossing>()) return;
             initialized = true;
             Grow();
-            Color mist = new Color32(204, 220, 226, 255);
+            Color mist = new Color32(191, 209, 215, 255);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             // Keep both sides of the first jump clear. Retain the serialized density control.
-            RenderSettings.fogStartDistance = 17f;
-            RenderSettings.fogEndDistance = 17f + 1.3f / Mathf.Max(.002f,density);
+            RenderSettings.fogStartDistance = 7.5f;
+            RenderSettings.fogEndDistance = 7.5f + 1.61f / Mathf.Max(.002f,density);
             RenderSettings.fogColor = mist;
             if (skyShader)
             {
                 sky = new Material(skyShader);
                 sky.SetColor("_Mist", mist);
                 RenderSettings.skybox = sky;
+                BuildBasin(mist);
             }
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color32(161, 184, 207, 255);
-            RenderSettings.ambientEquatorColor = new Color32(118, 146, 164, 255);
-            RenderSettings.ambientGroundColor = new Color32(86, 99, 108, 255);
-            RenderSettings.reflectionIntensity = .32f;
+            RenderSettings.ambientSkyColor = new Color32(152, 172, 185, 255);
+            RenderSettings.ambientEquatorColor = new Color32(91, 111, 124, 255);
+            RenderSettings.ambientGroundColor = new Color32(56, 69, 78, 255);
+            RenderSettings.reflectionIntensity = .24f;
 
             // Only style the three G1 scene roots. Leave route objects untouched.
             if (deckShader) deck = new Material(deckShader);
@@ -61,11 +66,11 @@ namespace Signa.Visual
             {
                 if (root.name == "Prototype Sun" && root.TryGetComponent(out Light sun))
                 {
-                    sun.transform.rotation = Quaternion.Euler(48, -48, 0);
-                    sun.color = new Color32(255, 232, 193, 255);
-                    sun.intensity = .89f;
+                    sun.transform.rotation = Quaternion.Euler(36, -162, 0);
+                    sun.color = new Color32(255, 242, 218, 255);
+                    sun.intensity = .78f;
                     sun.shadows = LightShadows.Soft;
-                    sun.shadowStrength = .46f;
+                    sun.shadowStrength = .55f;
                 }
                 else if (deck && (root.name == "Departure" || root.name == "Landing")
                     && root.TryGetComponent(out MeshRenderer surface))
@@ -73,8 +78,50 @@ namespace Signa.Visual
             }
         }
 
+        // One depth-tested mesh below the route. Shallow, uneven slices keep
+        // fog behind opaque piers without asking the camera for a depth texture.
+        void BuildBasin(Color mist)
+        {
+            const int layers = 9, side = 17;
+            var points = new Vector3[layers * side * side];
+            var indices = new int[layers * (side - 1) * (side - 1) * 6];
+            int k = 0;
+            for (int layer = 0; layer < layers; layer++)
+            {
+                float depth = 8 - layer;
+                float height = -5.3f - depth * (1.35f + .18f * depth);
+                for (int z = 0; z < side; z++)
+                for (int x = 0; x < side; x++)
+                {
+                    int a = (layer * side + z) * side + x;
+                    float drift = Mathf.PerlinNoise(.41f*x + layer*2.7f, .52f*z);
+                    points[a] = new Vector3((x-8)*10, height + (drift-.5f)*1.4f, (z-5)*10);
+                    if (x == 0 || z == 0) continue;
+                    indices[k++] = a-side-1; indices[k++] = a-1; indices[k++] = a;
+                    indices[k++] = a-side-1; indices[k++] = a; indices[k++] = a-side;
+                }
+            }
+            strata = new Mesh { name = "Lower city air", vertices = points, triangles = indices };
+            strata.UploadMeshData(true);
+            basin = new Material(skyShader) { renderQueue = 2980 };
+            basin.SetColor("_Mist", mist);
+            basin.SetFloat("_Basin", 1);
+            air = new GameObject("Valley mist");
+            air.transform.SetParent(transform, false);
+            air.AddComponent<MeshFilter>().sharedMesh = strata;
+            var renderer = air.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = basin;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.lightProbeUsage = LightProbeUsage.Off;
+            renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        }
+
         void OnDestroy()
         {
+            if (air) Destroy(air);
+            if (strata) Destroy(strata);
+            if (basin) Destroy(basin);
             if (sky) Destroy(sky);
             if (deck) Destroy(deck);
         }

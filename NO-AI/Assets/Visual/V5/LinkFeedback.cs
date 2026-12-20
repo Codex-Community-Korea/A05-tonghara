@@ -6,7 +6,7 @@ namespace Signa.Visual
     [DefaultExecutionOrder(850), DisallowMultipleComponent]
     public sealed class LinkFeedback : MonoBehaviour
     {
-        [SerializeField] Vector3 fallbackHarness = new Vector3(.145f, 1.32f, -.225f);
+        [SerializeField] Vector3 fallbackHarness = new Vector3(.242f, .99f, -.176f);
         [SerializeField] Vector3 fallbackPort = new Vector3(.24f, 1.6f, .42f);
         DroneCrossing game;
         GrayboxRoute route;
@@ -17,10 +17,14 @@ namespace Signa.Visual
         Material skin;
         Mesh mesh;
         State state;
-        float age;
+        float age, launchOffset;
         bool sampled;
         bool catchCue;
-        float catchAge;
+        AudioClip latch;
+        AudioSource deferred;
+        readonly System.Collections.Generic.List<AudioSource> channels = new System.Collections.Generic.List<AudioSource>(24);
+        bool struck;
+        bool activeShot;
         int retry;
 
         void Start()
@@ -47,13 +51,15 @@ namespace Signa.Visual
             display.receiveShadows = false;
             display.sharedMaterial = skin;
             display.enabled = false;
+            latch = Resources.Load<AudioClip>("SignaV7/Latch");
             Subscribe();
         }
 
         void Subscribe()
         {
             game.StateChanged += Enter;
-            Enter(game.State);
+            SetVisualState(game.State, true);
+            if (state == State.Linked) { sampled = true; deferred = null; struck = true; }
         }
         void OnEnable() { if (game && display) Subscribe(); }
         void OnDisable()
@@ -68,13 +74,31 @@ namespace Signa.Visual
             if (mesh) Destroy(mesh);
             if (skin) Destroy(skin);
         }
-        void Enter(State next)
+        void Enter(State next) => SetVisualState(next, false);
+
+        void SetVisualState(State next, bool initializing)
         {
             // Observe the gameplay transition only. No selection or reassignment here.
             catchCue = CablePair.IsCatch(state,next,false);
-            catchAge = 0;
+            // V7 on WorldArt assigns the latch clip in its earlier StateChanged
+            // handler. Defer that exact channel in this same update, never add a voice.
+            deferred = null;
+            struck = false;
+            if (next == State.Linked && latch && game.Progress == 0f && !initializing)
+            {
+                GetComponents(channels);
+                foreach (var channel in channels)
+                {
+                    if (!channel || channel.clip != latch) continue;
+                    channel.Stop();
+                    deferred = channel;
+                    break;
+                }
+            }
+            activeShot = (next == State.Linked || next == State.FinalLinked) ||
+                ((next == State.Released || next == State.Recalled) && sampled);
             state = next;
-            age = 0;
+            launchOffset = age = 0;
             retry = 0;
             if (next == State.Linked || next == State.Ready) sampled = false;
             if (next == State.Ready)
@@ -120,7 +144,7 @@ namespace Signa.Visual
         {
             if (!display) return;
             if (!game || !game.Hand || !game.Hand.parent || !game.DroneAnchor ||
-                state == State.Ready || CablePair.Finished(state,age))
+                !activeShot || state == State.Ready || CablePair.Finished(state,age))
             {
                 display.enabled = false;
                 return;
@@ -130,7 +154,9 @@ namespace Signa.Visual
             if (CablePair.IsCatch(state,state,changed))
             {
                 catchCue = true;
-                catchAge = 0;
+                launchOffset = game.Progress*game.HoldSeconds;
+                age = 0;
+                struck = false;
             }
             Resolve(body);
             Vector3 right = body.right;
@@ -143,20 +169,29 @@ namespace Signa.Visual
             bool final = state == State.FinalLinked ||
                 (state == State.Linked && route && route.isActiveAndEnabled && route.IsFinalAttempt);
             bool reeling = state == State.Released || state == State.Recalled;
-            bool catching = catchCue && !final && state == State.Linked && catchAge < CablePair.CatchDuration;
+            bool linked = state == State.Linked;
+            if (linked) age = sampled ? Mathf.Max(0, game.Progress*game.HoldSeconds-launchOffset) : 0;
+            // First drawn frame always starts at the belt. Latch once for both hooks.
+            if (linked && CablePair.Strike(ref struck,age))
+            {
+                if (deferred && deferred.clip == latch && deferred.isActiveAndEnabled)
+                    deferred.Play();
+                deferred = null;
+            }
             for (int i=0;i<2;i++)
             {
                 Vector3 side = right*(i==0?-1:1);
-                Vector3 start = straps[i] ? straps[i].position :
+                // Follow V6's two belt clasps in harness space without moving either socket.
+                Vector3 start = straps[i] && straps[i].parent ?
+                    straps[i].parent.TransformPoint(new Vector3(i==0?-.242f:.242f,.11f,-.176f)) :
                     body.position + side*fallbackHarness.x + Vector3.up*fallbackHarness.y - back*fallbackHarness.z;
                 Vector3 end = ports[i] ? ports[i].position :
                     game.DroneAnchor.position + side*fallbackPort.x + Vector3.up*fallbackPort.y - back*fallbackPort.z;
-                if (!reeling || !sampled)
-                    cables.Shape(i,start,end,side,back,state==State.Linked ? game.Progress*game.HoldSeconds : 1f);
-                cables.Build(i,end,state,game.Progress,final,age,catching ? catchAge : -1f);
+                if (!reeling)
+                    cables.Shape(i,start,end,side,back,linked ? age : 1f);
+                cables.Build(i,start,state,game.Progress,final,age,catchCue);
             }
-            if (catching) catchAge += Time.deltaTime;
-            else catchCue = false;
+
             sampled = true;
             // WorldArt may move independently of the gameplay anchors.
             var inverse = display.transform.worldToLocalMatrix;
@@ -166,24 +201,31 @@ namespace Signa.Visual
             mesh.colors = cables.colors;
             mesh.RecalculateBounds();
             display.enabled = true;
-            age += Time.deltaTime;
+            if (!linked) age += Time.deltaTime;
         }
     }
 
     internal sealed class CablePair
     {
         internal const int Steps=64, Sides=8, Count=(Steps+1)*Sides;
-        internal const float CatchDuration=.36f;
+        internal const float Impact=.12f;
+        internal static bool Strike(ref bool struck,float age)
+        {
+            if (struck || age < Impact-.00001f) return false;
+            struck = true; return true;
+        }
         internal static bool IsCatch(State previous, State current, bool newAnchor) =>
             current==State.Linked && (previous==State.Released || (previous==State.Linked && newAnchor));
 
-        const float Release=.23f, Recall=.34f;
-        internal readonly Vector3[] vertices = new Vector3[2*Count];
-        internal readonly Color[] colors = new Color[2*Count];
-        internal readonly int[] triangles = new int[2*Steps*Sides*6];
+        const int Parts=7, Extra=Parts*2*Sides;
+        const float Release=.18f, Recall=.34f;
+        internal readonly Vector3[] vertices = new Vector3[2*(Count+Extra)];
+        internal readonly Color[] colors = new Color[2*(Count+Extra)];
+        internal readonly int[] triangles = new int[2*(Steps+Parts)*Sides*6];
         readonly Vector3[,] path = new Vector3[2,Steps+1];
         readonly Vector3[] outward = new Vector3[2], bent = new Vector3[Steps+1];
-        readonly float[] latch = new float[2];
+        readonly float[] paid = new float[2];
+        readonly Vector3[] lateral = new Vector3[2];
         readonly Vector2[] circle = new Vector2[Sides];
         static readonly Color Rubber = new Color(.045f,.061f,.073f);
         static readonly Color Amber = new Color(1,.42f,.055f);
@@ -205,6 +247,14 @@ namespace Signa.Visual
                     triangles[k++]=b; triangles[k++]=b+Sides; triangles[k++]=a+Sides;
                 }
             }
+            for(int q=0;q<Parts*2;q++)
+            for(int n=0;n<Sides;n++)
+            {
+                int j=2*Count+q*2*Sides;
+                int a=j+n,b=j+(n+1)%Sides;
+                triangles[k++]=a; triangles[k++]=b; triangles[k++]=a+Sides;
+                triangles[k++]=b; triangles[k++]=b+Sides; triangles[k++]=a+Sides;
+            }
         }
 
         internal static bool Finished(State state,float age) =>
@@ -214,24 +264,28 @@ namespace Signa.Visual
         {
             // Route behind the shoulders until the line has cleared the head.
             outward[i] = side*.19f + back*.115f;
-            latch[i] = elapsed;
-            float slack = 1-Mathf.SmoothStep(0,1,elapsed/.16f);
-            float settle = -.036f*Band(elapsed,.175f,.052f)+.014f*Band(elapsed,.238f,.055f);
+            lateral[i]=side;
+
+            float slack = 1-Mathf.SmoothStep(0,1,(elapsed-Impact)/.04f);
+            float settle = -.028f*Band(elapsed,.167f,.038f);
             float clearance = Mathf.Clamp01(Vector3.Dot(b-a,Vector3.up)/.9f);
-            Vector3 lead = a + (side*.14f + back*.22f + Vector3.up*.28f)*clearance;
-            Vector3 high = Vector3.Lerp(a,b,.69f) + side*.06f + back*.08f;
-            high += back*Mathf.Max(0,Vector3.Dot(a-high,back)+.06f)*clearance;
+            Vector3 lead = a + (side*.075f + back*.145f + Vector3.up*.50f)*clearance;
+            Vector3 high = Vector3.Lerp(a,b,.69f) + side*.025f + back*.025f;
+            high += back*Mathf.Max(0,Vector3.Dot(a-high,back)-.085f)*clearance;
             // A skin still at the physics origin needs a short outboard bend.
-            var guard = (side*.16f+back*.20f)*(1-clearance);
+            var guard = (side*.064f+back*.10f+Vector3.up*.107f)*(1-clearance);
             lead += guard;
             high += guard;
-            var bow = (side*.185f + back*.145f + Vector3.down*(.145f+.075f*clearance))*slack
+            var bow = (side*.079f + back*.062f + Vector3.down*.03f)*slack
                 + (side + back*.46f)*settle;
             for (int s=0;s<=Steps;s++)
             {
                 float t=(float)s/Steps, u=1-t;
                 path[i,s]=a*(u*u*u)+lead*(3*u*u*t)+high*(3*u*t*t)+b*(t*t*t)+bow*(4*t*u);
             }
+            // Spend just the first 12 cm at the belt even if the receiver is metres away.
+            float first=.125f/Mathf.Max(.72f,(path[i,1]-a).magnitude*Steps);
+            paid[i]=Mathf.Lerp(first,1,Mathf.Clamp01(elapsed/Impact));
         }
 
         static float Band(float x,float center,float width) =>
@@ -239,13 +293,7 @@ namespace Signa.Visual
 
         internal static float Signal(float t,State state,float p,bool final,float age)
         {
-            if (state==State.Released)
-            {
-                // The flash runs ahead of the loose ferrule and catches at the spool.
-                float u = Mathf.Clamp01(age/Release);
-                float runner = Band(t,Mathf.Clamp01(u*1.65f),.155f);
-                return Mathf.Max(runner, Band(t,0,.19f)*(1-.50f*u));
-            }
+            if (state==State.Released) return Band(t,1,.145f);
             if (state==State.Recalled) return Band(t,1-age/Recall,.26f);
             if (final)
             {
@@ -261,34 +309,70 @@ namespace Signa.Visual
             return Band(t,Mathf.Repeat(p*3/DroneCrossing.WarningProgress,1),.125f);
         }
 
-        internal void Build(int i,Vector3 end,State state,float p,bool final,float age,float caught=-1f)
+        // Tapered metal housing, barrel, hook shank and opposed articulated jaws.
+        void Part(int i,int id,Vector3 a,Vector3 b,float r,float r2,Color c,Color tip)
         {
-            // Reel the captured curve towards its moving port, never follow a falling body.
-            float reel = state==State.Released ? age/Release : state==State.Recalled ? age/Recall : 0;
-            bool snap = state==State.Released;
-            // A receiving pair fires together, then sends one wave down to the pack.
-            // Leave the lower cable clear for the normal double warning if already late.
-            bool receiver = caught>=0 && caught<CatchDuration && state==State.Linked && !final;
-            bool warning = p>=DroneCrossing.WarningProgress;
-            float lockLight = receiver ? 1-Mathf.SmoothStep(0,1,(caught-.145f)/.12f) : 0;
-            float front = receiver ? 1-Mathf.SmoothStep(0,1,(caught-.08f)/.21f) : 0;
-            float echo = receiver ? 1-Mathf.SmoothStep(0,1,(caught-.285f)/.075f) : 0;
-            float snapBack = receiver ? .48f*Band(caught,.045f,.082f)-.15f*Band(caught,.154f,.066f) : 0;
-            bool hit = !receiver && state==State.Linked && latch[i]<.26f && p<DroneCrossing.WarningProgress;
-            float cut = Mathf.Clamp01(reel*(1.65f-.65f*reel));
-            float kick = snap ? Band(reel,.245f,.245f)-.21f*Band(reel,.58f,.21f) : 0;
-            float arrival = hit ? Band(latch[i],.18f,.068f) : 0;
-            float travel = Mathf.SmoothStep(0,1,latch[i]/.18f);
-            Vector3 offset = end-path[i,Steps];
-            Vector3 normal = Vector3.right;
-            for (int s=0;s<=Steps;s++)
+            var dir=(b-a).normalized;
+            if (dir.sqrMagnitude<.5f) dir=Vector3.up;
+            var x=Vector3.Cross(dir,Mathf.Abs(dir.z)<.9f?Vector3.forward:Vector3.up).normalized;
+            var y=Vector3.Cross(dir,x);
+            for(int n=0;n<Sides;n++)
+            {
+                int v=2*Count+i*Extra+id*2*Sides+n;
+                var ray=x*circle[n].x+y*circle[n].y;
+                vertices[v]=a+ray*r;
+                vertices[v+Sides]=b+ray*r2;
+                float shade=.86f+.14f*ray.y+.10f*ray.x;
+                colors[v]=c*shade;
+                colors[v+Sides]=tip*shade;
+            }
+        }
+
+        void Hardware(int i,float scale,float flash,float open)
+        {
+            var side=lateral[i];
+            var a=bent[0];
+            var tip=bent[Steps];
+            var dir=(tip-bent[Steps-3]).normalized;
+            if(dir.sqrMagnitude<.5f) dir=Vector3.up;
+            var span=Vector3.ProjectOnPlane(side,dir).normalized;
+            if(span.sqrMagnitude<.5f) span=Vector3.forward;
+            var steel=new Color(.39f,.49f,.54f);
+            var hot=Color.Lerp(Amber,Core,flash);
+            var up=Vector3.up;
+            var root=a-side*.052f;
+            Part(i,0,root-up*.084f,a-up*.01f,.067f,.072f,Rubber,steel);
+            Part(i,1,a-up*.01f,a+up*.024f,.067f,.051f,Rubber,Rubber);
+            Part(i,2,a+up*.024f,a+up*.041f,.051f,.044f,hot,hot);
+            var stem=tip-dir*(.092f*scale);
+            Part(i,3,stem,tip+dir*(.022f*scale),.033f*scale,.018f*scale,steel,hot);
+            Part(i,4,stem-dir*(.018f*scale),stem+dir*(.017f*scale),.047f*scale,.047f*scale,hot,hot);
+            for(int j=0;j<2;j++)
+            {
+                var barb=tip+((j==0?-1:1)*span*(.038f+.038f*open)-dir*.061f)*scale;
+                Part(i,5+j,tip,barb,.022f*scale,.006f*scale,hot,steel);
+            }
+        }
+
+        internal void Build(int i,Vector3 waist,State state,float p,bool final,float age,bool transfer=false)
+        {
+            bool release=state==State.Released, recall=state==State.Recalled;
+            bool linked=state==State.Linked;
+            float reel=release?Mathf.Clamp01(age/Release):recall?Mathf.Clamp01(age/Recall):0;
+            float fraction=paid[i]*(1-reel)*(1-reel);
+            float since=age-Impact;
+            bool flight=linked && since<-.00001f;
+            float flash=linked && !flight ? 1-Mathf.SmoothStep(0,1,since/.112f) : 0;
+            float wave=linked && !flight ? 1-Mathf.SmoothStep(0,1,since/.22f):0;
+            float kick=release ? Band(reel,.23f,.23f)*Mathf.Min(1,paid[i]*2):0;
+            Vector3 offset=waist-path[i,0];
+            Vector3 normal=Vector3.right;
+            for(int s=0;s<=Steps;s++)
             {
                 float t=(float)s/Steps;
-                float f=Mathf.Lerp(cut,1,t)*Steps;
+                float f=fraction*t*Steps;
                 int j=Mathf.Min((int)f,Steps-1);
-                float tail = (1-t)*(1-t);
-                bent[s]=Vector3.Lerp(path[i,j],path[i,j+1],f-j)+offset
-                    + outward[i]*(kick*tail + snapBack*(6.75f*t*t*(1-t)));
+                bent[s]=Vector3.Lerp(path[i,j],path[i,j+1],f-j)+offset+outward[i]*(kick*t*t*.60f);
             }
             // Transport the cross section along the deflected wire, including its free end.
             for (int s=0;s<=Steps;s++)
@@ -302,27 +386,19 @@ namespace Signa.Visual
                 var axis=Vector3.Cross(tangent,normal).normalized;
                 normal=Vector3.Cross(axis,tangent);
                 float light=Signal(t,state,p,final,age);
-                if (hit)
+                if(flight) light=Band(t,1,.21f);
+                else if(linked && wave>0)
                 {
-                    float strike = Mathf.Max(Band(t,travel,.145f),Band(t,0,.15f)*Band(latch[i],0,.11f));
-                    light = Mathf.Lerp(strike,light,Mathf.SmoothStep(0,1,(latch[i]-.18f)/.08f));
+                    float front=1-Mathf.Clamp01(since/.18f);
+                    float echo=Band(t,front,.135f)*wave;
+                    if(p<DroneCrossing.WarningProgress || final)
+                        light=Mathf.Lerp(light,echo,Mathf.Clamp01(wave*2));
+                    light=Mathf.Max(light,flash*Band(t,1,transfer?.24f:.16f));
                 }
-                float clampLight = lockLight*Band(t,.99f,.145f);
-                if (receiver)
-                {
-                    if (!warning)
-                    {
-                        float returnLight = Band(t,front,.138f);
-                        light = Mathf.Lerp(light,returnLight,echo);
-                    }
-                    light = Mathf.Max(light,clampLight);
-                }
-                // Three equally spaced sleeve sections on each end, dark seams between them.
-                int edge = Mathf.Min(s,Steps-s);
-                float sleeve = edge<9 && edge%3!=2 ? 1 : 0;
-                float impact = snap ? Band(reel,.23f,.38f) : arrival;
-                float radius=(.0155f+.038f*clampLight+.009f*echo*light+.009f*sleeve+(.021f+.018f*impact)*light)
-                    * Mathf.Clamp01((1-reel)*6);
+                float collar=Band(t,.96875f,.03f);
+                float sleeve=Mathf.Max(collar,Band(t,.03125f,.03f));
+                float radius=(.017f+.009f*sleeve+.017f*light+.029f*flash*collar)
+                    *Mathf.Clamp01((1-reel)*5);
                 for (int n=0;n<Sides;n++)
                 {
                     int v=i*Count+s*Sides+n;
@@ -335,6 +411,8 @@ namespace Signa.Visual
                     colors[v].a=1;
                 }
             }
+            float length=(bent[Steps]-bent[0]).magnitude;
+            Hardware(i,Mathf.Clamp01(length/.135f),flash,flight||release?1:flash);
         }
     }
 }

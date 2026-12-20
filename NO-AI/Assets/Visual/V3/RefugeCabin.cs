@@ -44,8 +44,8 @@ namespace Signa.Visual
             Timber(sill+new V(.474f,.692f,0),Y*1.448f-X*.038f,X*.089f,Z*.113f,Drift);
             Timber(sill+new V(.14f,.694f,0),Y*1.356f+X*.031f,X*.033f,Z*.058f,0x716046);
             Timber(sill+new V(.046f,.831f,0),X*.922f+Y*.05f,Y*.041f,Z*.074f,0x604d37);
-            Timber(sill+new V(-.265f,.337f,-.085f),X*.373f+Y*.241f,Y*.132f,Z*.046f,0x75644c,true);
-            Timber(sill+new V(.334f,1.207f,-.09f),-X*.345f-Y*.153f,Y*.106f,Z*.033f,0x948267,true);
+            Timber(sill+new V(-.362f,.288f,-.085f),X*.201f+Y*.082f,Y*.08f,Z*.041f,0x463c32,true);
+            Timber(sill+new V(.427f,1.207f,-.09f),-X*.143f-Y*.061f,Y*.066f,Z*.033f,0x948267,true);
             for(int k=0;k<4;k++){
                 V p=sill+new V(.42f,.14f+.313f*k,-.072f);
                 Disc(p,.013f,.013f,0x292620,7);
@@ -56,7 +56,7 @@ namespace Signa.Visual
                 Timber(new(-1.67f,2.074f+i*.188f,-19.312f),X*.51f+Y*R(-.032f,.043f),Y*.173f,Z*.048f,Shade(Bark,R(.76f,1.22f)),i<3);
             // A single door leaf hanging from its upper hinge, set back from the walking axis.
             V hingeTop=new(1.573f,4.45f,-19.217f);
-            V down=new(-.116f,-.992f,.026f),swing=V.Normalize(new V(-.147f,.049f,.988f));
+            V down=new(-.116f,-.992f,.026f),swing=V.Normalize(new V(.163f,.049f,.988f));
             V face=V.Normalize(V.Cross(down,swing));
             V Door(float u,float v,float n=0)=>hingeTop+swing*u+down*v+face*n;
             for(int k=0;k<7;k++){
@@ -92,7 +92,7 @@ namespace Signa.Visual
             // Worn surface without changing G1's floor or the spawn height.
             for(int j=0;j<16;j++){
                 float x=(j-7.5f)*.25f;
-                for(int i=0;i<12;i++){
+                for(int i=0;i<5;i++){
                     float z=R(-22.15f,-19.26f);
                     V p=new(x+R(-.108f,.108f),2.012f,z);
                     V d=Z*R(.075f,.44f)+X*R(-.011f,.011f);
@@ -103,7 +103,7 @@ namespace Signa.Visual
             }
             foreach(int s in sides){
                 Timber(new(s*1.799f,3.62f,-20.78f),Z*3.19f,Y*.139f,X*.085f,0x52412f);
-                Timber(new(s*1.79f,3.297f,-21.23f),Z*1.81f+Y*.94f,Y*.151f,X*.104f,Drift,true);
+                Timber(new(s*1.87f,3.185f,-21.896f),Z*.526f+Y*.269f,Y*.118f,X*.051f,Bark,true);
                 for(int j=0;j<5;j++){
                     float z=-19.56f-.53f*j;
                     Timber(new(s*1.246f,4.95f,z),X*(2.61f*s)-Y*.895f,Y*.149f,Z*.143f,Bark);

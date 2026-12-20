@@ -83,7 +83,7 @@ namespace Signa.Visual
 
         Vector3 FindLanding(Vector3 feet, Vector3 speed)
         {
-            // Use the live rooftop markers, retaining a fallback for the original route.
+            // A missing marker must still resolve to the current district's roof.
             if (route && route.isActiveAndEnabled)
             {
                 bool second = route.CurrentStage == GrayboxRoute.Stage.SecondCrossing;
@@ -94,7 +94,7 @@ namespace Signa.Visual
                         ? "Graybox Rooftops/Records Building/RecordsRoofArtAnchor"
                         : "Graybox Rooftops/Relay Building/RelayRoofArtAnchor");
                     if (marker) return marker.position;
-                    return second ? new Vector3(6f, -1.5f, 25f) : new Vector3(0f, 0f, 11f);
+                    return second ? CityLayout.Records : CityLayout.FirstRoof;
                 }
             }
             return feet + speed * 1.85f - Vector3.up * 2.45f;
@@ -147,9 +147,13 @@ namespace Signa.Visual
             if (flying && !linked)
             {
                 Vector3 travel = Vector3.ProjectOnPlane(velocity, Vector3.up);
+                // The eastbound leg is 63 degrees from the default view after retry.
+                // Keep the original facing check as soon as the player has looked around.
+                bool defaultEastbound = lastPanFrame < 0 && route && route.isActiveAndEnabled &&
+                    route.CurrentStage == GrayboxRoute.Stage.SecondCrossing;
                 automatic = lastPanFrame != Time.frameCount && travel.sqrMagnitude > .01f &&
                     !(route && route.IsFinalAttempt) &&
-                    Vector3.Dot(manual * Vector3.forward, travel.normalized) > .53f;
+                    (defaultEastbound || Vector3.Dot(manual * Vector3.forward, travel.normalized) > .53f);
                 if (automatic)
                 {
                     returnTime = 0f;

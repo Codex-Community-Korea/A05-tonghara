@@ -33,6 +33,59 @@ namespace Signa.Visual
             if(type==2) Box(r-Z*(sz*length*.5f)+Y*.15f,.052f,.26f,length,Iron);
         }
 
+        const int BeaconAmber=unchecked((int)0xfffc821e), BeaconCore=unchecked((int)0xfffec463);
+        // Cast base, recessed amber glazing and folded metal cap. Keep the flight axis open.
+        void ThresholdLamp(V foot)
+        {
+            Box(foot+Y*.036f,.34f,.072f,.34f,Tar);
+            Box(foot+Y*.081f,.29f,.034f,.29f,Slate);
+            Box(foot+Y*.232f,.226f,.283f,.226f,0x818888);
+            Box(foot+Y*.38f,.25f,.039f,.25f,Chrome);
+            Box(foot+Y*.453f,.207f,.121f,.207f,Ink);
+            Box(foot+Y*.546f,.237f,.097f,.237f,BeaconAmber);
+            Box(foot+Y*.55f,.24f,.027f,.24f,BeaconCore);
+            Box(foot+Y*.614f,.261f,.045f,.261f,Joint);
+            Box(foot+Y*.645f,.225f,.019f,.225f,0x988574);
+            for(int k=-1;k<=1;k+=2)
+            {
+                Box(foot+new V(k*.089f,.447f,-.106f),.015f,.10f,.014f,Ochre);
+                Box(foot+new V(k*.132f,.079f,-.132f),.027f,.017f,.027f,Zinc);
+            }
+        }
+
+        void Coping(V p,int type,float w,float d)
+        {
+            // Keep the actual stop line, landing stripe and range decal above these inlays.
+            int bays=type==0?3:4;
+            float span=(w*2-.34f)/bays;
+            for(int side=-1;side<=1;side+=2)
+            {
+                for(int j=0;j<bays;j++)
+                {
+                    V q=p+new V((j-(bays-1)*.5f)*span,-.167f,side*(d+.038f));
+                    Box(q,span-.018f,.286f,.13f,j%2==0?0x717d7f:0x7a8383);
+                    Box(q+Y*.119f+Z*(side*.067f),span-.027f,.029f,.014f,Chrome);
+                    Box(q-Y*.106f+Z*(side*.067f),span-.026f,.019f,.012f,Joint);
+                    for(int t=-1;t<=1;t+=2)
+                        Box(q+new V(t*(span*.5f-.11f),0,side*.069f),.038f,.038f,.014f,Iron);
+                }
+                float lane=type==0?1.58f:2.04f;
+                int end=type==0?1:-1;
+                V lamp=p+new V(side*lane,0,end*(d-.47f));
+                ThresholdLamp(lamp);
+                float run=type==0?3.32f:1.36f;
+                Box(lamp+Y*.004f-Z*(end*run*.5f),.054f,.005f,run,0xd57a35);
+                for(int j=0;j<(type==0?5:2);j++)
+                    Box(lamp+new V(-side*.082f,.004f,-end*(.39f+j*.62f)),.025f,.005f,.39f,0xdec08a);
+                for(int j=0;j<3;j++)
+                {
+                    V q=p+new V(side*(w-.44f),.003f,(j-1)*1.55f);
+                    Box(q,.17f,.004f,.064f,Tar);
+                    Box(q+Y*.003f,.12f,.002f,.025f,Zinc);
+                }
+            }
+        }
+
         void Roof(V p,int type,bool sign)
         {
             float w=type==0?2.5f:3, d=type==2?3.5f:w;
@@ -42,15 +95,14 @@ namespace Signa.Visual
             Box(p-Y*(lip*.5f+.045f),2*w+.15f,lip,2*d+.15f,Joint);
             Box(p-Y*(lip-.04f),2*w+.22f,.068f,2*d+.22f,skin);
             Box(p-Y*(lip+.12f),2*w-.18f,.25f,2*d-.18f,Tar);
-            // Preserve the G1 deck material. Records has no G1 deck shader.
+            Coping(p,type,w,d);
+            // Records has no V7 deck. Broad panels with recessed joints and steel seats.
             if(type==2)
             {
-                Box(p+Y*.0015f,2*w,.003f,2*d,Slate);
-                for(int k=-2;k<=2;k++)
-                {
-                    Box(p+X*(k*1.07f)+Y*.004f,.014f,.002f,d*2-.36f,Joint);
-                    Box(p+Z*(k*1.28f)+Y*.004f,w*2-.68f,.002f,.014f,Joint);
-                }
+                Box(p+Y*.001f,2*w,.002f,2*d,Joint);
+                for(int x=-1;x<=1;x++) for(int z=0;z<4;z++)
+                    Box(p+new V(x*1.9f,.003f,(z-1.5f)*1.685f),1.884f,.003f,1.67f,
+                        (x+z)%2==0?0x818987:0x7c8685);
             }
             for(int s=-1;s<=1;s+=2)
             {
@@ -105,7 +157,7 @@ namespace Signa.Visual
             Plant(p,type,w);
             if(type!=0 && sign)
             {
-                float x=type==1?-1.9f:1.9f;
+                float x=type==1?-1.65f:1.9f;
                 Box(p+new V(x,.7f,d-.38f),.08f,1.42f,.08f,Iron);
             }
             Box(p-Y*21,2*w-.65f,41,2*d-.65f,Glass);

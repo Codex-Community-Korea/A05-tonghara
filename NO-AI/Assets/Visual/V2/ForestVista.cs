@@ -1,0 +1,100 @@
+using UnityEngine;
+using V = UnityEngine.Vector3;
+
+namespace Signa.Visual
+{
+    // Forest uses the R6 builders but retains its own street, obstacles, CC0 props and colliders.
+    public sealed partial class CityVista
+    {
+        internal void BindForest(Transform forest, Shader shader)
+        {
+            if (enabled || district || !forest) return;
+            Transform towers = forest.parent.Find("Graybox Rooftops");
+            if (!towers) return;
+            string[] names = { "Training", "Relay", "Records" };
+            var anchors = new Transform[3];
+            for (int i=0;i<3;i++)
+            {
+                anchors[i] = towers.Find(names[i]+" Building/"+names[i]+"RoofArtAnchor");
+                if (!anchors[i]) return;
+            }
+
+            V centre = V.zero;
+            int count = 0;
+            foreach (Transform piece in forest)
+                if (piece.name=="Ring landmark segment") { centre+=piece.position; count++; }
+            if (count==0) return;
+            // Preserve the bearing of the Forest landmark, moving its large R6 replacement
+            // past the elevated filming route. Keep the low viaducts under the first crossing.
+            V training = anchors[0].position;
+            V ring = training + (centre/count-training)*2f;
+            V ground = new V(training.x, 0, anchors[1].position.z - 39f);
+            surface = new Material(shader) { name="Vista | Forest" };
+            surface.SetVector("_RingOrigin",ring);
+            district = new GameObject("Forest | Vista");
+            district.transform.SetParent(transform,false);
+            var geo = new VistaGeometry();
+            geo.Build((label, mesh) =>
+            {
+                // Fit the R6 street under the new route and move each lift bank as a unit
+                // outside the market and the eastbound filming path. Keep all original faces.
+                V shift = label=="01 | Far ring" ? ring-VistaGeometry.focus : ground;
+                if (label=="Lower avenue") shift.y-=15f;
+                bool banks = label=="Elevator banks";
+                for (int j=0;j<mesh.points.Count;j++)
+                {
+                    V v = mesh.points[j];
+                    if (banks) v.x += v.x<0 ? -12f : 42f;
+                    mesh.points[j]=transform.InverseTransformPoint(v+shift);
+                }
+                Install(label,mesh);
+            });
+            foreach (Transform piece in forest)
+                if (piece.name=="Ring landmark segment" || piece.name=="District skyline mass" ||
+                    piece.name=="West ring support" || piece.name=="East ring support") Cover(piece);
+            foreach (Transform part in towers)
+                if (part.name=="Street Below" || part.name=="Alley Stripe") Cover(part);
+
+            V[] dimensions = { CityLayout.TrainingSize, CityLayout.FirstRoofSize, CityLayout.RecordsSize };
+            for (int i=0;i<3;i++)
+            {
+                var building = anchors[i].parent;
+                string name = names[i];
+                Transform sign = building.Find(name+" Sign Back");
+                geo.ForestRoof(i,anchors[i].position,dimensions[i],sign,transform);
+                Install(name+" | Forest roof",geo);
+                foreach (Transform part in building)
+                    if (part.name==name+" Body" || part.name==name+" Roof Edge" ||
+                        part.name==name+" Roof Deck" || part.name=="Facade Window Band" ||
+                        part.name=="Side Window Band") Cover(part);
+            }
+        }
+    }
+
+    internal sealed partial class VistaGeometry
+    {
+        // The Forest district swaps X and Z. Restoring winding prevents back-face culling.
+        internal void SwapDistrictAxes()
+        {
+            for (int j=0;j<points.Count;j++) points[j]=CityLayout.DistrictDirection(points[j]);
+            for (int j=0;j<index.Count;j+=3)
+                (index[j+1],index[j+2])=(index[j+2],index[j+1]);
+        }
+
+        internal void ForestRoof(int type,V centre,V size,Transform sign,Transform owner)
+        {
+            points.Clear(); paint.Clear(); index.Clear();
+            Roof(V.zero,type,false);
+            if (type!=0) SwapDistrictAxes();
+            float w=type==0?5:type==1?6:7, d=type==0?5:6;
+            V scale=new V(size.x/w,1,size.z/d);
+            for(int j=0;j<points.Count;j++) points[j]=V.Scale(points[j],scale);
+            if (sign)
+            {
+                V delta=sign.position-centre;
+                Box(new V(delta.x,.7f,delta.z),.08f,1.42f,.08f,Iron);
+            }
+            for(int j=0;j<points.Count;j++) points[j]=owner.InverseTransformPoint(centre+points[j]);
+        }
+    }
+}
